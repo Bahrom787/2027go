@@ -1,0 +1,63 @@
+import { summarize, yearPosition } from './domain/progress';
+import { StoreProvider, useStore, type View } from './state/store';
+import { DayView } from './ui/DayView';
+import { GoalsView } from './ui/GoalsView';
+import { Icon } from './ui/Icon';
+import { SettingsView } from './ui/SettingsView';
+import { YearView } from './ui/YearView';
+
+const VIEWS: readonly View[] = ['day', 'year', 'goals', 'settings'];
+
+function Shell() {
+  const { data, today, i18n, route, go, storageNotice } = useStore();
+  const { t } = i18n;
+  const percent = summarize(data.tasks, today).percent;
+  const position = yearPosition(today);
+
+  return (
+    <div className="app">
+      <nav className="nav" aria-label={t('nav.label')}>
+        <div className="brand">
+          {/* The wordmark fills with colour as the year's plan gets done. */}
+          <span className="wordmark" style={{ ['--fill' as string]: `${percent}%` }} aria-hidden="true">
+            2027
+          </span>
+          <span className="brand-note">
+            {t('year.planBar')} {Math.round(percent)}%
+            <br />
+            {position.elapsedDays > 0 ? t('year.dayOf', { n: position.elapsedDays }) : t('year.notStarted')}
+          </span>
+        </div>
+        <ul>
+          {VIEWS.map((view) => (
+            <li key={view}>
+              <button type="button" aria-current={route.view === view ? 'page' : undefined} onClick={() => go(view)}>
+                <Icon name={view} size={22} />
+                <span>{t(`nav.${view}`)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main className="main">
+        {storageNotice && (
+          <p className="notice error" role="alert">
+            {t(`notice.${storageNotice}`)}
+          </p>
+        )}
+        {route.view === 'day' && <DayView />}
+        {route.view === 'year' && <YearView />}
+        {route.view === 'goals' && <GoalsView />}
+        {route.view === 'settings' && <SettingsView />}
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  );
+}
