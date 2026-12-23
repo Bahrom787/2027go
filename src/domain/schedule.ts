@@ -1,14 +1,8 @@
-import { diffDays, isInYear, weekOf, weekdayOf, yearDays, YEAR_END, YEAR_START } from './dates';
-import { weekdayCapacity } from './profile';
-import type { Goal, ISODate, Profile, Settings, Task, Unplaced } from './types';
+import { diffDays, isInYear, weekOf, weekdayOf, weekStart, yearDays, YEAR_END, YEAR_START } from './dates';
+import { capacityOn, isRestDay } from './day';
+import type { AppData, Goal, ISODate, Task, Unplaced } from './types';
 
-export interface PlanInput {
-  goals: Goal[];
-  tasks: Task[];
-  unplaced: Unplaced[];
-  profile?: Profile | null;
-  settings: Pick<Settings, 'dailyLimitMinutes' | 'restWeekdays' | 'reserveMinutes'>;
-}
+export type PlanInput = Pick<AppData, 'goals' | 'tasks' | 'unplaced' | 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'>;
 
 export interface PlanResult {
   tasks: Task[];
@@ -35,6 +29,7 @@ const byPriority = (a: Goal, b: Goal) =>
  * - history is never rewritten: done, skipped, hand-made and hand-edited tasks stay as they are;
  * - a day never receives more generated minutes than its capacity: the daily limit,
  *   lowered on days whose fixed commitments and sleep leave less free time;
+ * - a week (Monday to Sunday) never receives more than the weekly limit;
  * - rest days receive no generated sessions;
  * - when a day is full, a session moves to the nearest free day of the same week;
  * - a session that fits nowhere in its week is reported in `unplaced` instead of
@@ -46,8 +41,9 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
   const keptUnplaced = input.unplaced.filter((u) => u.date < from && goalIds.has(u.goalId));
   if (from > YEAR_END) return { tasks: input.tasks, unplaced: keptUnplaced };
 
-  const capacity = weekdayCapacity(input.profile ?? null, input.settings);
-  const rest = new Set<number>(input.settings.restWeekdays);
+  const capacity = new Map<ISODate, number>();
+  for (const date of yearDays()) if (date >= from) capacity.set(date, isRestDay(input, date) ? 0 : capacityOn(input, date));
+  const weekLimit = input.settings.weeklyLimitMinutes;
 
   const kept = input.tasks.filter(
     (t) =>
@@ -55,9 +51,15 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
   );
   const keptIds = new Set(kept.map((t) => t.id));
   const load = new Map<ISODate, number>();
+  const weekLoad = new Map<ISODate, number>();
+  const addLoad = (date: ISODate, minutes: number) => {
+    load.set(date, (load.get(date) ?? 0) + minutes);
+    const week = weekStart(date);
+    weekLoad.set(week, (weekLoad.get(week) ?? 0) + minutes);
+  };
   const goalOnDay = new Set<string>();
   for (const t of kept) {
-    load.set(t.date, (load.get(t.date) ?? 0) + loadOf(t));
+    addLoad(t.date, loadOf(t));
     if (t.goalId) goalOnDay.add(`${t.goalId}|${t.date}`);
   }
 
@@ -73,16 +75,17 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
       status: 'planned',
       doneMinutes: null,
       origin: 'auto',
+      time: null,
       locked: false,
       patternDate,
     });
-    load.set(date, (load.get(date) ?? 0) + goal.minutesPerSession);
+    addLoad(date, goal.minutesPerSession);
     goalOnDay.add(`${goal.id}|${date}`);
   };
   const fits = (goal: Goal, date: ISODate) =>
-    !rest.has(weekdayOf(date)) &&
     !goalOnDay.has(`${goal.id}|${date}`) &&
-    (load.get(date) ?? 0) + goal.minutesPerSession <= capacity[weekdayOf(date)]!;
+    (load.get(date) ?? 0) + goal.minutesPerSession <= (capacity.get(date) ?? 0) &&
+    (weekLoad.get(weekStart(date)) ?? 0) + goal.minutesPerSession <= weekLimit;
 
   // Pass 1: put every session on the day its weekly pattern asks for.
   const goals = [...input.goals].sort(byPriority);
@@ -113,7 +116,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
         goalId: goal.id,
         date,
         minutes: goal.minutesPerSession,
-        reason: rest.has(weekdayOf(date)) ? 'rest' : 'overload',
+        reason: isRestDay(input, date) ? 'rest' : 'overload',
       });
     }
   }

@@ -27,6 +27,25 @@ export const test = base.extend<{ app: Page }>({
 
 export { expect };
 
+/** Waits until the last change is on disk, so a reload cannot outrun the save. */
+export async function saved(page: Page) {
+  await expect(page.locator('html')).toHaveAttribute('data-saved', 'true');
+}
+
+export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Месяц' | 'Год') {
+  await page.getByRole('button', { name: 'Календарь' }).click();
+  await page.getByRole('radio', { name: mode, exact: true }).check({ force: true });
+}
+
+export async function addGoal(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Цели' }).click();
+  await page.getByRole('button', { name: 'Новая цель' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Название').fill(title);
+  await dialog.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(dialog).toBeHidden();
+}
+
 export async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);

@@ -1,98 +1,128 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
-import { dataWith, goal } from '../domain/testkit';
-import { exportData, importData, loadData, sanitize, saveData, STORAGE_KEY } from './storage';
+import { dataWith, event, goal } from '../domain/testkit';
+import { LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
+import { exportData, importData, sanitize, STORAGE_KEY } from './storage';
 
 function sample() {
-  const base = dataWith([goal()], { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 });
+  const base = { ...dataWith([goal()], { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 }), events: [event()] };
   return { ...base, ...planYear(base, '2026-12-23') };
+}
+
+/** The same content as `sample()`, in the shape version 2 stored it. */
+function version2() {
+  const { events, holidays, dayModes, monthPlans, ...rest } = sample();
+  const e = events[0]!;
+  return {
+    ...rest,
+    version: 2,
+    tasks: rest.tasks.map(({ time, ...t }) => t),
+    profile: { wakeTime: '06:00', sleepTargetHours: 8, commitments: [{ id: e.id, title: e.title, weekdays: e.repeat!.weekdays, start: e.start, end: e.end }] },
+    settings: { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 },
+  };
 }
 
 describe('storage', () => {
   beforeEach(() => localStorage.clear());
 
-  it('starts empty, in Russian', () => {
-    const { data, recovered } = loadData();
+  it('starts empty, in Russian', async () => {
+    const { data, recovered } = await readStored();
     expect(recovered).toBe(false);
     expect(data.goals).toEqual([]);
     expect(data.settings.locale).toBe('ru');
   });
 
-  it('keeps everything across a restart', () => {
+  it('keeps everything across a restart', async () => {
     const data = sample();
     data.tasks[0] = { ...data.tasks[0]!, status: 'done', doneMinutes: 45 };
-    expect(saveData(data)).toBe(true);
-    expect(loadData().data).toEqual(data);
+    data.monthPlans = { '3': [{ id: 'm1', text: 'Пробный тест', done: true }] };
+    data.dayModes = { '2027-02-02': 'recovery' };
+    data.holidays = [{ id: 'h1', title: 'Каникулы', from: '2027-03-22', to: '2027-03-28' }];
+    expect(await writeStored(data)).toBe(true);
+    expect((await readStored()).data).toEqual(data);
   });
 
-  it('sets unreadable data aside instead of deleting it', () => {
+  it('moves data from localStorage to IndexedDB without losing anything', async () => {
+    const old = JSON.stringify(version2());
+    localStorage.setItem(STORAGE_KEY, old);
+    const first = (await readStored()).data;
+    expect(first.goals).toHaveLength(1);
+    expect(first.tasks).toHaveLength(157);
+    expect(first.events.map((e) => e.title)).toEqual(['Учёба']);
+    // The old record is kept aside as a safety copy and no longer read.
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(LEGACY_BACKUP_KEY)).toBe(old);
+    expect((await readStored()).data).toEqual(first);
+  });
+
+  it('migrates version 1 and version 2 data step by step', () => {
+    const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
+    expect(v2.version).toBe(3);
+    expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
+    expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
+    expect(v2.tasks).toHaveLength(157);
+    expect(v2.tasks[0]!.time).toBeNull();
+    expect(v2.settings).toMatchObject({ locale: 'en', dailyLimitMinutes: 120, weeklyLimitMinutes: 900, timeZone: 'Asia/Tashkent' });
+
+    const { profile, onboarded, ...rest } = version2();
+    const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
+    expect(profile.commitments).toHaveLength(1);
+    expect(onboarded).toBe(true);
+    expect(v1).toMatchObject({ version: 3, onboarded: true, profile: null, events: [] });
+    expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
+    expect(v1.tasks).toHaveLength(157);
+  });
+
+  it('sets unreadable data aside instead of deleting it', async () => {
     localStorage.setItem(STORAGE_KEY, '{broken');
-    const { data, recovered } = loadData();
+    const { data, recovered } = await readStored();
     expect(recovered).toBe(true);
     expect(data.goals).toEqual([]);
     expect(localStorage.getItem(`${STORAGE_KEY}:unreadable`)).toBe('{broken');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('{broken');
   });
 
   it('drops entries it cannot trust', () => {
     const data = sanitize({
-      version: 1,
+      version: 3,
       goals: [goal(), { id: 'bad' }, goal({ id: 'late', startDate: '2028-01-01' })],
       tasks: [
-        { id: 't1', goalId: 'g1', title: '', date: '2027-02-01', minutes: 30, slot: 'day', status: 'planned', origin: 'auto' },
+        { id: 't1', goalId: 'g1', title: '', date: '2027-02-01', minutes: 30, slot: 'day', status: 'in_progress', origin: 'auto', time: '25:00' },
         { id: 't2', goalId: 'ghost', title: 'x', date: '2027-02-01', minutes: 30 },
         { id: 't3', goalId: null, title: 'x', date: '2026-02-01', minutes: 30 },
         'nonsense',
       ],
+      events: [
+        event(),
+        event({ id: 'backwards', start: '14:00', end: '08:00' }),
+        { id: 'nowhere', title: 'Без даты', start: '08:00', end: '09:00' },
+        event({ id: 'e1' }),
+      ],
+      holidays: [{ id: 'h', title: '', from: '2027-03-10', to: '2027-03-01' }],
+      dayModes: { '2027-02-02': 'recovery', '2027-02-03': 'heroic', nope: 'low' },
+      monthPlans: { '1': [{ id: 'a', text: ' Начать ', done: 1 }, { id: '', text: 'x' }], '13': [{ id: 'b', text: 'x' }] },
       settings: { locale: 'de', dailyLimitMinutes: 99999, restWeekdays: [6, 6, 9] },
     });
     expect(data.goals.map((g) => g.id)).toEqual(['g1']);
-    expect(data.tasks.map((t) => t.id)).toEqual(['t1']);
+    expect(data.tasks).toMatchObject([{ id: 't1', status: 'in_progress', time: null }]);
+    expect(data.events.map((e) => e.id)).toEqual(['e1']);
+    expect(data.holidays).toEqual([]);
+    expect(data.dayModes).toEqual({ '2027-02-02': 'recovery' });
+    expect(data.monthPlans).toEqual({ '1': [{ id: 'a', text: 'Начать', done: false }] });
     expect(data.settings).toMatchObject({ locale: 'ru', dailyLimitMinutes: 720, restWeekdays: [6] });
   });
 
-  it('migrates data saved by version 1 without losing anything', () => {
-    const { profile, onboarded, ...rest } = sample();
-    const v1 = { ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g), settings: { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 } };
-    expect(profile).toBeNull();
-    expect(onboarded).toBe(true);
-    const data = sanitize(JSON.parse(JSON.stringify(v1)));
-    expect(data.version).toBe(2);
-    expect(data.onboarded).toBe(true);
-    expect(data.tasks).toHaveLength(157);
-    expect(data.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
-    expect(data.settings).toMatchObject({ locale: 'en', accent: 'plum', dailyLimitMinutes: 120, timeZone: 'Asia/Tashkent', reserveMinutes: 180 });
-  });
-
-  it('keeps a valid profile and drops broken commitments', () => {
-    const data = sanitize({
-      ...sample(),
-      profile: {
-        wakeTime: '06:00',
-        sleepTargetHours: 8.4,
-        commitments: [
-          { id: 'c1', title: 'Учёба', weekdays: [0, 1], start: '08:00', end: '14:00' },
-          { id: 'c2', title: 'Наоборот', weekdays: [0], start: '14:00', end: '08:00' },
-          { id: 'c3', title: '', weekdays: [0], start: '08:00', end: '09:00' },
-        ],
-      },
-    });
-    expect(data.profile).toMatchObject({ wakeTime: '06:00', sleepTargetHours: 8.5 });
-    expect(data.profile!.commitments.map((c) => c.id)).toEqual(['c1']);
-  });
-
-  it('exports a copy and restores it', () => {
+  it('exports a copy and restores it, and reads older backup files', () => {
     const data = sample();
     expect(importData(exportData(data))).toEqual(data);
+    const old = importData(JSON.stringify({ app: '2027go', formatVersion: 2, data: version2() }));
+    expect(old.events).toHaveLength(1);
+    expect(old.tasks).toHaveLength(157);
   });
 
   it('refuses files that are not a backup of this app', () => {
     expect(() => importData('{"hello":"world"}')).toThrow();
     expect(() => importData('not json')).toThrow();
     expect(() => importData(JSON.stringify({ app: '2027go', data: { version: 7 } }))).toThrow();
-  });
-
-  it('reports a failed save', () => {
-    const full = { setItem: () => { throw new Error('quota'); } } as unknown as Storage;
-    expect(saveData(sample(), full)).toBe(false);
   });
 });

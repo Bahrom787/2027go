@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { weekdayOf, weekStart, yearDays } from './dates';
 import { autoId, dayLoad, planYear } from './schedule';
-import { dataWith, goal } from './testkit';
+import { dataWith, event, goal, task } from './testkit';
 import type { Task } from './types';
 
 const BEFORE = '2026-12-23';
@@ -118,12 +118,29 @@ describe('year schedule generator', () => {
 
   it('counts hand-made tasks towards the load of a day', () => {
     const base = dataWith([goal({ weekdays: [0], minutesPerSession: 60 })], { dailyLimitMinutes: 90 });
-    const manual: Task = {
-      id: 'm1', goalId: null, title: 'Переезд', date: '2027-01-04', minutes: 60, slot: 'day',
-      status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null,
-    };
+    const manual = task({ id: 'm1', title: 'Переезд', date: '2027-01-04', minutes: 60 });
     const { tasks } = planYear({ ...base, tasks: [manual] }, BEFORE);
     expect(dayLoad(tasks, '2027-01-04')).toBe(60);
     expect(tasks.find((t) => t.id === autoId('g1', '2027-01-04'))!.date).toBe('2027-01-05');
+  });
+
+  it('never plans more than the weekly limit', () => {
+    const data = dataWith([goal({ weekdays: [0, 1, 2, 3, 4, 5, 6], minutesPerSession: 60 })], { weeklyLimitMinutes: 240 });
+    const { tasks, unplaced } = planYear(data, BEFORE);
+    const perWeek = new Map<string, number>();
+    for (const t of tasks) perWeek.set(weekStart(t.date), (perWeek.get(weekStart(t.date)) ?? 0) + t.minutes);
+    expect(Math.max(...perWeek.values())).toBe(240);
+    expect(tasks.length + unplaced.length).toBe(365);
+  });
+
+  it('gives a day only the time its events leave, and follows study weeks and holidays', () => {
+    const study = event({ start: '08:00', end: '21:00', repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, from: '2027-01-01', until: '2027-12-31', period: 'school', skip: [] } });
+    const base = { ...dataWith([goal({ weekdays: [1], minutesPerSession: 60 })]), events: [study] };
+    // Awake 07:00–23:00; a 13-hour day leaves 3 h, the reserve takes them all: Tuesdays are full.
+    const busy = planYear(base, BEFORE).tasks;
+    expect(busy.some((t) => weekdayOf(t.date) === 1)).toBe(false);
+    // In a confirmed holiday the study event is off, so that Tuesday is free again.
+    const withHoliday = planYear({ ...base, holidays: [{ id: 'h', title: 'Каникулы', from: '2027-03-22', to: '2027-03-28' }] }, BEFORE).tasks;
+    expect(withHoliday.find((t) => t.patternDate === '2027-03-23')!.date).toBe('2027-03-23');
   });
 });
