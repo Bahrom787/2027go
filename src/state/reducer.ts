@@ -68,7 +68,8 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       return affectsPlan ? replan(next, today) : next;
     }
     case 'data/replace':
-      return action.data;
+      // A configuration file may carry goals without a schedule: plan them. Existing history is kept as is.
+      return replan(action.data, today);
     case 'data/erase':
       return emptyData();
   }
