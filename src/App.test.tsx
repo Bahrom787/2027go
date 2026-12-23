@@ -20,6 +20,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Renders the app and leaves the first-run setup without filling anything in. */
+async function start() {
+  const view = render(<App />);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Пропустить настройку' }));
+  return view;
+}
+
 async function addGoal(title: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Цели' }));
@@ -31,15 +38,41 @@ async function addGoal(title: string) {
 }
 
 describe('the app', () => {
-  it('opens in Russian with an empty schedule and a way forward', () => {
+  it('opens in Russian with a setup screen that can be skipped entirely', async () => {
     render(<App />);
     expect(document.documentElement.lang).toBe('ru');
+    expect(screen.getByRole('heading', { level: 1, name: 'Настроим 2027 под вас' })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Пропустить настройку' }));
     expect(screen.getByRole('heading', { level: 1, name: '4 января' })).toBeTruthy();
     expect(screen.getByText(/Добавьте цель, и весь 2027 год заполнится/)).toBeTruthy();
   });
 
-  it('fills the year when a goal is added and shows a live preview before saving', async () => {
+  it('builds the year plan from the setup: commitments, sleep and chosen goals', async () => {
     render(<App />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Добавить дело' }));
+    await user.type(screen.getByLabelText('Название дела'), 'Учёба');
+    const end = screen.getByLabelText('Конец');
+    await user.clear(end);
+    await user.type(end, '23:30');
+    // Ending at 23:30 with a 07:00 wake-up leaves 7 h 30 min: the conflict is shown, not hidden.
+    expect(screen.getAllByText(/дела заканчиваются в 23:30, до подъёма остаётся 7 ч 30 мин/)).toHaveLength(5);
+    expect(screen.getByText(/Сокращать сон приложение не предлагает/)).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: /Математика/ }));
+    await user.click(screen.getByRole('button', { name: 'Готово, составить план' }));
+
+    await user.click(screen.getByRole('button', { name: 'Цели' }));
+    expect(screen.getByRole('heading', { name: 'Математика' })).toBeTruthy();
+    // Thursday has no free time left after the commitment, so its sessions moved to the weekend.
+    await user.click(screen.getByRole('button', { name: 'Год' }));
+    expect(screen.getByRole('button', { name: '7 января: свободно' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '9 января: запланировано, 45 мин' })).toBeTruthy();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    expect(saved.profile.commitments[0]).toMatchObject({ title: 'Учёба', end: '23:30' });
+  });
+
+  it('fills the year when a goal is added and shows a live preview before saving', async () => {
+    await start();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Цели' }));
     await user.click(screen.getByRole('button', { name: 'Новая цель' }));
@@ -61,7 +94,7 @@ describe('the app', () => {
   });
 
   it('calculates progress from what is actually marked done', async () => {
-    render(<App />);
+    await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'День' }));
     await user.click(screen.getByRole('checkbox', { name: 'Отметить выполненной: Английский' }));
@@ -72,7 +105,7 @@ describe('the app', () => {
   });
 
   it('lets a scheduled task be edited and keeps the edit', async () => {
-    render(<App />);
+    await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'День' }));
     await user.click(screen.getByRole('button', { name: 'Изменить: Английский' }));
@@ -87,7 +120,7 @@ describe('the app', () => {
   });
 
   it('adds a one-off task and warns before a day gets overloaded', async () => {
-    render(<App />);
+    await start();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Добавить задачу' }));
     const dialog = screen.getByRole('dialog');
@@ -101,7 +134,7 @@ describe('the app', () => {
   });
 
   it('keeps goals, tasks and settings after a restart', async () => {
-    const first = render(<App />);
+    const first = await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
     await user.click(screen.getByRole('radio', { name: 'English' }));
@@ -117,7 +150,7 @@ describe('the app', () => {
   });
 
   it('replans future sessions when a rest day is added', async () => {
-    render(<App />);
+    await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
     await user.click(screen.getByRole('checkbox', { name: 'Пн' }));

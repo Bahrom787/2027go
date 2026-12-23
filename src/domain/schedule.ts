@@ -1,11 +1,13 @@
 import { diffDays, isInYear, weekOf, weekdayOf, yearDays, YEAR_END, YEAR_START } from './dates';
-import type { Goal, ISODate, Settings, Task, Unplaced } from './types';
+import { weekdayCapacity } from './profile';
+import type { Goal, ISODate, Profile, Settings, Task, Unplaced } from './types';
 
 export interface PlanInput {
   goals: Goal[];
   tasks: Task[];
   unplaced: Unplaced[];
-  settings: Pick<Settings, 'dailyLimitMinutes' | 'restWeekdays'>;
+  profile?: Profile | null;
+  settings: Pick<Settings, 'dailyLimitMinutes' | 'restWeekdays' | 'reserveMinutes'>;
 }
 
 export interface PlanResult {
@@ -31,7 +33,8 @@ const byPriority = (a: Goal, b: Goal) =>
  *
  * Rules:
  * - history is never rewritten: done, skipped, hand-made and hand-edited tasks stay as they are;
- * - a day never receives more generated minutes than the daily limit allows;
+ * - a day never receives more generated minutes than its capacity: the daily limit,
+ *   lowered on days whose fixed commitments and sleep leave less free time;
  * - rest days receive no generated sessions;
  * - when a day is full, a session moves to the nearest free day of the same week;
  * - a session that fits nowhere in its week is reported in `unplaced` instead of
@@ -43,7 +46,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
   const keptUnplaced = input.unplaced.filter((u) => u.date < from && goalIds.has(u.goalId));
   if (from > YEAR_END) return { tasks: input.tasks, unplaced: keptUnplaced };
 
-  const { dailyLimitMinutes: limit } = input.settings;
+  const capacity = weekdayCapacity(input.profile ?? null, input.settings);
   const rest = new Set<number>(input.settings.restWeekdays);
 
   const kept = input.tasks.filter(
@@ -79,7 +82,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
   const fits = (goal: Goal, date: ISODate) =>
     !rest.has(weekdayOf(date)) &&
     !goalOnDay.has(`${goal.id}|${date}`) &&
-    (load.get(date) ?? 0) + goal.minutesPerSession <= limit;
+    (load.get(date) ?? 0) + goal.minutesPerSession <= capacity[weekdayOf(date)]!;
 
   // Pass 1: put every session on the day its weekly pattern asks for.
   const goals = [...input.goals].sort(byPriority);

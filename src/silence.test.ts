@@ -12,7 +12,9 @@ const files = (dir: string): string[] =>
     entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)],
   );
 const sources = files(root).filter((file) => /\.(tsx?|css)$/.test(file) && !file.endsWith('.test.ts') && !file.endsWith('.test.tsx'));
-const offenders = (pattern: RegExp) => sources.filter((file) => pattern.test(readFileSync(file, 'utf8')));
+const offenders = (pattern: RegExp, among = sources) => among.filter((file) => pattern.test(readFileSync(file, 'utf8')));
+// Integrations the person switches on themselves (stage 6) may reach the network, and only from this folder.
+const outsideIntegrations = sources.filter((file) => !file.includes(`${join('src', 'integrations')}`));
 
 describe('silence and privacy guard', () => {
   it('scans the real source tree', () => {
@@ -24,9 +26,9 @@ describe('silence and privacy guard', () => {
     expect(offenders(sound)).toEqual([]);
   });
 
-  it('makes no network requests', () => {
+  it('makes no network requests outside user-enabled integrations', () => {
     const network = /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|https?:\/\/(?!www\.w3\.org)/;
-    expect(offenders(network)).toEqual([]);
+    expect(offenders(network, outsideIntegrations)).toEqual([]);
   });
 
   it('depends on no audio or tracking package', () => {

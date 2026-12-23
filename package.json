@@ -1,7 +1,7 @@
 {
   "name": "2027go",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "2027 — личный планировщик года: автоматическое расписание, цели и прогресс. Данные хранятся только на устройстве.",
   "type": "module",
   "scripts": {
@@ -9,6 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -19,6 +21,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/node": "^26.6.12",

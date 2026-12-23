@@ -1,10 +1,12 @@
 import { emptyData } from '../domain/defaults';
 import { planYear } from '../domain/schedule';
-import type { AppData, Goal, ISODate, Settings, Task, TaskStatus } from '../domain/types';
+import type { AppData, Goal, ISODate, Profile, Settings, Task, TaskStatus } from '../domain/types';
 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
   | { type: 'goal/delete'; id: string }
+  /** Saves the profile (null = skipped) and ends onboarding; goals picked there are added and planned. */
+  | { type: 'profile/save'; profile: Profile | null; goals?: Goal[] }
   | { type: 'task/add'; task: Task }
   | { type: 'task/update'; id: string; patch: Partial<Pick<Task, 'title' | 'date' | 'minutes' | 'slot' | 'goalId' | 'doneMinutes'>> }
   | { type: 'task/status'; id: string; status: TaskStatus }
@@ -33,6 +35,8 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       const unplaced = data.unplaced.filter((u) => u.goalId !== action.id);
       return replan({ ...data, goals, tasks, unplaced }, today);
     }
+    case 'profile/save':
+      return replan({ ...data, profile: action.profile, onboarded: true, goals: [...data.goals, ...(action.goals ?? [])] }, today);
     case 'task/add':
       return { ...data, tasks: [...data.tasks, action.task] };
     case 'task/update': {
@@ -60,7 +64,7 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
     case 'settings/update': {
       const settings = { ...data.settings, ...action.patch };
       const next = { ...data, settings };
-      const affectsPlan = 'dailyLimitMinutes' in action.patch || 'restWeekdays' in action.patch;
+      const affectsPlan = 'dailyLimitMinutes' in action.patch || 'restWeekdays' in action.patch || 'reserveMinutes' in action.patch;
       return affectsPlan ? replan(next, today) : next;
     }
     case 'data/replace':

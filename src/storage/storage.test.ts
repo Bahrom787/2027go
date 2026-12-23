@@ -50,6 +50,36 @@ describe('storage', () => {
     expect(data.settings).toMatchObject({ locale: 'ru', dailyLimitMinutes: 720, restWeekdays: [6] });
   });
 
+  it('migrates data saved by version 1 without losing anything', () => {
+    const { profile, onboarded, ...rest } = sample();
+    const v1 = { ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g), settings: { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 } };
+    expect(profile).toBeNull();
+    expect(onboarded).toBe(true);
+    const data = sanitize(JSON.parse(JSON.stringify(v1)));
+    expect(data.version).toBe(2);
+    expect(data.onboarded).toBe(true);
+    expect(data.tasks).toHaveLength(157);
+    expect(data.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
+    expect(data.settings).toMatchObject({ locale: 'en', accent: 'plum', dailyLimitMinutes: 120, timeZone: 'Asia/Tashkent', reserveMinutes: 180 });
+  });
+
+  it('keeps a valid profile and drops broken commitments', () => {
+    const data = sanitize({
+      ...sample(),
+      profile: {
+        wakeTime: '06:00',
+        sleepTargetHours: 8.4,
+        commitments: [
+          { id: 'c1', title: 'Учёба', weekdays: [0, 1], start: '08:00', end: '14:00' },
+          { id: 'c2', title: 'Наоборот', weekdays: [0], start: '14:00', end: '08:00' },
+          { id: 'c3', title: '', weekdays: [0], start: '08:00', end: '09:00' },
+        ],
+      },
+    });
+    expect(data.profile).toMatchObject({ wakeTime: '06:00', sleepTargetHours: 8.5 });
+    expect(data.profile!.commitments.map((c) => c.id)).toEqual(['c1']);
+  });
+
   it('exports a copy and restores it', () => {
     const data = sample();
     expect(importData(exportData(data))).toEqual(data);

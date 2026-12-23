@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayStats, streak, summarize, yearPosition } from './progress';
+import { dayStats, summarize, yearPosition } from './progress';
 import { planYear } from './schedule';
 import { dataWith, goal } from './testkit';
 import type { Task } from './types';
@@ -33,22 +33,14 @@ describe('progress from real data', () => {
     expect(summarize(tasks, '2027-01-07')).toMatchObject({ dueMinutes: 180, paceMinutes: 60, missed: 0 });
   });
 
-  it('does not let skipping inflate the percentage', () => {
-    const tasks = plan().map((t, i): Task => (i === 0 ? done(t) : { ...t, status: 'skipped' }));
-    expect(summarize(tasks, '2028-01-01').percent).toBeCloseTo(100 / 157, 6);
+  it('leaves cancelled tasks out, so cancelling never worsens the statistics', () => {
+    const tasks = plan().map((t, i): Task => (i < 2 ? { ...t, status: 'skipped' } : t));
+    const p = summarize(tasks, '2027-01-07'); // the cancelled sessions were on 1 and 4 January
+    expect(p).toMatchObject({ sessions: 155, plannedMinutes: 155 * 60, dueMinutes: 60, missed: 1 });
   });
 
   it('reaches 100% only when everything is done', () => {
     expect(summarize(plan().map((t) => done(t)), '2028-01-01').percent).toBe(100);
-  });
-
-  it('counts sessions done in a row', () => {
-    const tasks = plan();
-    tasks[1] = done(tasks[1]!);
-    tasks[2] = done(tasks[2]!);
-    expect(streak(tasks, '2027-01-07')).toBe(2);
-    expect(streak(tasks, '2027-01-08')).toBe(2); // today's session is still ahead
-    expect(streak(tasks, '2027-01-09')).toBe(0); // 8 January was missed
   });
 
   it('describes a day for the calendar', () => {

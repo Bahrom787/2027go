@@ -13,11 +13,35 @@ export type Accent = 'ultramarine' | 'emerald' | 'plum' | 'amber' | 'rose' | 'gr
 export type Density = 'comfortable' | 'compact';
 export type TextSize = 'small' | 'medium' | 'large';
 
+export type GoalCategory = 'education' | 'university' | 'programming' | 'sport' | 'spiritual' | 'health' | 'personal';
+
+/** A fixed weekly commitment with clock times, such as school, work, commuting or training. */
+export interface Commitment {
+  id: string;
+  title: string;
+  weekdays: Weekday[];
+  /** HH:MM, 24-hour clock. */
+  start: string;
+  end: string;
+}
+
+/**
+ * Personal profile, filled in on the device during onboarding.
+ * It never ships with the app: the repository holds no personal values.
+ */
+export interface Profile {
+  wakeTime: string;
+  sleepTargetHours: number;
+  commitments: Commitment[];
+  updatedAt: string;
+}
+
 /** A year-long goal. The schedule for it is produced by the generator. */
 export interface Goal {
   id: string;
   title: string;
   note: string;
+  category: GoalCategory;
   /** Hue (0–359) used to mark the goal across the interface. */
   hue: number;
   /** Length of one session in minutes. */
@@ -70,11 +94,18 @@ export interface Settings {
   dailyLimitMinutes: number;
   /** Days of the week kept free from generated sessions. */
   restWeekdays: Weekday[];
+  /** Minutes of each day kept free of goal sessions: meals, family, rest. */
+  reserveMinutes: number;
+  /** IANA time zone that decides which day is "today". */
+  timeZone: string;
   reduceMotion: boolean;
 }
 
 export interface AppData {
-  version: 1;
+  version: 2;
+  /** null until the person fills the profile in; skipping onboarding leaves it null. */
+  profile: Profile | null;
+  onboarded: boolean;
   goals: Goal[];
   tasks: Task[];
   unplaced: Unplaced[];

@@ -3,6 +3,7 @@ import { StoreProvider, useStore, type View } from './state/store';
 import { DayView } from './ui/DayView';
 import { GoalsView } from './ui/GoalsView';
 import { Icon } from './ui/Icon';
+import { ProfileForm } from './ui/ProfileForm';
 import { SettingsView } from './ui/SettingsView';
 import { YearView } from './ui/YearView';
 
@@ -13,6 +14,9 @@ function Shell() {
   const { t } = i18n;
   const percent = summarize(data.tasks, today).percent;
   const position = yearPosition(today);
+
+  // First run: set the app up for the person before showing an empty planner.
+  if (!data.onboarded) return <ProfileForm mode="onboarding" />;
 
   return (
     <div className="app">

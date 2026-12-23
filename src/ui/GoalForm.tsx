@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { planYear } from '../domain/schedule';
-import type { Goal, Priority, Slot, Weekday } from '../domain/types';
+import { GOAL_CATEGORIES } from '../domain/templates';
+import type { Goal, GoalCategory, Priority, Slot, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
@@ -14,6 +15,7 @@ export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => 
   const { t } = i18n;
   const [title, setTitle] = useState(goal?.title ?? '');
   const [note, setNote] = useState(goal?.note ?? '');
+  const [category, setCategory] = useState<GoalCategory>(goal?.category ?? 'education');
   const [hue, setHue] = useState<number>(goal?.hue ?? HUES[data.goals.length % HUES.length]!);
   const [minutes, setMinutes] = useState(String(goal?.minutesPerSession ?? 30));
   const [weekdays, setWeekdays] = useState<Weekday[]>(goal?.weekdays ?? [0, 2, 4]);
@@ -35,6 +37,7 @@ export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => 
       id: goal?.id ?? 'draft',
       title: title.trim(),
       note: note.trim(),
+      category,
       hue,
       minutesPerSession: perSession,
       weekdays,
@@ -44,7 +47,7 @@ export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => 
       slot,
       createdAt: goal?.createdAt ?? new Date().toISOString(),
     };
-  }, [goal, title, note, hue, perSession, minutesOk, datesOk, weekdays, startDate, endDate, priority, slot]);
+  }, [goal, title, note, category, hue, perSession, minutesOk, datesOk, weekdays, startDate, endDate, priority, slot]);
 
   // The preview runs the real generator on a copy of the data, so the numbers are what saving will produce.
   const preview = useMemo(() => {
@@ -75,6 +78,17 @@ export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => 
         <Field label={t('goal.title')}>
           {(id) => (
             <input id={id} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder={t('goal.titlePlaceholder')} />
+          )}
+        </Field>
+        <Field label={t('goal.category')}>
+          {(id) => (
+            <select id={id} value={category} onChange={(e) => setCategory(e.target.value as GoalCategory)}>
+              {GOAL_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {t(`category.${c}`)}
+                </option>
+              ))}
+            </select>
           )}
         </Field>
         <Field label={t('goal.note')}>

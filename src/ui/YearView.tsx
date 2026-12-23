@@ -6,12 +6,11 @@ import { ProgressBar } from './controls';
 const LEGEND: readonly DayState[] = ['empty', 'upcoming', 'partial', 'done', 'missed'];
 
 export function YearView() {
-  const { data, today, i18n, go, tasksByDate } = useStore();
+  const { data, today, i18n, go, tasksByDate, limitFor } = useStore();
   const { t } = i18n;
-  const limit = data.settings.dailyLimitMinutes;
   const total = summarize(data.tasks, today);
   const position = yearPosition(today);
-  const overloadedDays = yearDays().filter((d) => dayStats(tasksByDate.get(d), d, today, limit).overloaded).length;
+  const overloadedDays = yearDays().filter((d) => dayStats(tasksByDate.get(d), d, today, limitFor(d)).overloaded).length;
   const futureUnplaced = data.unplaced.filter((u) => u.date >= today).length;
 
   return (
@@ -86,6 +85,7 @@ export function YearView() {
                   <span key={`pad${i}`} />
                 ))}
                 {days.map((d) => {
+                  const limit = limitFor(d);
                   const s = dayStats(tasksByDate.get(d), d, today, limit);
                   const stateName = t(`year.legend.${s.overloaded ? 'overloaded' : s.state}`);
                   const dateName = i18n.date(d, { day: 'numeric', month: 'long' });
@@ -100,7 +100,7 @@ export function YearView() {
                       className={`cell ${s.state}${s.overloaded ? ' over' : ''}${d === today ? ' today' : ''}`}
                       style={{
                         ['--fill' as string]: `${Math.round(s.ratio * 100)}%`,
-                        ['--load' as string]: Math.min(1, s.plannedMinutes / limit).toFixed(2),
+                        ['--load' as string]: (limit > 0 ? Math.min(1, s.plannedMinutes / limit) : 1).toFixed(2),
                       }}
                       aria-label={label}
                       title={label}

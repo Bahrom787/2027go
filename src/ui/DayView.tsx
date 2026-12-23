@@ -14,13 +14,13 @@ export function taskTitle(task: Task, goals: Map<string, Goal>): string {
 }
 
 export function DayView() {
-  const { data, dispatch, today, i18n, route, go, tasksByDate } = useStore();
+  const { data, dispatch, today, i18n, route, go, tasksByDate, limitFor } = useStore();
   const { t } = i18n;
   const date = route.date;
   const [form, setForm] = useState<{ task: Task | null } | null>(null);
 
   const goals = new Map(data.goals.map((g) => [g.id, g]));
-  const limit = data.settings.dailyLimitMinutes;
+  const limit = limitFor(date);
   const tasks = tasksByDate.get(date) ?? [];
   const stats = dayStats(tasks, date, today, limit);
   const position = yearPosition(today);
@@ -107,7 +107,7 @@ export function DayView() {
       <nav className="week" aria-label={t('day.week')}>
         {weekOf(date).map((d, index) => {
           const inside = isInYear(d);
-          const s = dayStats(tasksByDate.get(d), d, today, limit);
+          const s = dayStats(tasksByDate.get(d), d, today, limitFor(d));
           return (
             <button
               key={d}
@@ -130,7 +130,7 @@ export function DayView() {
           {t('day.load', { planned: i18n.duration(stats.plannedMinutes), limit: i18n.duration(limit) })}
           {stats.doneMinutes > 0 && <span className="muted">, {t('day.loadDone', { done: i18n.duration(stats.doneMinutes) })}</span>}
         </p>
-        <ProgressBar percent={(stats.plannedMinutes / limit) * 100} label={t('day.load', { planned: i18n.duration(stats.plannedMinutes), limit: i18n.duration(limit) })} tone="time" />
+        <ProgressBar percent={limit > 0 ? (stats.plannedMinutes / limit) * 100 : stats.plannedMinutes > 0 ? 100 : 0} label={t('day.load', { planned: i18n.duration(stats.plannedMinutes), limit: i18n.duration(limit) })} tone="time" />
         {over > 0 && (
           <p className="notice warn" role="status">
             <Icon name="warn" size={18} /> {t('day.over', { over: i18n.duration(over) })}

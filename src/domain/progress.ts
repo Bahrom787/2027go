@@ -24,8 +24,8 @@ export interface Progress {
 
 /**
  * Progress is computed from the tasks themselves and nothing else:
- * the plan is every scheduled minute (skipped ones included — skipping is not doing),
- * the result is the minutes of tasks marked done.
+ * the plan is every scheduled minute, the result is the minutes of tasks marked done.
+ * A cancelled task leaves the plan altogether, so cancelling never worsens the statistics.
  */
 export function summarize(tasks: Task[], today: ISODate): Progress {
   let plannedMinutes = 0;
@@ -33,7 +33,10 @@ export function summarize(tasks: Task[], today: ISODate): Progress {
   let dueMinutes = 0;
   let sessionsDone = 0;
   let missed = 0;
+  let sessions = 0;
   for (const t of tasks) {
+    if (t.status === 'skipped') continue;
+    sessions++;
     plannedMinutes += t.minutes;
     doneMinutes += doneOf(t);
     if (t.date < today) dueMinutes += t.minutes;
@@ -47,22 +50,10 @@ export function summarize(tasks: Task[], today: ISODate): Progress {
     percent,
     dueMinutes,
     paceMinutes: doneMinutes - dueMinutes,
-    sessions: tasks.length,
+    sessions,
     sessionsDone,
     missed,
   };
-}
-
-/** Number of most recent sessions done in a row, not counting ones still ahead. */
-export function streak(tasks: Task[], today: ISODate): number {
-  const past = tasks.filter((t) => t.date <= today).sort((a, b) => b.date.localeCompare(a.date));
-  let count = 0;
-  for (const t of past) {
-    if (t.status === 'done') count++;
-    else if (t.date === today && t.status === 'planned') continue;
-    else break;
-  }
-  return count;
 }
 
 export function groupByDate(tasks: Task[]): Map<ISODate, Task[]> {

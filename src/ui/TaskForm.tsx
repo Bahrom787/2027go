@@ -15,7 +15,7 @@ interface Props {
 }
 
 export function TaskForm({ task, date, onClose }: Props) {
-  const { data, dispatch, i18n } = useStore();
+  const { data, dispatch, i18n, limitFor } = useStore();
   const { t } = i18n;
   const [title, setTitle] = useState(task?.title ?? '');
   const [goalId, setGoalId] = useState(task?.goalId ?? '');
@@ -28,7 +28,7 @@ export function TaskForm({ task, date, onClose }: Props) {
   const planned = Number(minutes);
   const minutesOk = Number.isInteger(planned) && planned >= SESSION_MIN && planned <= SESSION_MAX;
   const dateOk = isValidISO(day) && isInYear(day);
-  const limit = data.settings.dailyLimitMinutes;
+  const limit = dateOk ? limitFor(day) : data.settings.dailyLimitMinutes;
   const total = dateOk && minutesOk && task?.status !== 'skipped' ? dayLoad(data.tasks, day, task?.id) + planned : 0;
   const isAuto = task?.origin === 'auto';
 

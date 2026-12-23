@@ -7,6 +7,7 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
     id: 'g1',
     title: 'Английский',
     note: '',
+    category: 'education',
     hue: 268,
     minutesPerSession: 60,
     weekdays: [0, 2, 4],
@@ -20,5 +21,5 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
 }
 
 export function dataWith(goals: Goal[], settings: Partial<AppData['settings']> = {}): AppData {
-  return { version: 1, goals, tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { version: 2, profile: null, onboarded: true, goals, tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }

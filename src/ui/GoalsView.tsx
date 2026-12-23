@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { streak, summarize } from '../domain/progress';
+import { summarize } from '../domain/progress';
 import type { Goal } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
@@ -31,7 +31,6 @@ export function GoalsView() {
           {data.goals.map((goal) => {
             const tasks = tasksByGoal.get(goal.id) ?? [];
             const p = summarize(tasks, today);
-            const run = streak(tasks, today);
             const unplaced = data.unplaced.filter((u) => u.goalId === goal.id && u.date >= today).length;
             const days =
               goal.weekdays.length === 7 ? t('goals.everyDay') : goal.weekdays.map((d) => i18n.weekdaysShort[d]).join(', ');
@@ -47,6 +46,8 @@ export function GoalsView() {
                   <div>
                     <h2>{goal.title}</h2>
                     <p className="muted">
+                      {t(`category.${goal.category}`)}
+                      {'. '}
                       {t('goals.schedule', { days, minutes: i18n.duration(goal.minutesPerSession) })}
                       {', '}
                       {t(`slot.${goal.slot}`).toLowerCase()}
@@ -65,8 +66,7 @@ export function GoalsView() {
                 <p className="goal-facts">
                   <span>{t('goals.done', { done: i18n.duration(p.doneMinutes), planned: i18n.duration(p.plannedMinutes) })}</span>
                   <span>{t('goals.sessions', { done: p.sessionsDone, n: p.sessions })}</span>
-                  <span className={p.paceMinutes < 0 ? 'warn-text' : undefined}>{pace}</span>
-                  {run > 1 && <span>{t('goals.streak', { n: run })}</span>}
+                  <span>{pace}</span>
                   {p.missed > 0 && <span>{t('goals.missed', { n: p.missed })}</span>}
                 </p>
                 {unplaced > 0 && (

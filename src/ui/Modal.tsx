@@ -46,7 +46,8 @@ export function Modal({ title, onClose, children }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop is a pointer shortcut; Escape and the close button serve the keyboard
+    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={panel} onKeyDown={onKeyDown}>
         <header className="modal-head">
           <h2 id={titleId}>{title}</h2>

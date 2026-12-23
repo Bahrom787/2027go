@@ -83,8 +83,23 @@ export function weekOf(date: ISODate): ISODate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
-/** Today's date on this device, in local time. */
-export function todayISO(now: Date = new Date()): ISODate {
+export function isTimeZone(value: unknown): value is string {
+  if (typeof value !== 'string' || !value) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Today's date in the given IANA time zone; without one, in the device's local time. */
+export function todayISO(now: Date = new Date(), timeZone?: string): ISODate {
+  if (timeZone && isTimeZone(timeZone)) {
+    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    return toISO(get('year'), get('month'), get('day'));
+  }
   return toISO(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 

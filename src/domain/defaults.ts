@@ -13,11 +13,13 @@ export const DEFAULT_SETTINGS: Settings = {
   textSize: 'medium',
   dailyLimitMinutes: 180,
   restWeekdays: [],
+  reserveMinutes: 180,
+  timeZone: 'Asia/Tashkent',
   reduceMotion: false,
 };
 
 export function emptyData(): AppData {
-  return { version: 1, goals: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS } };
+  return { version: 2, profile: null, onboarded: false, goals: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
 export function newId(): string {

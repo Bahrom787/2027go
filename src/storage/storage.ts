@@ -1,6 +1,8 @@
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, emptyData, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
-import { isInYear, isValidISO } from '../domain/dates';
-import type { Accent, AppData, Goal, Settings, Slot, Task, Unplaced, Weekday } from '../domain/types';
+import { isInYear, isTimeZone, isValidISO } from '../domain/dates';
+import { isTime, toMinutes } from '../domain/profile';
+import { GOAL_CATEGORIES } from '../domain/templates';
+import type { Accent, AppData, Commitment, Goal, Profile, Settings, Slot, Task, Unplaced, Weekday } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
@@ -31,6 +33,8 @@ function settingsFrom(raw: unknown): Settings {
     textSize: oneOf(r.textSize, ['small', 'medium', 'large'] as const, DEFAULT_SETTINGS.textSize),
     dailyLimitMinutes: clamp(r.dailyLimitMinutes, DAILY_LIMIT_MIN, DAILY_LIMIT_MAX, DEFAULT_SETTINGS.dailyLimitMinutes),
     restWeekdays: weekdays(r.restWeekdays),
+    reserveMinutes: clamp(r.reserveMinutes, 0, 600, DEFAULT_SETTINGS.reserveMinutes),
+    timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
     reduceMotion: r.reduceMotion === true,
   };
 }
@@ -46,6 +50,7 @@ function goalFrom(raw: unknown): Goal | null {
     id,
     title,
     note: str(raw.note),
+    category: oneOf(raw.category, GOAL_CATEGORIES, 'personal'),
     hue: clamp(raw.hue, 0, 359, 268),
     minutesPerSession: clamp(raw.minutesPerSession, SESSION_MIN, SESSION_MAX, 30),
     weekdays: weekdays(raw.weekdays),
@@ -97,6 +102,44 @@ function unplacedFrom(raw: unknown, goalIds: Set<string>): Unplaced | null {
   };
 }
 
+function commitmentFrom(raw: unknown): Commitment | null {
+  if (!isRec(raw)) return null;
+  const id = str(raw.id);
+  const title = str(raw.title).trim();
+  const days = weekdays(raw.weekdays);
+  if (!id || !title || days.length === 0 || !isTime(raw.start) || !isTime(raw.end)) return null;
+  if (toMinutes(raw.end) <= toMinutes(raw.start)) return null;
+  return { id, title, weekdays: days, start: raw.start, end: raw.end };
+}
+
+function profileFrom(raw: unknown): Profile | null {
+  if (!isRec(raw) || !isTime(raw.wakeTime)) return null;
+  const hours = typeof raw.sleepTargetHours === 'number' && Number.isFinite(raw.sleepTargetHours) ? raw.sleepTargetHours : 8;
+  return {
+    wakeTime: raw.wakeTime,
+    sleepTargetHours: Math.min(12, Math.max(4, Math.round(hours * 2) / 2)),
+    commitments: (Array.isArray(raw.commitments) ? raw.commitments : []).map(commitmentFrom).filter((c): c is Commitment => c !== null),
+    updatedAt: str(raw.updatedAt, new Date(0).toISOString()),
+  };
+}
+
+/** Current version of stored data and of backup files. */
+export const DATA_VERSION = 2;
+
+/**
+ * Brings data written by an older version up to the current shape, one step at a time.
+ * Version 1 had no profile, no onboarding flag, no goal categories and no time zone;
+ * the missing settings and categories get their defaults in the sanitising pass.
+ */
+export function migrate(raw: Rec): Rec {
+  let data = raw;
+  if (data.version === 1) {
+    const hasContent = (Array.isArray(data.goals) && data.goals.length > 0) || (Array.isArray(data.tasks) && data.tasks.length > 0);
+    data = { ...data, version: 2, profile: null, onboarded: hasContent };
+  }
+  return data;
+}
+
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const present = <T,>(v: T | null): v is T => v !== null;
 
@@ -104,8 +147,10 @@ const present = <T,>(v: T | null): v is T => v !== null;
  * Turns anything read from disk or from an imported file into valid app data.
  * Entries that cannot be understood are dropped rather than trusted.
  */
-export function sanitize(raw: unknown): AppData {
-  if (!isRec(raw) || raw.version !== 1) throw new Error('unsupported-data');
+export function sanitize(input: unknown): AppData {
+  if (!isRec(input)) throw new Error('unsupported-data');
+  const raw = migrate(input);
+  if (raw.version !== DATA_VERSION) throw new Error('unsupported-data');
   const goals = list(raw.goals).map(goalFrom).filter(present);
   const seenGoals = new Set<string>();
   const uniqueGoals = goals.filter((g) => !seenGoals.has(g.id) && seenGoals.add(g.id));
@@ -115,7 +160,15 @@ export function sanitize(raw: unknown): AppData {
     .filter(present)
     .filter((t) => !seenTasks.has(t.id) && seenTasks.add(t.id));
   const unplaced = list(raw.unplaced).map((u) => unplacedFrom(u, seenGoals)).filter(present);
-  return { version: 1, goals: uniqueGoals, tasks, unplaced, settings: settingsFrom(raw.settings) };
+  return {
+    version: 2,
+    profile: profileFrom(raw.profile),
+    onboarded: raw.onboarded === true,
+    goals: uniqueGoals,
+    tasks,
+    unplaced,
+    settings: settingsFrom(raw.settings),
+  };
 }
 
 export interface LoadResult {
@@ -152,7 +205,7 @@ export function saveData(data: AppData, storage: Storage = localStorage): boolea
 }
 
 export function exportData(data: AppData, now: Date = new Date()): string {
-  return JSON.stringify({ app: EXPORT_MARK, exportedAt: now.toISOString(), data }, null, 2);
+  return JSON.stringify({ app: EXPORT_MARK, formatVersion: DATA_VERSION, exportedAt: now.toISOString(), data }, null, 2);
 }
 
 /** Reads a backup made by `exportData`. Throws when the file is not such a backup. */

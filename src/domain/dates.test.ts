@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, clampToYear, diffDays, isValidISO, monthDays, todayISO, weekdayOf, weekOf, yearDays } from './dates';
+import { addDays, clampToYear, diffDays, isTimeZone, isValidISO, monthDays, todayISO, weekdayOf, weekOf, yearDays } from './dates';
 
 describe('calendar of 2027', () => {
   it('has 365 days from 1 January to 31 December', () => {
@@ -40,5 +40,15 @@ describe('calendar of 2027', () => {
     expect(clampToYear('2026-12-23')).toBe('2027-01-01');
     expect(clampToYear('2028-01-05')).toBe('2027-12-31');
     expect(todayISO(new Date(2027, 4, 9, 23, 59))).toBe('2027-05-09');
+  });
+
+  it('decides the day by the Asia/Tashkent time zone (UTC+5)', () => {
+    // 19:30 UTC on 31 December 2026 is already 00:30 on 1 January 2027 in Tashkent.
+    expect(todayISO(new Date('2026-12-31T19:30:00Z'), 'Asia/Tashkent')).toBe('2027-01-01');
+    expect(todayISO(new Date('2026-12-31T18:59:00Z'), 'Asia/Tashkent')).toBe('2026-12-31');
+    expect(todayISO(new Date('2027-12-31T18:59:00Z'), 'Asia/Tashkent')).toBe('2027-12-31');
+    expect(todayISO(new Date('2027-06-15T12:00:00Z'), 'America/Los_Angeles')).toBe('2027-06-15');
+    expect(isTimeZone('Asia/Tashkent')).toBe(true);
+    expect(isTimeZone('Mars/Olympus')).toBe(false);
   });
 });
