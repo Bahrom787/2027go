@@ -1,13 +1,14 @@
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
-import { DayView } from './ui/DayView';
+import { CalendarView } from './ui/CalendarView';
 import { GoalsView } from './ui/GoalsView';
 import { Icon } from './ui/Icon';
 import { ProfileForm } from './ui/ProfileForm';
 import { SettingsView } from './ui/SettingsView';
-import { YearView } from './ui/YearView';
+import { HomeView } from './ui/HomeView';
+import { TasksView } from './ui/TasksView';
 
-const VIEWS: readonly View[] = ['day', 'year', 'goals', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice } = useStore();
@@ -49,8 +50,9 @@ function Shell() {
             {t(`notice.${storageNotice}`)}
           </p>
         )}
-        {route.view === 'day' && <DayView />}
-        {route.view === 'year' && <YearView />}
+        {route.view === 'home' && <HomeView />}
+        {route.view === 'calendar' && <CalendarView />}
+        {route.view === 'tasks' && <TasksView />}
         {route.view === 'goals' && <GoalsView />}
         {route.view === 'settings' && <SettingsView />}
       </main>

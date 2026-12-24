@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
+import { isTime } from '../domain/time';
 import { newId, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { dayLoad } from '../domain/schedule';
 import type { ISODate, Slot, Task } from '../domain/types';
@@ -23,6 +24,7 @@ export function TaskForm({ task, date, onClose }: Props) {
   const [minutes, setMinutes] = useState(String(task?.minutes ?? 30));
   const [actual, setActual] = useState(String(task?.doneMinutes ?? task?.minutes ?? 30));
   const [slot, setSlot] = useState<Slot>(task?.slot ?? 'day');
+  const [time, setTime] = useState(task?.time ?? '');
   const [error, setError] = useState('');
 
   const planned = Number(minutes);
@@ -49,6 +51,7 @@ export function TaskForm({ task, date, onClose }: Props) {
           date: day,
           minutes: planned,
           slot,
+          time: isTime(time) ? time : null,
           doneMinutes: task.status === 'done' ? spent : null,
         },
       });
@@ -62,6 +65,7 @@ export function TaskForm({ task, date, onClose }: Props) {
           date: day,
           minutes: planned,
           slot,
+          time: isTime(time) ? time : null,
           status: 'planned',
           doneMinutes: null,
           origin: 'manual',
@@ -137,6 +141,9 @@ export function TaskForm({ task, date, onClose }: Props) {
             )}
           </Field>
         )}
+        <Field label={t('task.time')} hint={t('task.timeHint')}>
+          {(id) => <input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}
+        </Field>
         <Segmented
           label={t('task.slot')}
           value={slot}

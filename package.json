@@ -1,7 +1,7 @@
 {
   "name": "2027go",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "2027 — личный планировщик года: автоматическое расписание, цели и прогресс. Данные хранятся только на устройстве.",
   "type": "module",
   "scripts": {
@@ -30,6 +30,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",

@@ -1,21 +1,25 @@
 import { useRef, useState } from 'react';
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN } from '../domain/defaults';
-import { isTimeZone, todayISO } from '../domain/dates';
-import type { Accent, AppData } from '../domain/types';
+import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR_START } from '../domain/dates';
+import { newId } from '../domain/defaults';
+import type { Accent, AppData, Holiday } from '../domain/types';
 import { useStore } from '../state/store';
 import { exportData, importData } from '../storage/storage';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
-import { ProfileForm, ProfileSummary } from './ProfileForm';
+import { Icon } from './Icon';
+import { ProfileForm, WeekSummary } from './ProfileForm';
 
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 
 export function SettingsView() {
-  const { data, dispatch, i18n } = useStore();
+  const { data, dispatch, today, i18n } = useStore();
   const { t } = i18n;
   const { settings } = data;
   const [limit, setLimit] = useState(String(settings.dailyLimitMinutes));
   const [reserve, setReserve] = useState(String(settings.reserveMinutes));
+  const [weekly, setWeekly] = useState(String(settings.weeklyLimitMinutes));
+  const [holidays, setHolidays] = useState<Holiday[]>(data.holidays);
   const [editProfile, setEditProfile] = useState(false);
   const zones = [...new Set(['Asia/Tashkent', settings.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, ...Intl.supportedValuesOf('timeZone')])].filter(isTimeZone);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
@@ -35,6 +39,19 @@ export function SettingsView() {
     setReserve(value);
     const n = Number(value);
     if (Number.isInteger(n) && n >= 0 && n <= 600) dispatch({ type: 'settings/update', patch: { reserveMinutes: n } });
+  };
+
+  const changeWeekly = (value: string) => {
+    setWeekly(value);
+    const n = Number(value);
+    if (Number.isInteger(n) && n >= 60 && n <= 5040) dispatch({ type: 'settings/update', patch: { weeklyLimitMinutes: n } });
+  };
+
+  // Holiday rows are edited freely; only complete, valid rows reach the plan.
+  const changeHolidays = (next: Holiday[]) => {
+    setHolidays(next);
+    const inYear = (value: string) => isValidISO(value) && isInYear(value);
+    dispatch({ type: 'holidays/set', holidays: next.filter((h) => inYear(h.from) && inYear(h.to) && h.from <= h.to) });
   };
 
   const saveCopy = () => {
@@ -127,7 +144,8 @@ export function SettingsView() {
 
       <section className="panel">
         <h2>{t('settings.profile')}</h2>
-        {data.profile ? <ProfileSummary profile={data.profile} /> : <p className="muted">{t('settings.profileEmpty')}</p>}
+        {!data.profile && <p className="muted">{t('settings.profileEmpty')}</p>}
+        <WeekSummary data={data} from={clampToYear(today)} />
         <div className="actions">
           <button type="button" className="button" onClick={() => setEditProfile(true)}>
             {t('settings.profileEdit')}
@@ -173,6 +191,11 @@ export function SettingsView() {
             <input id={id} type="number" inputMode="numeric" className="narrow" value={reserve} min={0} max={600} step={15} onChange={(e) => changeReserve(e.target.value)} />
           )}
         </Field>
+        <Field label={t('settings.weeklyLimit')} hint={t('settings.weeklyLimitHint', { time: i18n.duration(settings.weeklyLimitMinutes) })}>
+          {(id) => (
+            <input id={id} type="number" inputMode="numeric" className="narrow" value={weekly} min={60} max={5040} step={30} onChange={(e) => changeWeekly(e.target.value)} />
+          )}
+        </Field>
         <WeekdayPicker
           label={t('settings.restDays')}
           hint={t('settings.restHint')}
@@ -180,6 +203,24 @@ export function SettingsView() {
           onChange={(restWeekdays) => dispatch({ type: 'settings/update', patch: { restWeekdays } })}
         />
         <p className="hint">{t('settings.replanNote')}</p>
+      </section>
+
+      <section className="panel">
+        <h2>{t('settings.holidays')}</h2>
+        <p className="muted">{t('settings.holidaysHint')}</p>
+        {holidays.map((h) => (
+          <div key={h.id} className="holiday-row">
+            <input value={h.title} maxLength={60} placeholder={t('settings.hTitle')} aria-label={t('settings.hTitle')} onChange={(e) => changeHolidays(holidays.map((x) => (x.id === h.id ? { ...x, title: e.target.value } : x)))} />
+            <input type="date" value={h.from} min={YEAR_START} max={YEAR_END} aria-label={t('settings.hFrom')} onChange={(e) => changeHolidays(holidays.map((x) => (x.id === h.id ? { ...x, from: e.target.value } : x)))} />
+            <input type="date" value={h.to} min={YEAR_START} max={YEAR_END} aria-label={t('settings.hTo')} onChange={(e) => changeHolidays(holidays.map((x) => (x.id === h.id ? { ...x, to: e.target.value } : x)))} />
+            <button type="button" className="icon-button" aria-label={t('settings.hRemove')} onClick={() => changeHolidays(holidays.filter((x) => x.id !== h.id))}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        ))}
+        <button type="button" className="button add" onClick={() => changeHolidays([...holidays, { id: newId(), title: '', from: clampToYear(today), to: clampToYear(today) }])}>
+          <Icon name="plus" size={18} /> {t('settings.hAdd')}
+        </button>
       </section>
 
       <section className="panel">
@@ -220,6 +261,8 @@ export function SettingsView() {
                   dispatch({ type: 'data/replace', data: pendingImport });
                   setLimit(String(pendingImport.settings.dailyLimitMinutes));
                   setReserve(String(pendingImport.settings.reserveMinutes));
+                  setWeekly(String(pendingImport.settings.weeklyLimitMinutes));
+                  setHolidays(pendingImport.holidays);
                   setPendingImport(null);
                   setMessage({ text: t('settings.importOk'), tone: 'ok' });
                 }}
@@ -243,6 +286,8 @@ export function SettingsView() {
                   dispatch({ type: 'data/erase' });
                   setLimit('180');
                   setReserve('180');
+                  setWeekly('900');
+                  setHolidays([]);
                   setConfirmErase(false);
                   setMessage({ text: t('settings.erased'), tone: 'ok' });
                 }}

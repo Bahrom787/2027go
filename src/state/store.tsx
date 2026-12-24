@@ -1,26 +1,30 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
-import { weekdayOf } from '../domain/dates';
-import { weekdayCapacity } from '../domain/profile';
+import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
 import type { AppData, ISODate, Task } from '../domain/types';
 import { createI18n, type I18n } from '../i18n';
-import { loadData, saveData } from '../storage/storage';
+import { readStored, writeStored } from '../storage/db';
+import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
-export type View = 'day' | 'year' | 'goals' | 'settings';
+export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'settings';
+export type CalendarMode = 'day' | 'week' | 'month' | 'year';
 export interface Route {
   view: View;
   date: ISODate;
+  mode: CalendarMode;
 }
 
 interface Store {
   data: AppData;
   dispatch: (action: Action) => void;
   today: ISODate;
+  /** The current moment, refreshed every minute. */
+  now: Date;
   i18n: I18n;
   route: Route;
-  go: (view: View, date?: ISODate) => void;
+  go: (view: View, date?: ISODate, mode?: CalendarMode) => void;
   tasksByDate: Map<ISODate, Task[]>;
   tasksByGoal: Map<string, Task[]>;
   /** Minutes of tasks a given day can take without overload. */
@@ -37,13 +41,15 @@ export function useStore(): Store {
   return store;
 }
 
-const VIEWS: readonly View[] = ['day', 'year', 'goals', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'settings'];
+const MODES: readonly CalendarMode[] = ['day', 'week', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {
-  const [, view, date] = hash.split('/');
+  const [, view, date, mode] = hash.split('/');
   return {
-    view: VIEWS.includes(view as View) ? (view as View) : 'day',
+    view: VIEWS.includes(view as View) ? (view as View) : 'home',
     date: isValidISO(date) && isInYear(date) ? date : fallbackDate,
+    mode: MODES.includes(mode as CalendarMode) ? (mode as CalendarMode) : 'day',
   };
 }
 
@@ -61,19 +67,42 @@ function useNow(): number {
   return now;
 }
 
+/** Loads the stored data, then starts the app. Nothing is shown from guesses while loading. */
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [initial, setInitial] = useState<LoadResult | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void readStored().then((result) => alive && setInitial(result));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!initial) return <div className="boot" aria-busy="true" />;
+  return <LoadedStore initial={initial}>{children}</LoadedStore>;
+}
+
+function LoadedStore({ initial, children }: { initial: LoadResult; children: ReactNode }) {
   const now = useNow();
-  const [initial] = useState(() => loadData());
   const todayRef = useRef(todayISO(new Date(now), initial.data.settings.timeZone));
 
   const [data, dispatch] = useReducer(
     (state: AppData, action: Action) => reduce(state, action, todayRef.current),
     initial.data,
+    // Stored data is planned again from today on start: rules may have changed between versions,
+    // and a goal must never sit without its schedule. History and hand-made changes are kept.
+    (stored) => reduce(stored, { type: 'data/replace', data: stored }, todayRef.current),
   );
   const [saveFailed, setSaveFailed] = useState(false);
 
+  // Writes are queued so they land in order; <html data-saved> tells when the last one is on disk.
+  const queue = useRef(Promise.resolve());
   useEffect(() => {
-    setSaveFailed(!saveData(data));
+    document.documentElement.dataset.saved = 'false';
+    queue.current = queue.current.then(async () => {
+      const ok = await writeStored(data);
+      setSaveFailed(!ok);
+      document.documentElement.dataset.saved = 'true';
+    });
   }, [data]);
 
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash, clampToYear(todayRef.current)));
@@ -82,10 +111,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const go = (view: View, date?: ISODate) => {
-    const next = { view, date: date ?? route.date };
+  const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
+    const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
     setRoute(next);
-    const hash = `#/${next.view}/${next.date}`;
+    const hash = `#/${next.view}/${next.date}/${next.mode}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
     window.scrollTo(0, 0);
   };
@@ -93,8 +122,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { settings } = data;
   const today = todayISO(new Date(now), settings.timeZone);
   todayRef.current = today;
-  const capacity = useMemo(() => weekdayCapacity(data.profile, settings), [data.profile, settings]);
-  const limitFor = (date: ISODate) => capacity[weekdayOf(date)]!;
+  const { profile, events, holidays, dayModes } = data;
+  const limitFor = useMemo(() => {
+    // The cache lives as long as the inputs of capacityOn stay the same.
+    const dayData = { profile, events, holidays, dayModes, settings };
+    const cache = new Map<ISODate, number>();
+    return (date: ISODate) => {
+      const known = cache.get(date);
+      if (known !== undefined) return known;
+      const value = capacityOn(dayData, date);
+      cache.set(date, value);
+      return value;
+    };
+  }, [profile, events, holidays, dayModes, settings]);
   useEffect(() => {
     const root = document.documentElement;
     root.lang = settings.locale;
@@ -110,6 +150,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const tasksByGoal = useMemo(() => groupByGoal(data.tasks), [data.tasks]);
 
   const storageNotice = saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { data, dispatch, today, i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice };
+  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { expect, expectNoSidewaysScroll, sampleConfig, test } from './support';
+import { expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
 
 test('first run: setup can be skipped and leads to an empty, usable planner', async ({ app }) => {
   await expect(app.getByRole('heading', { level: 1, name: 'Настроим 2027 под вас' })).toBeVisible();
   await expectNoSidewaysScroll(app);
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await expect(app.getByRole('heading', { level: 1, name: '4 января' })).toBeVisible();
-  await expect(app.getByText(/Добавьте цель, и весь 2027 год заполнится/)).toBeVisible();
+  await expect(app.getByRole('heading', { level: 1, name: 'понедельник, 4 января' })).toBeVisible();
+  await expect(app.getByText('На сегодня ничего не запланировано.')).toBeVisible();
+  await expectNoSidewaysScroll(app);
 });
 
 test('setup builds the year plan and reports a sleep conflict honestly', async ({ app }) => {
@@ -20,6 +21,7 @@ test('setup builds the year plan and reports a sleep conflict honestly', async (
 
   await app.getByRole('button', { name: 'Цели' }).click();
   await expect(app.getByRole('heading', { name: 'Математика' })).toBeVisible();
+  await saved(app);
   await app.reload();
   await expect(app.getByRole('heading', { name: 'Математика' })).toBeVisible();
   await expectNoSidewaysScroll(app);
@@ -35,13 +37,14 @@ test('a goal fills the year, done sessions drive the progress, data survives a r
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
   await expect(app.getByText('0 из 156 занятий')).toBeVisible();
 
-  await app.getByRole('button', { name: 'Год' }).click();
+  await openCalendar(app, 'Год');
   await expect(app.locator('button.cell')).toHaveCount(365);
   await expect(app.getByRole('button', { name: '31 декабря: запланировано, 30 мин' })).toBeVisible();
   await expectNoSidewaysScroll(app);
 
-  await app.getByRole('button', { name: 'День' }).click();
-  await app.getByRole('checkbox', { name: 'Отметить выполненной: Английский' }).check();
+  await openCalendar(app, 'День');
+  await app.getByRole('checkbox', { name: 'Отметить выполненной: Английский' }).first().check();
+  await saved(app);
   await app.reload();
   await app.getByRole('button', { name: 'Цели' }).click();
   await expect(app.getByText('1 из 156 занятий')).toBeVisible();
@@ -91,6 +94,7 @@ test('language, theme and accent switch and are remembered', async ({ app }) => 
   await app.getByRole('radio', { name: 'Тёмная' }).check({ force: true });
   await app.getByRole('radio', { name: 'Изумруд' }).check({ force: true });
   await app.getByRole('radio', { name: 'English' }).check({ force: true });
+  await saved(app);
   await app.reload();
   await expect(app.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(app.locator('html')).toHaveAttribute('lang', 'en');

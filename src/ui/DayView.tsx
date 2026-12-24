@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDays, clampToYear, isInYear, isValidISO, weekdayOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
+import { isInYear, weekdayOf, weekOf, YEAR_END } from '../domain/dates';
 import { dayStats, yearPosition } from '../domain/progress';
 import type { Goal, Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
@@ -31,6 +31,7 @@ export function DayView() {
     const goal = task.goalId ? goals.get(task.goalId) : undefined;
     const title = taskTitle(task, goals);
     const done = task.status === 'done';
+    const started = task.status === 'in_progress';
     const skipped = task.status === 'skipped';
     const missed = task.status === 'planned' && task.date < today;
     const moved = task.patternDate && task.patternDate !== task.date && !task.locked;
@@ -48,6 +49,8 @@ export function DayView() {
           <span className="task-title">{title}</span>
           <span className="task-meta">
             <span>{i18n.duration(done ? (task.doneMinutes ?? task.minutes) : task.minutes)}</span>
+            {task.time && <span>{task.time}</span>}
+            {started && <span className="tag">{t('status.in_progress')}</span>}
             {missed && <span className="tag miss">{t('day.missed')}</span>}
             {skipped && <span className="tag">{t('day.skipped')}</span>}
             {moved && (
@@ -71,36 +74,7 @@ export function DayView() {
   };
 
   return (
-    <section className="view day-view">
-      <header className="view-head">
-        <div>
-          <h1>{i18n.date(date, { day: 'numeric', month: 'long' })}</h1>
-          <p className="subhead">{i18n.date(date, { weekday: 'long' })}</p>
-        </div>
-        <div className="day-nav">
-          <button type="button" className="icon-button" aria-label={t('day.prev')} disabled={date <= YEAR_START} onClick={() => go('day', addDays(date, -1))}>
-            <Icon name="left" />
-          </button>
-          <input
-            type="date"
-            className="date-input"
-            aria-label={t('day.pick')}
-            value={date}
-            min={YEAR_START}
-            max={YEAR_END}
-            onChange={(e) => isValidISO(e.target.value) && isInYear(e.target.value) && go('day', e.target.value)}
-          />
-          <button type="button" className="icon-button" aria-label={t('day.next')} disabled={date >= YEAR_END} onClick={() => go('day', addDays(date, 1))}>
-            <Icon name="right" />
-          </button>
-          {isInYear(today) && date !== today && (
-            <button type="button" className="button small" onClick={() => go('day', clampToYear(today))}>
-              {t('day.today')}
-            </button>
-          )}
-        </div>
-      </header>
-
+    <section className="day-panel">
       {position.daysUntilStart > 0 && <p className="notice">{t('year.before', { n: position.daysUntilStart })}</p>}
       {today > YEAR_END && <p className="notice">{t('year.after')}</p>}
 
@@ -115,7 +89,7 @@ export function DayView() {
               className={`week-day ${s.state}${d === today ? ' today' : ''}`}
               aria-current={d === date ? 'date' : undefined}
               disabled={!inside}
-              onClick={() => go('day', d)}
+              onClick={() => go('calendar', d, 'day')}
             >
               <span className="week-name">{i18n.weekdaysShort[index]}</span>
               <span className="week-num">{Number(d.slice(8))}</span>

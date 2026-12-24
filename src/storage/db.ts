@@ -1,0 +1,97 @@
+import type { AppData } from '../domain/types';
+import { type LoadResult, parseStored, STORAGE_KEY } from './storage';
+
+const DB_NAME = '2027go';
+const STORE = 'kv';
+const RECORD = 'data';
+/** Where the pre-IndexedDB copy is kept after a successful move, as a safety net. */
+export const LEGACY_BACKUP_KEY = `${STORAGE_KEY}:before-indexeddb`;
+const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`;
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('blocked'));
+  });
+}
+
+function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return open().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(STORE, mode);
+        const request = work(tx.objectStore(STORE));
+        tx.oncomplete = () => {
+          db.close();
+          resolve(request.result);
+        };
+        tx.onabort = tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      }),
+  );
+}
+
+const legacy = {
+  get: () => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
+/**
+ * Loads the data from IndexedDB. On the first run after the move from localStorage the old
+ * record is read, upgraded and written to IndexedDB; only after that write succeeds is the old
+ * record renamed, so an interrupted move loses nothing and simply repeats next time.
+ */
+export async function readStored(): Promise<LoadResult> {
+  let text: string | null;
+  try {
+    text = (await run<string | undefined>('readonly', (store) => store.get(RECORD))) ?? null;
+  } catch {
+    // IndexedDB is unavailable (some private modes): keep working on localStorage.
+    const result = parseStored(legacy.get());
+    return { data: result.data, recovered: result.recovered };
+  }
+  if (text === null) {
+    const old = legacy.get();
+    if (old !== null) {
+      const result = parseStored(old);
+      if (result.unreadable !== null) legacy.set(UNREADABLE_KEY, result.unreadable);
+      else if (await writeStored(result.data)) {
+        legacy.set(LEGACY_BACKUP_KEY, old);
+        localStorage.removeItem(STORAGE_KEY);
+      }
+      return { data: result.data, recovered: result.recovered };
+    }
+  }
+  const result = parseStored(text);
+  if (result.unreadable !== null) legacy.set(UNREADABLE_KEY, result.unreadable);
+  return { data: result.data, recovered: result.recovered };
+}
+
+/** Returns false when the data could not be stored anywhere. */
+export async function writeStored(data: AppData): Promise<boolean> {
+  const text = JSON.stringify(data);
+  try {
+    await run('readwrite', (store) => store.put(text, RECORD));
+    return true;
+  } catch {
+    return legacy.set(STORAGE_KEY, text);
+  }
+}
