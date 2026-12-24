@@ -63,7 +63,7 @@ export function PlansChanged({ date, onClose }: { date: string; onClose: () => v
     if (reason === 'event') {
       if (!title.trim() || !isTime(start) || !isTime(end) || toMinutes(end) <= toMinutes(start)) return null;
       const stamp = new Date().toISOString();
-      request = { kind: 'event', event: { id: newId(), title: title.trim(), category: 'family', start, end, date: day, repeat: null, createdAt: stamp, updatedAt: stamp } };
+      request = { kind: 'event', event: { id: newId(), title: title.trim(), category: 'family', start, end, date: day, repeat: null, remindMinutes: null, createdAt: stamp, updatedAt: stamp } };
     } else if (reason === 'cancel') {
       if (!chosen) return null;
       request = { kind: 'cancel', eventId: chosen.id, date: day };

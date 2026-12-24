@@ -32,7 +32,7 @@ export async function saved(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('data-saved', 'true');
 }
 
-export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Месяц' | 'Год') {
+export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Лента' | 'Список' | 'Месяц' | 'Год') {
   await page.getByRole('button', { name: 'Календарь' }).click();
   await page.getByRole('radio', { name: mode, exact: true }).check({ force: true });
 }

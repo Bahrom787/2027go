@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { missedTasks } from '../domain/adaptive';
-import { clampToYear, isInYear, monthOf, weekOf, yearDays } from '../domain/dates';
+import { addDays, clampToYear, isInYear, monthOf, weekOf, yearDays } from '../domain/dates';
 import { blocksOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/day';
-import { newId } from '../domain/defaults';
+import { DEFAULT_WIDGETS, newId, TASK_EXTRAS } from '../domain/defaults';
 import { overlapsOn } from '../domain/events';
 import { dayStats, summarize, yearPosition } from '../domain/progress';
+import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
+import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
 import { DayCell } from './DayCell';
@@ -19,6 +21,7 @@ export function HomeView() {
   const { t } = i18n;
   const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
   const [quick, setQuick] = useState('');
+  const [customizing, setCustomizing] = useState(false);
 
   const day = clampToYear(today);
   const goals = new Map(data.goals.map((g) => [g.id, g]));
@@ -44,28 +47,25 @@ export function HomeView() {
     if (!title) return;
     dispatch({
       type: 'task/add',
-      task: { id: newId(), goalId: null, title, date: day, minutes: 30, slot: 'day', time: null, status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null },
+      task: { ...TASK_EXTRAS, id: newId(), goalId: null, title, date: day, minutes: 30, slot: 'day', time: null, status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null },
     });
     setQuick('');
   };
 
-  return (
-    <section className="view home-view">
-      <header className="view-head">
-        <div>
-          <h1>{i18n.date(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-          <p className="subhead">
-            {today === day ? clock : position.daysUntilStart > 0 ? t('year.before', { n: position.daysUntilStart }) : t('year.after')}
-            {mode !== 'normal' && <span className="tag mode">{t(`mode.${mode}`)}</span>}
-          </p>
-        </div>
-        <button type="button" className="button primary" onClick={() => setDialog('plans')}>
-          <Icon name="shuffle" size={18} /> {t('plans.button')}
-        </button>
-      </header>
+  const widgets = data.settings.widgets;
+  const setWidgets = (next: WidgetConfig[]) => dispatch({ type: 'settings/update', patch: { widgets: next } });
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...widgets];
+    const [item] = next.splice(index, 1);
+    next.splice(index + by, 0, item!);
+    setWidgets(next);
+  };
+  const deadlines = upcomingDeadlines(data.tasks, addDays(day, 14));
+  const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
-      <div className="bento">
-        <article className="tile span-2" aria-labelledby="tile-today">
+  const tiles: Record<WidgetId, ReactNode> = {
+    today: (
+        <div className="tile-inner">
           <header>
             <h2 id="tile-today">{t('home.today')}</h2>
             <button type="button" className="link" onClick={() => go('calendar', day, 'day')}>
@@ -108,9 +108,10 @@ export function HomeView() {
               {t('home.add')}
             </button>
           </form>
-        </article>
-
-        <article className="tile" aria-labelledby="tile-year">
+        </div>
+    ),
+    year: (
+        <div className="tile-inner">
           <h2 id="tile-year">2027</h2>
           <p className="figure">
             {position.elapsedDays}
@@ -125,9 +126,10 @@ export function HomeView() {
             {t('year.planBar')} {total.sessions > 0 ? `${Math.round(total.percent)}%` : t('month.noData')}
           </p>
           <ProgressBar percent={total.percent} label={t('year.planBar')} />
-        </article>
-
-        <article className="tile" aria-labelledby="tile-next">
+        </div>
+    ),
+    next: (
+        <div className="tile-inner">
           <h2 id="tile-next">{t('home.next')}</h2>
           {next ? (
             <>
@@ -142,10 +144,10 @@ export function HomeView() {
           <h2>{t('home.free')}</h2>
           <p className="muted">{t('home.freeText', { free: i18n.duration(freeOn(data, day)), cap: i18n.duration(limitFor(day)) })}</p>
           <p className="muted">{t('day.load', { planned: i18n.duration(stats.plannedMinutes), limit: i18n.duration(limitFor(day)) })}</p>
-        </article>
-
-        {(sleep || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0) && (
-          <article className="tile span-2 attention" aria-labelledby="tile-notices">
+        </div>
+    ),
+    notices: hasNotices ? (
+          <div className="tile-inner attention">
             <h2 id="tile-notices">{t('home.notices')}</h2>
             {sleep && (
               <p>
@@ -165,10 +167,10 @@ export function HomeView() {
                 </button>
               </div>
             )}
-          </article>
-        )}
-
-        <article className="tile span-2" aria-labelledby="tile-week">
+          </div>
+    ) : null,
+    week: (
+        <div className="tile-inner">
           <h2 id="tile-week">{t('home.week')}</h2>
           <div className="week">
             {weekOf(day).map((d, index) => {
@@ -199,9 +201,10 @@ export function HomeView() {
               })}
             </ul>
           )}
-        </article>
-
-        <article className="tile span-2" aria-labelledby="tile-month">
+        </div>
+    ),
+    month: (
+        <div className="tile-inner">
           <header>
             <h2 id="tile-month">{t('home.month', { month: i18n.months[month - 1]! })}</h2>
             <button type="button" className="link" onClick={() => go('calendar', day, 'month')}>
@@ -227,9 +230,10 @@ export function HomeView() {
               ))}
             </ul>
           )}
-        </article>
-
-        <article className="tile span-4" aria-labelledby="tile-map">
+        </div>
+    ),
+    map: (
+        <div className="tile-inner">
           <header>
             <h2 id="tile-map">{t('home.year')}</h2>
             <button type="button" className="link" onClick={() => go('calendar', day, 'year')}>
@@ -241,7 +245,89 @@ export function HomeView() {
               <DayCell key={d} date={d} />
             ))}
           </div>
-        </article>
+        </div>
+    ),
+    deadlines: (
+        <div className="tile-inner">
+          <h2 id="tile-deadlines">{t('widget.deadlines')}</h2>
+          {deadlines.length === 0 ? (
+            <p className="muted">{t('home.noDeadlines')}</p>
+          ) : (
+            <ul className="agenda">
+              {deadlines.slice(0, 6).map((task) => (
+                <li key={task.id} className="agenda-event">
+                  <span className={task.deadline! < day ? 'agenda-time late' : 'agenda-time'}>{i18n.date(task.deadline!, { day: 'numeric', month: 'short' })}</span>
+                  <span>{taskTitle(task, goals)}</span>
+                  <span className="muted">{t(`status.${task.status}`)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+    ),
+  };
+
+  return (
+    <section className="view home-view">
+      <header className="view-head">
+        <div>
+          <h1>{i18n.date(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <p className="subhead">
+            {today === day ? clock : position.daysUntilStart > 0 ? t('year.before', { n: position.daysUntilStart }) : t('year.after')}
+            {mode !== 'normal' && <span className="tag mode">{t(`mode.${mode}`)}</span>}
+          </p>
+        </div>
+        <div className="actions">
+          <button type="button" className="button" aria-pressed={customizing} onClick={() => setCustomizing((on) => !on)}>
+            <Icon name="settings" size={18} /> {t('home.customize')}
+          </button>
+          <button type="button" className="button primary" onClick={() => setDialog('plans')}>
+            <Icon name="shuffle" size={18} /> {t('plans.button')}
+          </button>
+        </div>
+      </header>
+
+      {customizing && (
+        <section className="panel" aria-label={t('home.customize')}>
+          <ul className="widget-config">
+            {widgets.map((w, index) => (
+              <li key={w.id}>
+                <label className="toggle">
+                  <input type="checkbox" checked={w.visible} onChange={() => setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, visible: !x.visible } : x)))} />
+                  <span>{t(`widget.${w.id}`)}</span>
+                </label>
+                <select className="narrow-select" value={w.size} aria-label={t('home.size', { title: t(`widget.${w.id}`) })} onChange={(e) => setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, size: Number(e.target.value) as WidgetConfig['size'] } : x)))}>
+                  {([1, 2, 4] as const).map((n) => (
+                    <option key={n} value={n}>
+                      {t(`home.size.${n}`)}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="icon-button" aria-label={t('home.up', { title: t(`widget.${w.id}`) })} disabled={index === 0} onClick={() => move(index, -1)}>
+                  <Icon name="left" />
+                </button>
+                <button type="button" className="icon-button" aria-label={t('home.down', { title: t(`widget.${w.id}`) })} disabled={index === widgets.length - 1} onClick={() => move(index, 1)}>
+                  <Icon name="right" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="actions">
+            <button type="button" className="button" onClick={() => setWidgets(DEFAULT_WIDGETS.map((w) => ({ ...w })))}>
+              {t('home.reset')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="bento">
+        {widgets
+          .filter((w) => w.visible && tiles[w.id])
+          .map((w) => (
+            <article key={w.id} aria-labelledby={`tile-${w.id}`} className={`tile size-${w.size}${w.id === 'notices' ? ' attention' : ''}`}>
+              {tiles[w.id]}
+            </article>
+          ))}
       </div>
 
       {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}

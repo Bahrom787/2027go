@@ -29,6 +29,7 @@ export function EventForm({ event, date, onClose }: Props) {
   const [from, setFrom] = useState(event?.repeat?.from ?? YEAR_START);
   const [until, setUntil] = useState(event?.repeat?.until ?? YEAR_END);
   const [period, setPeriod] = useState<Period>(event?.repeat?.period ?? 'always');
+  const [remind, setRemind] = useState(event?.remindMinutes === null || !event ? '' : String(event.remindMinutes));
   const [error, setError] = useState('');
   const inYear = (value: string) => isValidISO(value) && isInYear(value);
 
@@ -48,6 +49,7 @@ export function EventForm({ event, date, onClose }: Props) {
         end,
         date: kind === 'once' ? day : null,
         repeat: kind === 'repeats' ? { weekdays, everyWeeks: every, from, until, period, skip: event?.repeat?.skip ?? [] } : null,
+        remindMinutes: remind === '' ? null : Number(remind),
         createdAt: event?.createdAt ?? stamp,
         updatedAt: stamp,
       },
@@ -74,6 +76,18 @@ export function EventForm({ event, date, onClose }: Props) {
           <Field label={t('event.start')}>{(id) => <input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
           <Field label={t('event.end')}>{(id) => <input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
         </div>
+        <Field label={t('task.remind')}>
+          {(id) => (
+            <select id={id} value={remind} onChange={(e) => setRemind(e.target.value)}>
+              <option value="">{t('remind.none')}</option>
+              {[0, 5, 10, 15, 30, 60].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? t('remind.atStart') : t('remind.before', { time: i18n.duration(n) })}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <Segmented
           label={t('event.kind')}
           value={kind}

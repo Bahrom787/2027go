@@ -27,7 +27,7 @@ const validCommitment = (c: Commitment) =>
 const toEvent = (c: Commitment): ScheduleEvent => ({
   id: c.id, title: c.title.trim(), category: c.category, start: c.start, end: c.end, date: null,
   repeat: { weekdays: c.weekdays, everyWeeks: 1, from: YEAR_START, until: YEAR_END, period: c.period, skip: [] },
-  createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  remindMinutes: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
 });
 
 /** Free time and sleep conflicts for the seven days starting at `from`, for any draft of the data. */

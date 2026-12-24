@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, weekdayOf, weekOf, YEAR, YEAR_END, YEAR_START } from '../domain/dates';
+import { useRef, useState } from 'react';
+import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, weekdayOf, weekOf, YEAR, YEAR_END, YEAR_START, yearDays } from '../domain/dates';
 import { layoutDay, modeOn, routineOf, sleepConflictOn } from '../domain/day';
 import { newId } from '../domain/defaults';
 import { eventsOn, isHoliday, overlapsOn } from '../domain/events';
@@ -16,16 +16,18 @@ import { PlansChanged } from './PlansChanged';
 import { TaskForm } from './TaskForm';
 import { YearView } from './YearView';
 
-const MODES: readonly CalendarMode[] = ['day', 'week', 'month', 'year'];
+const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 const PX_PER_MINUTE = 0.85;
 
 type OpenEvent = (event: ScheduleEvent, date: ISODate) => void;
 
-/** Hour-by-hour picture of a day: events keep their times, tasks take the free gaps. */
+/** Hour-by-hour picture of a day. Tasks and events can be moved in time by their handle or with the arrow keys. */
 function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
   const { data, dispatch, today, i18n, tasksByDate } = useStore();
   const { t } = i18n;
   const [editing, setEditing] = useState<Task | null>(null);
+  const [drag, setDrag] = useState<{ key: string; dy: number } | null>(null);
+  const origin = useRef(0);
   const goals = new Map(data.goals.map((g) => [g.id, g]));
   const { blocks, placed, unplaced } = layoutDay(data, date, tasksByDate.get(date) ?? []);
   const routine = routineOf(data);
@@ -36,6 +38,35 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
   const hours = Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60);
   const sleep = sleepConflictOn(data, date);
   const overlaps = overlapsOn(data, date);
+
+  /** Props of a move handle: drag it with a pointer (mouse, pen or finger) or press the arrow keys; steps of 15 minutes. */
+  const handle = (key: string, title: string, start: number, length: number, commit: (start: number) => void) => {
+    const clamp = (value: number) => Math.min(1440 - length, Math.max(0, value));
+    return {
+      type: 'button' as const,
+      className: 'grip',
+      'aria-label': t('cal.move', { title, time: fromMinutes(start) }),
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        origin.current = e.clientY;
+        setDrag({ key, dy: 0 });
+      },
+      onPointerMove: (e: React.PointerEvent) => drag?.key === key && setDrag({ key, dy: e.clientY - origin.current }),
+      onPointerUp: (e: React.PointerEvent) => {
+        if (drag?.key !== key) return;
+        const delta = Math.round((e.clientY - origin.current) / PX_PER_MINUTE / 15) * 15;
+        setDrag(null);
+        if (delta !== 0) commit(clamp(start + delta));
+      },
+      onPointerCancel: () => setDrag(null),
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        commit(clamp(start + (e.key === 'ArrowUp' ? -15 : 15)));
+      },
+    };
+  };
+  const shift = (key: string) => (drag?.key === key ? { transform: `translateY(${drag.dy}px)`, zIndex: 3 } : {});
 
   return (
     <section className="timeline-wrap" aria-label={t('cal.timeline')}>
@@ -49,19 +80,25 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
           <span>{routine.close < routine.bed ? t('cal.windDown') : t('cal.sleep')}</span>
         </div>
         {blocks.map((b) => (
-          <button
+          <div
             key={b.event.id}
-            type="button"
             className={`block event cat-${b.event.category}`}
-            style={{ top: top(b.start), height: Math.max(22, (b.end - b.start) * PX_PER_MINUTE) }}
-            aria-label={t('event.open', { title: b.event.title, start: b.event.start, end: b.event.end })}
-            onClick={() => onEvent(b.event, date)}
+            style={{ top: top(b.start), height: Math.max(22, (b.end - b.start) * PX_PER_MINUTE), ...shift(`e${b.event.id}`) }}
           >
-            <strong>{b.event.title}</strong>
-            <span>
-              {b.event.start}–{b.event.end}
-            </span>
-          </button>
+            <button type="button" className="block-title" aria-label={t('event.open', { title: b.event.title, start: b.event.start, end: b.event.end })} onClick={() => onEvent(b.event, date)}>
+              <strong>{b.event.title}</strong>
+              <span>
+                {b.event.start}–{b.event.end}
+              </span>
+            </button>
+            <button
+              {...handle(`e${b.event.id}`, b.event.title, b.start, b.end - b.start, (start) =>
+                dispatch({ type: 'event/move', id: b.event.id, date, start: fromMinutes(start), newId: newId(), at: new Date().toISOString() }),
+              )}
+            >
+              <Icon name="grip" size={16} />
+            </button>
+          </div>
         ))}
         {placed.map((p) => {
           const goal = p.task.goalId ? goals.get(p.task.goalId) : undefined;
@@ -70,7 +107,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
             <div
               key={p.task.id}
               className={`block task ${p.task.status}${p.clash ? ' clash' : ''}`}
-              style={{ top: top(p.start), height: Math.max(26, (p.end - p.start) * PX_PER_MINUTE), ...(goal ? { ['--gh' as string]: goal.hue } : {}) }}
+              style={{ top: top(p.start), height: Math.max(26, (p.end - p.start) * PX_PER_MINUTE), ...(goal ? { ['--gh' as string]: goal.hue } : {}), ...shift(`t${p.task.id}`) }}
             >
               <input
                 type="checkbox"
@@ -85,10 +122,14 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                   {fromMinutes(p.start)}–{fromMinutes(p.end)}
                 </span>
               </button>
+              <button {...handle(`t${p.task.id}`, title, p.start, p.end - p.start, (start) => dispatch({ type: 'task/update', id: p.task.id, patch: { time: fromMinutes(start) } }))}>
+                <Icon name="grip" size={16} />
+              </button>
             </div>
           );
         })}
       </div>
+      <p className="hint">{t('cal.moveHint')}</p>
       {sleep && (
         <p className="notice warn" role="status">
           <Icon name="warn" size={18} />
@@ -113,9 +154,193 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
           </div>
         </div>
       )}
+      <DayTemplates date={date} />
       {editing && <TaskForm task={editing} date={date} onClose={() => setEditing(null)} />}
       <p className="sr-only">{date === today ? t('day.today') : ''}</p>
     </section>
+  );
+}
+
+/** Saves the day's events as a named template and puts a saved template on the day. */
+function DayTemplates({ date }: { date: ISODate }) {
+  const { data, dispatch, i18n } = useStore();
+  const { t } = i18n;
+  const [name, setName] = useState('');
+  const [chosen, setChosen] = useState('');
+  const events = eventsOn(data, date);
+  const template = data.templates.find((x) => x.id === chosen) ?? data.templates[0];
+  return (
+    <section className="panel templates">
+      <h2>{t('tpl.title')}</h2>
+      {data.templates.length > 0 && template && (
+        <div className="quick">
+          <select value={template.id} aria-label={t('tpl.choose')} onChange={(e) => setChosen(e.target.value)}>
+            {data.templates.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="button"
+            onClick={() => dispatch({ type: 'template/apply', id: template.id, date, ids: template.items.map(() => newId()), at: new Date().toISOString() })}
+          >
+            {t('tpl.apply')}
+          </button>
+        </div>
+      )}
+      <form
+        className="quick"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim() || events.length === 0) return;
+          dispatch({ type: 'template/save', template: { id: newId(), title: name.trim(), items: events.map(({ title, category, start, end }) => ({ title, category, start, end })) } });
+          setName('');
+        }}
+      >
+        <input value={name} maxLength={60} placeholder={t('tpl.name')} aria-label={t('tpl.name')} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="button" disabled={events.length === 0}>
+          {t('tpl.save')}
+        </button>
+      </form>
+      <p className="hint">{events.length === 0 ? t('tpl.empty') : t('tpl.hint')}</p>
+    </section>
+  );
+}
+
+/** A week on one hour scale: seven columns of blocks, to see where the time of the week goes. */
+function TimelineWeek({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
+  const { data, today, i18n, go, tasksByDate } = useStore();
+  const goals = new Map(data.goals.map((g) => [g.id, g]));
+  const days = weekOf(date).filter(isInYear).map((d) => ({ d, ...layoutDay(data, d, tasksByDate.get(d) ?? []) }));
+  const routine = routineOf(data);
+  const all = days.flatMap((x) => [...x.blocks, ...x.placed]);
+  const from = Math.floor(Math.min(routine.wake, ...all.map((s) => s.start)) / 60) * 60;
+  const to = Math.ceil(Math.max(routine.bed, ...all.map((s) => s.end)) / 60) * 60;
+  const scale = 0.6;
+  const top = (minutes: number) => (minutes - from) * scale;
+  const hours = Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60);
+  return (
+    <div className="tl-scroll">
+      <div className="tl-week" style={{ gridTemplateColumns: `3rem repeat(${days.length}, minmax(6.5rem, 1fr))` }}>
+        <span />
+        {days.map(({ d }) => (
+          <button key={d} type="button" className={d === today ? 'link tl-head today' : 'link tl-head'} onClick={() => go('calendar', d, 'day')}>
+            {i18n.date(d, { weekday: 'short', day: 'numeric' })}
+          </button>
+        ))}
+        <div className="tl-hours" style={{ height: top(to) }}>
+          {hours.map((h) => (
+            <span key={h} style={{ top: top(h) }}>
+              {fromMinutes(h)}
+            </span>
+          ))}
+        </div>
+        {days.map(({ d, blocks, placed }) => (
+          <div key={d} className="tl-day" style={{ height: top(to), backgroundSize: `100% ${60 * scale}px` }}>
+            <div className="night" style={{ top: top(routine.close), height: top(to) - top(routine.close) }} />
+            {blocks.map((b) => (
+              <button key={b.event.id} type="button" className={`block event cat-${b.event.category}`} style={{ top: top(b.start), height: Math.max(14, (b.end - b.start) * scale) }} title={`${b.event.start}–${b.event.end} ${b.event.title}`} onClick={() => onEvent(b.event, d)}>
+                <strong>{b.event.title}</strong>
+              </button>
+            ))}
+            {placed.map((p) => {
+              const goal = p.task.goalId ? goals.get(p.task.goalId) : undefined;
+              const title = taskTitle(p.task, goals);
+              return (
+                <button
+                  key={p.task.id}
+                  type="button"
+                  className={`block task ${p.task.status}`}
+                  style={{ top: top(p.start), height: Math.max(14, (p.end - p.start) * scale), ...(goal ? { ['--gh' as string]: goal.hue } : {}) }}
+                  title={`${fromMinutes(p.start)}–${fromMinutes(p.end)} ${title}`}
+                  onClick={() => go('calendar', d, 'day')}
+                >
+                  <strong>{title}</strong>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const AGENDA_DAYS = 30;
+
+/** Everything ahead as one list, and a search through the events and tasks of the whole year. */
+function Agenda({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
+  const { data, i18n, go, tasksByDate } = useStore();
+  const { t } = i18n;
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<'all' | 'events' | 'tasks'>('all');
+  const [editing, setEditing] = useState<Task | null>(null);
+  const goals = new Map(data.goals.map((g) => [g.id, g]));
+  const needle = query.trim().toLocaleLowerCase(i18n.locale);
+  const matches = (text: string) => !needle || text.toLocaleLowerCase(i18n.locale).includes(needle);
+  const range = needle ? yearDays() : Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(date, i)).filter(isInYear);
+  const days = range
+    .map((d) => {
+      const { blocks, placed, unplaced } = layoutDay(data, d, tasksByDate.get(d) ?? []);
+      return {
+        d,
+        events: kind === 'tasks' ? [] : blocks.filter((b) => matches(b.event.title)),
+        tasks: kind === 'events' ? [] : [...placed.map((p) => ({ task: p.task, start: p.start as number | null })), ...unplaced.map((task) => ({ task, start: null }))].filter((x) => matches(`${taskTitle(x.task, goals)} ${x.task.note} ${x.task.tags.join(' ')}`)),
+      };
+    })
+    .filter((x) => x.events.length + x.tasks.length > 0)
+    .slice(0, 120);
+  return (
+    <>
+      <div className="cal-bar">
+        <input className="search" type="search" value={query} placeholder={t('agenda.search')} aria-label={t('agenda.search')} onChange={(e) => setQuery(e.target.value)} />
+        <select className="narrow-select" value={kind} aria-label={t('agenda.kind')} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          {(['all', 'events', 'tasks'] as const).map((k) => (
+            <option key={k} value={k}>
+              {t(`agenda.${k}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {days.length === 0 ? (
+        <p className="empty">{needle ? t('agenda.nothingFound') : t('agenda.empty')}</p>
+      ) : (
+        <div className="agenda-list">
+          {days.map(({ d, events, tasks }) => (
+            <section key={d} aria-label={i18n.date(d, { weekday: 'long', day: 'numeric', month: 'long' })}>
+              <h2>
+                <button type="button" className="link" onClick={() => go('calendar', d, 'day')}>
+                  {i18n.date(d, { weekday: 'short', day: 'numeric', month: 'long' })}
+                </button>
+              </h2>
+              <ul className="agenda">
+                {events.map((b) => (
+                  <li key={b.event.id} className="agenda-event">
+                    <span className="agenda-time">{b.event.start}</span>
+                    <button type="button" className="link plain" onClick={() => onEvent(b.event, d)}>
+                      {b.event.title}
+                    </button>
+                    <span className="muted">{t(`ecat.${b.event.category}`)}</span>
+                  </li>
+                ))}
+                {tasks.map(({ task, start }) => (
+                  <li key={task.id} className={`agenda-task ${task.status}`}>
+                    <span className="agenda-time">{start === null ? '—' : fromMinutes(start)}</span>
+                    <button type="button" className="link plain" onClick={() => setEditing(task)}>
+                      {taskTitle(task, goals)}
+                    </button>
+                    <span className="muted">{i18n.duration(task.minutes)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {editing && <TaskForm task={editing} date={editing.date} onClose={() => setEditing(null)} />}
+    </>
   );
 }
 
@@ -171,7 +396,7 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                     </li>
                   ))}
                   {tasks
-                    .filter((task) => task.status !== 'skipped')
+                    .filter((task) => task.status !== 'skipped' && task.status !== 'paused')
                     .map((task) => {
                       const goal = task.goalId ? goals.get(task.goalId) : undefined;
                       return (
@@ -302,7 +527,7 @@ export function CalendarView() {
 
   const shift = (direction: 1 | -1): ISODate => {
     if (mode === 'day') return clampToYear(addDays(date, direction));
-    if (mode === 'week') return clampToYear(addDays(date, 7 * direction));
+    if (mode === 'week' || mode === 'timeline' || mode === 'agenda') return clampToYear(addDays(date, 7 * direction));
     const target = Math.min(12, Math.max(1, month + direction));
     return toISO(YEAR, target, Math.min(Number(date.slice(8)), daysInMonth(target)));
   };
@@ -311,8 +536,10 @@ export function CalendarView() {
   const title =
     mode === 'day'
       ? i18n.date(date, { day: 'numeric', month: 'long' })
-      : mode === 'week'
+      : mode === 'week' || mode === 'timeline'
         ? `${short(week[0]!)} – ${short(week.at(-1)!)}`
+        : mode === 'agenda'
+          ? t('cal.mode.agenda')
         : mode === 'month'
           ? i18n.months[month - 1]!
           : '2027';
@@ -320,7 +547,7 @@ export function CalendarView() {
   const atEnd = mode === 'month' ? month === 12 : date >= YEAR_END;
 
   return (
-    <section className={mode === 'year' || mode === 'week' || mode === 'month' ? 'view wide' : 'view'}>
+    <section className={mode === 'day' ? 'view' : 'view wide'}>
       <header className="view-head">
         <div>
           <h1>{title}</h1>
@@ -371,6 +598,8 @@ export function CalendarView() {
         </div>
       )}
       {mode === 'week' && <WeekGrid date={date} onEvent={openEvent} />}
+      {mode === 'timeline' && <TimelineWeek date={date} onEvent={openEvent} />}
+      {mode === 'agenda' && <Agenda date={date} onEvent={openEvent} />}
       {mode === 'month' && <MonthPage month={month} />}
       {mode === 'year' && <YearView />}
 

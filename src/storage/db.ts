@@ -3,6 +3,7 @@ import { type LoadResult, parseStored, STORAGE_KEY } from './storage';
 
 const DB_NAME = '2027go';
 const STORE = 'kv';
+const FILES = 'files';
 const RECORD = 'data';
 /** Where the pre-IndexedDB copy is kept after a successful move, as a safety net. */
 export const LEGACY_BACKUP_KEY = `${STORAGE_KEY}:before-indexeddb`;
@@ -10,20 +11,25 @@ const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    const request = indexedDB.open(DB_NAME, 2);
+    // Each step only adds what is missing, so an upgrade never touches stored data.
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error('blocked'));
   });
 }
 
-function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>, name: string = STORE): Promise<T> {
   return open().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const request = work(tx.objectStore(STORE));
+        const tx = db.transaction(name, mode);
+        const request = work(tx.objectStore(name));
         tx.oncomplete = () => {
           db.close();
           resolve(request.result);
@@ -95,3 +101,11 @@ export async function writeStored(data: AppData): Promise<boolean> {
     return legacy.set(STORAGE_KEY, text);
   }
 }
+
+/** Attachment files live beside the data, keyed by the attachment id. They are not part of backup files. */
+export const files = {
+  put: (id: string, file: Blob) => run('readwrite', (store) => store.put(file, id), FILES).then(() => true, () => false),
+  get: (id: string) => run<Blob | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined),
+  remove: (id: string) => run('readwrite', (store) => store.delete(id), FILES).then(() => true, () => false),
+  clear: () => run('readwrite', (store) => store.clear(), FILES).then(() => true, () => false),
+};

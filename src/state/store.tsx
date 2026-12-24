@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useS
 import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
 import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
+import { isScheduled } from '../domain/tasks';
 import type { AppData, ISODate, Task } from '../domain/types';
 import { createI18n, type I18n } from '../i18n';
 import { readStored, writeStored } from '../storage/db';
@@ -9,7 +10,7 @@ import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
 export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'settings';
-export type CalendarMode = 'day' | 'week' | 'month' | 'year';
+export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
 export interface Route {
   view: View;
   date: ISODate;
@@ -42,7 +43,7 @@ export function useStore(): Store {
 }
 
 const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'settings'];
-const MODES: readonly CalendarMode[] = ['day', 'week', 'month', 'year'];
+const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {
   const [, view, date, mode] = hash.split('/');
@@ -88,9 +89,12 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const [data, dispatch] = useReducer(
     (state: AppData, action: Action) => reduce(state, action, todayRef.current),
     initial.data,
-    // Stored data is planned again from today on start: rules may have changed between versions,
-    // and a goal must never sit without its schedule. History and hand-made changes are kept.
-    (stored) => reduce(stored, { type: 'data/replace', data: stored }, todayRef.current),
+    // On start the stored schedule is left exactly as it was saved. Only a goal that has no
+    // sessions at all (data from a configuration file or an old version) gets its year planned.
+    (stored) =>
+      stored.goals.some((goal) => !stored.tasks.some((task) => task.goalId === goal.id))
+        ? reduce(stored, { type: 'data/replace', data: stored }, todayRef.current)
+        : stored,
   );
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -146,8 +150,9 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   }, [settings]);
 
   const i18n = useMemo(() => createI18n(settings.locale), [settings.locale]);
-  const tasksByDate = useMemo(() => groupByDate(data.tasks), [data.tasks]);
-  const tasksByGoal = useMemo(() => groupByGoal(data.tasks), [data.tasks]);
+  const scheduled = useMemo(() => data.tasks.filter(isScheduled), [data.tasks]);
+  const tasksByDate = useMemo(() => groupByDate(scheduled), [scheduled]);
+  const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
   const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice };

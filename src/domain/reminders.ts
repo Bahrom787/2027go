@@ -1,0 +1,59 @@
+import { blocksOn, layoutDay, routineOf, type DayData } from './day';
+import { isOpen } from './tasks';
+import { toMinutes } from './time';
+import type { ISODate, NotifySettings, Task } from './types';
+
+export interface Reminder {
+  /** Unique per day, so a reminder is shown once. */
+  key: string;
+  kind: 'task' | 'event' | 'windDown';
+  title: string;
+  /** Minute of the day the reminder is due. */
+  at: number;
+  /** Minute of the day the thing itself starts. */
+  start: number;
+}
+
+/** Whether a minute of the day falls into the quiet hours; the span may cross midnight. */
+export function inQuietHours(minute: number, from: string, to: string): boolean {
+  const a = toMinutes(from);
+  const b = toMinutes(to);
+  if (a === b) return false;
+  return a < b ? minute >= a && minute < b : minute >= a || minute < b;
+}
+
+/** Every reminder of a day, earliest first. Titles of tasks come from `titleOf`. */
+export function remindersOn(data: DayData, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
+  const list: Reminder[] = [];
+  if (notify.events) {
+    for (const block of blocksOn(data, date)) {
+      const before = block.event.remindMinutes;
+      if (before !== null) list.push({ key: `${date}|e|${block.event.id}`, kind: 'event', title: block.event.title, at: block.start - before, start: block.start });
+    }
+  }
+  if (notify.tasks) {
+    for (const placed of layoutDay(data, date, tasks).placed) {
+      const before = placed.task.remindMinutes;
+      if (before !== null && isOpen(placed.task)) list.push({ key: `${date}|t|${placed.task.id}`, kind: 'task', title: titleOf(placed.task), at: placed.start - before, start: placed.start });
+    }
+  }
+  if (notify.windDown && data.profile && data.profile.windDownMinutes > 0) {
+    const { close } = routineOf(data);
+    list.push({ key: `${date}|w`, kind: 'windDown', title: '', at: close, start: close });
+  }
+  return list.sort((a, b) => a.at - b.at);
+}
+
+/** A reminder is shown for this many minutes after its moment, so a briefly closed app does not miss it. */
+export const GRACE_MINUTES = 10;
+
+/** Reminders to show now: due, not shown yet, and outside the quiet hours. The wind-down one ignores quiet hours. */
+export function dueReminders(list: Reminder[], nowMinute: number, shown: ReadonlySet<string>, notify: NotifySettings): Reminder[] {
+  return list.filter(
+    (r) =>
+      r.at <= nowMinute &&
+      nowMinute - r.at < GRACE_MINUTES &&
+      !shown.has(r.key) &&
+      (r.kind === 'windDown' || !inQuietHours(nowMinute, notify.quietFrom, notify.quietTo)),
+  );
+}

@@ -6,7 +6,7 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type Slot = 'morning' | 'day' | 'evening';
 export type Priority = 1 | 2 | 3;
-export type TaskStatus = 'planned' | 'in_progress' | 'done' | 'skipped';
+export type TaskStatus = 'planned' | 'in_progress' | 'done' | 'moved' | 'paused' | 'skipped';
 export type Locale = 'ru' | 'en';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type Accent = 'ultramarine' | 'emerald' | 'plum' | 'amber' | 'rose' | 'graphite';
@@ -43,8 +43,17 @@ export interface ScheduleEvent {
   /** The day of a one-off event; null for a repeating one. */
   date: ISODate | null;
   repeat: Repeat | null;
+  /** Minutes before the start to remind; null = no reminder. */
+  remindMinutes: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A named set of timed blocks that can be put on any day. */
+export interface DayTemplate {
+  id: string;
+  title: string;
+  items: { title: string; category: EventCategory; start: string; end: string }[];
 }
 
 /** Days off confirmed by the person: school holidays, public holidays, a trip. */
@@ -97,6 +106,20 @@ export interface Goal {
   createdAt: string;
 }
 
+export interface Subtask {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** A file kept with a task. The bytes live in IndexedDB under `id`; only this description is in the data. */
+export interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
 /** One entry in the schedule: a generated session of a goal or a one-off task. */
 export interface Task {
   id: string;
@@ -117,6 +140,20 @@ export interface Task {
   locked: boolean;
   /** For a generated task: the date its weekly pattern asked for. */
   patternDate: ISODate | null;
+  note: string;
+  /** Importance of a task of its own; a session of a goal follows the goal's priority. */
+  priority: Priority;
+  tags: string[];
+  subtasks: Subtask[];
+  deadline: ISODate | null;
+  /** Minutes before the start to remind; null = no reminder. */
+  remindMinutes: number | null;
+  /** True for a task without a day yet. Its `date` is ignored until a day is chosen. */
+  inbox: boolean;
+  archived: boolean;
+  /** When the task was put in the trash; null for a live task. */
+  deletedAt: string | null;
+  attachments: Attachment[];
 }
 
 /** A session the generator could not place without overloading a day. */
@@ -125,6 +162,27 @@ export interface Unplaced {
   date: ISODate;
   minutes: number;
   reason: 'overload' | 'rest';
+}
+
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'map';
+
+export interface WidgetConfig {
+  id: WidgetId;
+  visible: boolean;
+  /** Columns the tile takes on a wide screen: 1, 2 or the full row (4). */
+  size: 1 | 2 | 4;
+}
+
+/** Silent reminders. They can only be shown while the app is open. */
+export interface NotifySettings {
+  tasks: boolean;
+  events: boolean;
+  windDown: boolean;
+  /** Also show a system notification (always silent) when the browser allows it. */
+  system: boolean;
+  /** No reminders between these times. */
+  quietFrom: string;
+  quietTo: string;
 }
 
 export interface Settings {
@@ -144,10 +202,12 @@ export interface Settings {
   /** IANA time zone that decides which day is "today". */
   timeZone: string;
   reduceMotion: boolean;
+  widgets: WidgetConfig[];
+  notify: NotifySettings;
 }
 
 export interface AppData {
-  version: 3;
+  version: 4;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -158,6 +218,7 @@ export interface AppData {
   dayModes: Record<ISODate, DayMode>;
   /** Goals of each month, keyed by month number 1–12. */
   monthPlans: Record<string, MonthItem[]>;
+  templates: DayTemplate[];
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

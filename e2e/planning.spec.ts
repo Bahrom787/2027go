@@ -58,11 +58,11 @@ test('a repeating event appears every second week only', async ({ app }) => {
   await dialog.getByLabel('Как часто').selectOption({ label: 'Раз в 2 недели' });
   await dialog.getByLabel('С', { exact: true }).fill('2027-01-04');
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(app.getByRole('button', { name: /Парикмахер/ })).toBeVisible();
+  await expect(app.getByRole('button', { name: /^Парикмахер,/ })).toBeVisible();
   await app.goto('/#/calendar/2027-01-11/day');
-  await expect(app.getByRole('button', { name: /Парикмахер/ })).toHaveCount(0);
+  await expect(app.getByRole('button', { name: /^Парикмахер,/ })).toHaveCount(0);
   await app.goto('/#/calendar/2027-01-18/day');
-  await expect(app.getByRole('button', { name: /Парикмахер/ })).toBeVisible();
+  await expect(app.getByRole('button', { name: /^Парикмахер,/ })).toBeVisible();
 });
 
 test('"Plans changed" shows the new plan first and applies it only after confirmation', async ({ app }) => {
@@ -125,7 +125,7 @@ test('tasks: quick add, search, board columns by status', async ({ app }, testIn
   await addGoal(app, 'Английский');
   await app.getByRole('button', { name: 'Задачи' }).click();
   await app.getByRole('textbox', { name: 'Быстрая задача' }).fill('Купить тетради');
-  await app.getByRole('button', { name: 'Добавить' }).click();
+  await app.getByRole('button', { name: 'Добавить', exact: true }).click();
   await expect(app.locator('.task-card')).toHaveCount(4);
   await app.getByRole('searchbox').fill('тетр');
   await expect(app.locator('.task-card')).toHaveCount(1);

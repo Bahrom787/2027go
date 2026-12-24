@@ -26,6 +26,15 @@ describe('silence and privacy guard', () => {
     expect(offenders(sound)).toEqual([]);
   });
 
+  it('shows system notifications only as silent ones', () => {
+    for (const file of sources) {
+      const text = readFileSync(file, 'utf8');
+      const made = text.match(/new Notification\(/g)?.length ?? 0;
+      const silent = text.match(/new Notification\([^;]*silent: true/g)?.length ?? 0;
+      expect([file, silent]).toEqual([file, made]);
+    }
+  });
+
   it('makes no network requests outside user-enabled integrations', () => {
     const network = /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|https?:\/\/(?!www\.w3\.org)/;
     expect(offenders(network, outsideIntegrations)).toEqual([]);

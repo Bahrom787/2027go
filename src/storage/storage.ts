@@ -1,16 +1,17 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, emptyData, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyData, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, AppData, DayMode, EventCategory, Goal, Holiday, ISODate, MonthItem, Profile, Repeat, ScheduleEvent, Settings, Slot, Task, Unplaced, Weekday,
+  Accent, AppData, Attachment, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,6 +35,32 @@ export const EVENT_CATEGORIES: readonly EventCategory[] = [
   'study', 'commute', 'sport', 'family', 'home', 'meal', 'rest', 'spiritual', 'admission', 'personal',
 ];
 
+function widgetsFrom(raw: unknown): WidgetConfig[] {
+  const seen = new Set<string>();
+  const known = new Map(DEFAULT_WIDGETS.map((w) => [w.id as string, w]));
+  const kept = list(raw)
+    .filter(isRec)
+    .filter((w) => known.has(str(w.id)) && !seen.has(str(w.id)) && seen.add(str(w.id)))
+    .map((w): WidgetConfig => ({ id: known.get(str(w.id))!.id, visible: w.visible !== false, size: w.size === 1 || w.size === 2 || w.size === 4 ? w.size : known.get(str(w.id))!.size }));
+  // A widget added in a newer version appears at the end instead of being lost.
+  return [...kept, ...DEFAULT_WIDGETS.filter((w) => !seen.has(w.id)).map((w) => ({ ...w }))];
+}
+
+function notifyFrom(raw: unknown): NotifySettings {
+  const r = isRec(raw) ? raw : {};
+  const d = DEFAULT_SETTINGS.notify;
+  return {
+    tasks: r.tasks !== false,
+    events: r.events !== false,
+    windDown: r.windDown !== false,
+    system: r.system === true,
+    quietFrom: isTime(r.quietFrom) ? r.quietFrom : d.quietFrom,
+    quietTo: isTime(r.quietTo) ? r.quietTo : d.quietTo,
+  };
+}
+
+const remindFrom = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(1440, Math.round(v)) : null);
+
 function settingsFrom(raw: unknown): Settings {
   const r = isRec(raw) ? raw : {};
   return {
@@ -48,6 +75,8 @@ function settingsFrom(raw: unknown): Settings {
     reserveMinutes: clamp(r.reserveMinutes, 0, 600, DEFAULT_SETTINGS.reserveMinutes),
     timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
     reduceMotion: r.reduceMotion === true,
+    widgets: widgetsFrom(r.widgets),
+    notify: notifyFrom(r.notify),
   };
 }
 
@@ -85,7 +114,7 @@ function taskFrom(raw: unknown, goalIds: Set<string>): Task | null {
   if (origin === 'auto' && !goalId) return null;
   const title = str(raw.title).trim();
   if (!goalId && !title) return null;
-  const status = oneOf(raw.status, ['planned', 'in_progress', 'done', 'skipped'] as const, 'planned');
+  const status = oneOf(raw.status, ['planned', 'in_progress', 'done', 'moved', 'paused', 'skipped'] as const, 'planned');
   return {
     id,
     goalId,
@@ -99,6 +128,20 @@ function taskFrom(raw: unknown, goalIds: Set<string>): Task | null {
     origin,
     locked: raw.locked === true,
     patternDate: origin === 'auto' ? (yearDate(raw.patternDate) ?? date) : null,
+    note: str(raw.note),
+    priority: clamp(raw.priority, 1, 3, 2) as Task['priority'],
+    tags: [...new Set(list(raw.tags).filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim()))].slice(0, 12),
+    subtasks: list(raw.subtasks)
+      .map((s): Subtask | null => (isRec(s) && str(s.id) && str(s.text).trim() ? { id: str(s.id), text: str(s.text).trim(), done: s.done === true } : null))
+      .filter(present),
+    deadline: yearDate(raw.deadline),
+    remindMinutes: remindFrom(raw.remindMinutes),
+    inbox: origin === 'manual' && raw.inbox === true,
+    archived: raw.archived === true,
+    deletedAt: origin === 'manual' && typeof raw.deletedAt === 'string' ? raw.deletedAt : null,
+    attachments: list(raw.attachments)
+      .map((a): Attachment | null => (isRec(a) && str(a.id) && str(a.name) ? { id: str(a.id), name: str(a.name), size: clamp(a.size, 0, 1e9, 0), type: str(a.type) } : null))
+      .filter(present),
   };
 }
 
@@ -136,6 +179,7 @@ function eventFrom(raw: unknown): ScheduleEvent | null {
   if (!repeat && !date) return null;
   return {
     id, title, category: oneOf(raw.category, EVENT_CATEGORIES, 'personal'), start: raw.start, end: raw.end, date, repeat,
+    remindMinutes: remindFrom(raw.remindMinutes),
     createdAt: str(raw.createdAt, epoch), updatedAt: str(raw.updatedAt, epoch),
   };
 }
@@ -147,6 +191,17 @@ function holidayFrom(raw: unknown): Holiday | null {
   const to = yearDate(raw.to);
   if (!id || !from || !to || from > to) return null;
   return { id, title: str(raw.title).trim(), from, to };
+}
+
+function templateFrom(raw: unknown): DayTemplate | null {
+  if (!isRec(raw)) return null;
+  const id = str(raw.id);
+  const title = str(raw.title).trim();
+  const items = list(raw.items)
+    .filter(isRec)
+    .filter((i) => str(i.title).trim() && isTime(i.start) && isTime(i.end) && toMinutes(i.end as string) > toMinutes(i.start as string))
+    .map((i) => ({ title: str(i.title).trim(), category: oneOf(i.category, EVENT_CATEGORIES, 'personal'), start: i.start as string, end: i.end as string }));
+  return id && title && items.length > 0 ? { id, title, items } : null;
 }
 
 function profileFrom(raw: unknown): Profile | null {
@@ -188,6 +243,8 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 1 → 2: profile, onboarding flag, goal categories, time zone (defaults come from the sanitising pass).
  * - 2 → 3: weekly commitments of the profile become repeating events; holidays, day modes,
  *   month plans and the weekly limit appear. Nothing is dropped.
+ * - 3 → 4: tasks gain notes, tags, subtasks, deadlines, reminders, inbox, archive and trash;
+ *   day templates, widget layout and reminder settings appear, all with defaults.
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -205,6 +262,7 @@ export function migrate(raw: Rec): Rec {
       }));
     data = { ...data, version: 3, events: [...list(data.events), ...events], holidays: [], dayModes: {}, monthPlans: {} };
   }
+  if (data.version === 3) data = { ...data, version: 4, templates: [] };
   return data;
 }
 
@@ -223,7 +281,7 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 3,
+    version: 4,
     profile: profileFrom(raw.profile),
     onboarded: raw.onboarded === true,
     goals,
@@ -231,6 +289,7 @@ export function sanitize(input: unknown): AppData {
     holidays: unique(list(raw.holidays).map(holidayFrom).filter(present)),
     dayModes: dayModesFrom(raw.dayModes),
     monthPlans: monthPlansFrom(raw.monthPlans),
+    templates: unique(list(raw.templates).map(templateFrom).filter(present)),
     tasks: unique(list(raw.tasks).map((t) => taskFrom(t, goalIds)).filter(present)),
     unplaced: list(raw.unplaced).map((u) => unplacedFrom(u, goalIds)).filter(present),
     settings: settingsFrom(raw.settings),

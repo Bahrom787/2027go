@@ -4,6 +4,7 @@ import { CalendarView } from './ui/CalendarView';
 import { GoalsView } from './ui/GoalsView';
 import { Icon } from './ui/Icon';
 import { ProfileForm } from './ui/ProfileForm';
+import { Reminders } from './ui/Reminders';
 import { SettingsView } from './ui/SettingsView';
 import { HomeView } from './ui/HomeView';
 import { TasksView } from './ui/TasksView';
@@ -50,6 +51,7 @@ function Shell() {
             {t(`notice.${storageNotice}`)}
           </p>
         )}
+        <Reminders />
         {route.view === 'home' && <HomeView />}
         {route.view === 'calendar' && <CalendarView />}
         {route.view === 'tasks' && <TasksView />}

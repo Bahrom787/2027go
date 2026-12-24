@@ -1,7 +1,9 @@
 import { emptyData } from '../domain/defaults';
 import { applyProposal, applyRequest, type PlanRequest, type Proposal } from '../domain/adaptive';
 import { planYear } from '../domain/schedule';
-import type { AppData, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Task, TaskStatus } from '../domain/types';
+import { isHoliday, occursOn } from '../domain/events';
+import { fromMinutes, toMinutes } from '../domain/time';
+import type { AppData, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Task, TaskStatus } from '../domain/types';
 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
@@ -10,14 +12,28 @@ export type Action =
   | { type: 'profile/save'; profile: Profile | null; goals?: Goal[]; events?: ScheduleEvent[] }
   | { type: 'event/save'; event: ScheduleEvent }
   | { type: 'event/delete'; id: string }
+  /** Adds several events at once, for example from an imported calendar file. */
+  | { type: 'events/add'; events: ScheduleEvent[] }
   | { type: 'holidays/set'; holidays: Holiday[] }
   /** Applies what the person confirmed in "Plans changed": the request itself and the proposed task changes. */
   | { type: 'plan/apply'; request: PlanRequest | null; proposal: Proposal }
   | { type: 'month/set'; month: number; items: MonthItem[] }
   | { type: 'task/add'; task: Task }
-  | { type: 'task/update'; id: string; patch: Partial<Pick<Task, 'title' | 'date' | 'minutes' | 'slot' | 'time' | 'goalId' | 'doneMinutes'>> }
+  | { type: 'task/update'; id: string; patch: Partial<Pick<Task, 'title' | 'date' | 'minutes' | 'slot' | 'time' | 'goalId' | 'doneMinutes' | 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'attachments'>> }
   | { type: 'task/status'; id: string; status: TaskStatus }
-  | { type: 'task/delete'; id: string }
+  /** Puts a hand-made task in the trash. Generated sessions are cancelled instead, never deleted. */
+  | { type: 'task/delete'; id: string; at: string }
+  | { type: 'tasks/restore'; ids: string[] }
+  /** Removes tasks that are already in the trash for good. */
+  | { type: 'tasks/purge'; ids: string[] }
+  | { type: 'tasks/archive'; ids: string[]; archived: boolean }
+  | { type: 'tasks/status'; ids: string[]; status: TaskStatus }
+  | { type: 'tasks/move'; ids: string[]; date: ISODate }
+  /** Moves an event to another time of its day. A repeating event keeps its rule: only this day changes. */
+  | { type: 'event/move'; id: string; date: ISODate; start: string; newId: string; at: string }
+  | { type: 'template/save'; template: DayTemplate }
+  | { type: 'template/delete'; id: string }
+  | { type: 'template/apply'; id: string; date: ISODate; ids: string[]; at: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'data/replace'; data: AppData }
   | { type: 'data/erase' };
@@ -52,6 +68,8 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       const events = exists ? data.events.map((e) => (e.id === action.event.id ? action.event : e)) : [...data.events, action.event];
       return replan({ ...data, events }, today);
     }
+    case 'events/add':
+      return replan({ ...data, events: [...data.events, ...action.events.filter((e) => !data.events.some((x) => x.id === e.id))] }, today);
     case 'event/delete':
       return replan({ ...data, events: data.events.filter((e) => e.id !== action.id) }, today);
     case 'holidays/set':
@@ -72,13 +90,16 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       const tasks = data.tasks.map((t) => {
         if (t.id !== action.id) return t;
         // An edited generated task is locked so the generator keeps the person's version.
-        return { ...t, ...action.patch, locked: t.origin === 'auto' ? true : t.locked };
+        const rescheduled = action.patch.date !== undefined && action.patch.date !== t.date && t.status === 'planned' && !t.inbox;
+        return { ...t, ...action.patch, status: rescheduled ? 'moved' : t.status, locked: t.origin === 'auto' ? true : t.locked };
       });
       return { ...data, tasks };
     }
-    case 'task/status': {
+    case 'task/status':
+    case 'tasks/status': {
+      const ids = new Set(action.type === 'task/status' ? [action.id] : action.ids);
       const tasks = data.tasks.map((t) => {
-        if (t.id !== action.id) return t;
+        if (!ids.has(t.id)) return t;
         return {
           ...t,
           status: action.status,
@@ -89,7 +110,51 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       return { ...data, tasks };
     }
     case 'task/delete':
-      return { ...data, tasks: data.tasks.filter((t) => t.id !== action.id || t.origin === 'auto') };
+      return { ...data, tasks: data.tasks.map((t) => (t.id === action.id && t.origin === 'manual' ? { ...t, deletedAt: action.at } : t)) };
+    case 'tasks/restore':
+      return { ...data, tasks: data.tasks.map((t) => (action.ids.includes(t.id) ? { ...t, deletedAt: null } : t)) };
+    case 'tasks/purge':
+      return { ...data, tasks: data.tasks.filter((t) => !(action.ids.includes(t.id) && t.deletedAt !== null)) };
+    case 'tasks/archive':
+      return { ...data, tasks: data.tasks.map((t) => (action.ids.includes(t.id) && (t.status === 'done' || t.status === 'skipped') ? { ...t, archived: action.archived } : t)) };
+    case 'tasks/move': {
+      const tasks = data.tasks.map((t): Task => {
+        if (!action.ids.includes(t.id)) return t;
+        const status = t.status === 'planned' && !t.inbox && t.date !== action.date ? 'moved' : t.status;
+        return { ...t, date: action.date, inbox: false, status, locked: t.origin === 'auto' ? true : t.locked };
+      });
+      return { ...data, tasks };
+    }
+    case 'event/move': {
+      const event = data.events.find((e) => e.id === action.id);
+      if (!event) return data;
+      const end = toMinutes(action.start) + toMinutes(event.end) - toMinutes(event.start);
+      if (end > 1440) return data;
+      const moved = { ...event, start: action.start, end: fromMinutes(end), updatedAt: action.at };
+      const events = event.repeat
+        ? [
+            ...data.events.map((e) => (e.id === event.id && e.repeat ? { ...e, repeat: { ...e.repeat, skip: [...e.repeat.skip, action.date] } } : e)),
+            { ...moved, id: action.newId, date: action.date, repeat: null, createdAt: action.at },
+          ]
+        : data.events.map((e) => (e.id === event.id ? moved : e));
+      return replan({ ...data, events }, today);
+    }
+    case 'template/save': {
+      const exists = data.templates.some((x) => x.id === action.template.id);
+      return { ...data, templates: exists ? data.templates.map((x) => (x.id === action.template.id ? action.template : x)) : [...data.templates, action.template] };
+    }
+    case 'template/delete':
+      return { ...data, templates: data.templates.filter((x) => x.id !== action.id) };
+    case 'template/apply': {
+      const template = data.templates.find((x) => x.id === action.id);
+      if (!template) return data;
+      const holiday = isHoliday(data.holidays, action.date);
+      const onDay = data.events.filter((e) => occursOn(e, action.date, holiday));
+      const added = template.items
+        .filter((item) => !onDay.some((e) => e.title === item.title && e.start === item.start && e.end === item.end))
+        .map((item, index): ScheduleEvent => ({ ...item, id: action.ids[index] ?? `${action.id}-${action.date}-${index}`, date: action.date, repeat: null, remindMinutes: null, createdAt: action.at, updatedAt: action.at }));
+      return replan({ ...data, events: [...data.events, ...added] }, today);
+    }
     case 'settings/update': {
       const settings = { ...data.settings, ...action.patch };
       const next = { ...data, settings };

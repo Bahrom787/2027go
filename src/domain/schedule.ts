@@ -1,5 +1,7 @@
 import { diffDays, isInYear, weekOf, weekdayOf, weekStart, yearDays, YEAR_END, YEAR_START } from './dates';
 import { capacityOn, isRestDay } from './day';
+import { TASK_EXTRAS } from './defaults';
+import { countsInPlan, isScheduled } from './tasks';
 import type { AppData, Goal, ISODate, Task, Unplaced } from './types';
 
 export type PlanInput = Pick<AppData, 'goals' | 'tasks' | 'unplaced' | 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'>;
@@ -16,7 +18,7 @@ export function autoId(goalId: string, patternDate: ISODate): string {
 
 /** Minutes that count towards a day's load. A skipped task takes no time. */
 export function loadOf(task: Task): number {
-  return task.status === 'skipped' ? 0 : task.minutes;
+  return countsInPlan(task) ? task.minutes : 0;
 }
 
 const byPriority = (a: Goal, b: Goal) =>
@@ -60,7 +62,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
   const goalOnDay = new Set<string>();
   for (const t of kept) {
     addLoad(t.date, loadOf(t));
-    if (t.goalId) goalOnDay.add(`${t.goalId}|${t.date}`);
+    if (t.goalId && isScheduled(t)) goalOnDay.add(`${t.goalId}|${t.date}`);
   }
 
   const created: Task[] = [];
@@ -76,6 +78,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
       doneMinutes: null,
       origin: 'auto',
       time: null,
+      ...TASK_EXTRAS,
       locked: false,
       patternDate,
     });

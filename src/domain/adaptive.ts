@@ -1,6 +1,7 @@
 import { addDays, isInYear, weekStart } from './dates';
 import { capacityOn } from './day';
 import { loadOf } from './schedule';
+import { countsInPlan, isScheduled } from './tasks';
 import type { AppData, DayMode, ISODate, ScheduleEvent, Task } from './types';
 
 /** What the person tells the app when plans change. */
@@ -41,7 +42,7 @@ export function applyRequest(data: AppData, request: PlanRequest): AppData {
 const HORIZON_DAYS = 14;
 
 function priorityOf(data: AppData, task: Task): number {
-  return data.goals.find((g) => g.id === task.goalId)?.priority ?? 2;
+  return data.goals.find((g) => g.id === task.goalId)?.priority ?? task.priority;
 }
 
 class Loads {
@@ -54,7 +55,7 @@ class Loads {
   add(task: Task, date: ISODate) {
     this.day.set(date, (this.day.get(date) ?? 0) + loadOf(task));
     this.week.set(weekStart(date), (this.week.get(weekStart(date)) ?? 0) + loadOf(task));
-    if (task.goalId && task.status !== 'skipped') this.goalDay.add(`${task.goalId}|${date}`);
+    if (task.goalId && countsInPlan(task)) this.goalDay.add(`${task.goalId}|${date}`);
   }
   remove(task: Task, date: ISODate) {
     this.day.set(date, (this.day.get(date) ?? 0) - loadOf(task));
@@ -74,7 +75,8 @@ class Loads {
 }
 
 /** A task the engine may move: still planned and without a time the person fixed. */
-const movable = (task: Task) => task.status === 'planned' && task.time === null;
+const waiting = (task: Task) => isScheduled(task) && (task.status === 'planned' || task.status === 'moved');
+const movable = (task: Task) => waiting(task) && task.time === null;
 
 function relocate(loads: Loads, task: Task, from: ISODate, searchFrom: ISODate): Change {
   // The task leaves its day first, so its own minutes do not count against the week it may stay in.
@@ -118,7 +120,7 @@ export const CARRY_DAYS = 7;
 
 export function missedTasks(data: AppData, today: ISODate): Task[] {
   const since = addDays(today, -CARRY_DAYS);
-  return data.tasks.filter((t) => t.status === 'planned' && t.date < today && t.date >= since);
+  return data.tasks.filter((t) => waiting(t) && t.date < today && t.date >= since);
 }
 
 /** Proposes new dates for last week's unfinished tasks, most important first. Applied only on confirmation. */
@@ -134,7 +136,7 @@ export function applyProposal(data: AppData, proposal: Proposal): AppData {
     const change = byId.get(t.id);
     if (!change) return t;
     const locked = t.origin === 'auto' ? true : t.locked;
-    return change.kind === 'move' ? { ...t, date: change.to, locked } : { ...t, status: 'skipped', locked };
+    return change.kind === 'move' ? { ...t, date: change.to, status: 'moved', locked } : { ...t, status: 'skipped', locked };
   });
   return { ...data, tasks };
 }
