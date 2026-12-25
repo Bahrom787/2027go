@@ -11,7 +11,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -209,19 +209,43 @@ function templateFrom(raw: unknown): DayTemplate | null {
 const band = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(9, Math.max(0, Math.round(v * 2) / 2)) : null);
 const anyDate = (v: unknown, fallback: ISODate) => (isValidISO(v) ? v : fallback);
 
-function studyFrom(raw: unknown): Study {
+export function studyFrom(raw: unknown): Study {
   const r = isRec(raw) ? raw : {};
-  const records = (v: unknown) => list(v).filter(isRec).filter((x) => str(x.id) !== '');
+  const records = (v: unknown) => {
+    const seen = new Set<string>();
+    return list(v).filter(isRec).filter((x) => str(x.id) !== '' && !seen.has(str(x.id)) && seen.add(str(x.id)));
+  };
   const repeating = (x: Rec) => ({ box: clamp(x.box, 0, 5, 0), due: anyDate(x.due, YEAR_START) });
+  const rawTopics = records(r.topics).filter((x) => str(x.section) && str(x.title).trim());
+  const topicSection = new Map(rawTopics.map((x) => [str(x.id), str(x.section)]));
+  // A subtopic belongs to a top-level topic of the same section; anything else becomes a topic of its own.
+  const parentOf = (x: Rec) => {
+    const parent = str(x.parent);
+    const top = rawTopics.find((t) => str(t.id) === parent);
+    return parent && parent !== str(x.id) && top && !str(top.parent) && topicSection.get(parent) === str(x.section) ? parent : null;
+  };
+  const topicId = (x: Rec) => (typeof x.topicId === 'string' && topicSection.get(x.topicId) === str(x.section) ? x.topicId : null);
+  const whole = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null);
   return {
-    subjects: records(r.subjects).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim() })),
-    topics: records(r.topics)
+    practice: records(r.practice)
       .filter((x) => str(x.section) && str(x.title).trim())
-      .map((x) => ({ id: str(x.id), section: str(x.section), title: str(x.title).trim(), status: oneOf(x.status, ['new', 'learning', 'mastered'] as const, 'new'), note: str(x.note) })),
+      .map((x) => {
+        const total = whole(x.total);
+        const correct = whole(x.correct);
+        const done = total !== null && total > 0 && correct !== null && correct <= total;
+        return { id: str(x.id), section: str(x.section), topicId: topicId(x), title: str(x.title).trim(), date: anyDate(x.date, YEAR_START), correct: done ? correct : null, total: done ? total : null, note: str(x.note) };
+      }),
+    catalog: Array.isArray(r.catalog)
+      ? records(r.catalog)
+          .filter((x) => str(x.title).trim())
+          .map((x) => ({ id: str(x.id), title: str(x.title).trim(), topics: [...new Set(list(x.topics).filter((t): t is string => typeof t === 'string').map((t) => t.trim()).filter(Boolean))] }))
+      : null,
+    subjects: records(r.subjects).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim() })),
+    topics: rawTopics.map((x) => ({ id: str(x.id), section: str(x.section), title: str(x.title).trim(), status: oneOf(x.status, ['new', 'learning', 'mastered'] as const, 'new'), note: str(x.note), parent: parentOf(x) })),
     mistakes: records(r.mistakes)
       .filter((x) => str(x.section) && str(x.what).trim())
       .map((x) => ({
-        id: str(x.id), section: str(x.section), topicId: typeof x.topicId === 'string' && x.topicId ? x.topicId : null, what: str(x.what).trim(), why: str(x.why), fix: str(x.fix),
+        id: str(x.id), section: str(x.section), topicId: topicId(x), what: str(x.what).trim(), why: str(x.why), fix: str(x.fix),
         createdAt: anyDate(x.createdAt, YEAR_START), resolved: x.resolved === true, ...repeating(x),
       })),
     cards: records(r.cards)
@@ -288,6 +312,8 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 3 → 4: tasks gain notes, tags, subtasks, deadlines, reminders, inbox, archive and trash;
  *   day templates, widget layout and reminder settings appear, all with defaults.
  * - 4 → 5: the study centre appears, empty; goals may be linked to a study section; tasks may belong to a series.
+ * - 5 → 6: topics may have subtopics; practice assignments and the editable list of school subjects appear
+ *   (defaults come from the sanitising pass).
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -307,6 +333,7 @@ export function migrate(raw: Rec): Rec {
   }
   if (data.version === 3) data = { ...data, version: 4, templates: [] };
   if (data.version === 4) data = { ...data, version: 5, study: emptyStudy() };
+  if (data.version === 5) data = { ...data, version: 6 };
   return data;
 }
 
@@ -325,7 +352,7 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 5,
+    version: 6,
     study: studyFrom(raw.study),
     profile: profileFrom(raw.profile),
     onboarded: raw.onboarded === true,
@@ -359,6 +386,22 @@ export function parseStored(text: string | null): LoadResult & { unreadable: str
 
 export function exportData(data: AppData, now: Date = new Date()): string {
   return JSON.stringify({ app: EXPORT_MARK, formatVersion: DATA_VERSION, exportedAt: now.toISOString(), data }, null, 2);
+}
+
+/** A file with the study centre alone, for moving progress between devices without the rest of the planner. */
+export function exportStudy(study: Study, now: Date = new Date()): string {
+  return JSON.stringify({ app: EXPORT_MARK, kind: 'study', formatVersion: DATA_VERSION, exportedAt: now.toISOString(), study }, null, 2);
+}
+
+/** Reads a study file, or the study centre out of a full backup. Throws when the file is neither. */
+export function importStudy(text: string): Study {
+  const parsed: unknown = JSON.parse(text);
+  if (!isRec(parsed) || parsed.app !== EXPORT_MARK) throw new Error('not-a-backup');
+  if (parsed.kind === 'study') {
+    if (typeof parsed.formatVersion !== 'number' || parsed.formatVersion > DATA_VERSION || !isRec(parsed.study)) throw new Error('unsupported-data');
+    return studyFrom(parsed.study);
+  }
+  return sanitize(parsed.data).study;
 }
 
 /** Reads a backup or configuration file of any supported format version. Throws when the file is not one. */

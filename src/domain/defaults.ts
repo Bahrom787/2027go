@@ -1,6 +1,6 @@
 import type { AppData, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
-export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [] });
+export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
 /** Routine assumed until the person fills the profile in. */
 export const DEFAULT_ROUTINE: Profile = { wakeTime: '07:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: '' };
@@ -45,7 +45,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 5, study: emptyStudy(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 6, study: emptyStudy(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

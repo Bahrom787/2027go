@@ -224,7 +224,31 @@ export interface Topic {
   section: string;
   title: string;
   status: TopicStatus;
+  /** The person's own summary of the topic. */
   note: string;
+  /** The topic this one is a part of; null for a topic of the top level. Subtopics have no subtopics. */
+  parent: string | null;
+}
+
+/** A practice assignment on a topic. Without a result it is still to be done. */
+export interface Practice {
+  id: string;
+  section: string;
+  topicId: string | null;
+  title: string;
+  /** The day it was set or, once there is a result, the day it was done. */
+  date: ISODate;
+  /** Correct answers and the number of questions; both null until the assignment is done. */
+  correct: number | null;
+  total: number | null;
+  note: string;
+}
+
+/** An entry of the editable list of school subjects to pick from. */
+export interface CatalogSubject {
+  id: string;
+  title: string;
+  topics: string[];
 }
 
 /** Fields of anything that comes back for review at growing intervals. */
@@ -291,10 +315,13 @@ export interface Study {
   results: MockResult[];
   essays: Essay[];
   materials: Material[];
+  practice: Practice[];
+  /** The person's own list of school subjects; null while the built-in list is in use. */
+  catalog: CatalogSubject[] | null;
 }
 
 export interface AppData {
-  version: 5;
+  version: 6;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;

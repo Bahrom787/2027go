@@ -3,11 +3,12 @@ import { applyProposal, applyRequest, type PlanRequest, type Proposal } from '..
 import { planYear } from '../domain/schedule';
 import { isHoliday, occursOn } from '../domain/events';
 import { fromMinutes, toMinutes } from '../domain/time';
-import { reviewed, withoutSubject } from '../domain/study';
-import type { AppData, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import { withReviewTasks } from '../domain/reviewplan';
+import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
+import type { AppData, CatalogSubject, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
-type StudySave = { [K in keyof Study]: { type: 'study/save'; list: K; item: Study[K][number] } }[keyof Study];
+type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
@@ -28,7 +29,10 @@ export type Action =
   /** Puts the still open occurrences of a repeating task, from a date on, in the trash. */
   | { type: 'series/delete'; seriesId: string; from: ISODate; at: string }
   | StudySave
-  | { type: 'study/delete'; list: keyof Study; id: string }
+  | { type: 'study/delete'; list: StudyList; id: string }
+  | { type: 'study/catalog'; catalog: CatalogSubject[] | null }
+  | { type: 'study/replace'; study: Study }
+  | { type: 'study/plan-reviews'; tasks: Task[] }
   /** Records one review of a card or a logged mistake. */
   | { type: 'study/review'; list: 'cards' | 'mistakes'; id: string; remembered: boolean }
   | { type: 'task/update'; id: string; patch: Partial<Pick<Task, 'title' | 'date' | 'minutes' | 'slot' | 'time' | 'goalId' | 'doneMinutes' | 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'attachments'>> }
@@ -115,9 +119,20 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
     }
     case 'study/delete': {
       if (action.list === 'subjects') return { ...data, study: withoutSubject(data.study, action.id), goals: data.goals.map((g) => (g.section === action.id ? { ...g, section: null } : g)) };
+      if (action.list === 'topics') return { ...data, study: withoutTopic(data.study, action.id) };
       const kept = (data.study[action.list] as { id: string }[]).filter((x) => x.id !== action.id);
       return { ...data, study: { ...data.study, [action.list]: kept } };
     }
+    case 'study/catalog':
+      return { ...data, study: { ...data.study, catalog: action.catalog } };
+    case 'study/replace': {
+      // A plan stays a goal; it only loses the link to a subject that is no longer there.
+      const built = /^(sat|ielts)-/;
+      const known = new Set(action.study.subjects.map((s) => s.id));
+      return { ...data, study: action.study, goals: data.goals.map((g) => (g.section && !built.test(g.section) && !known.has(g.section) ? { ...g, section: null } : g)) };
+    }
+    case 'study/plan-reviews':
+      return { ...data, tasks: withReviewTasks(data.tasks, action.tasks, today) };
     case 'study/review': {
       const study = { ...data.study };
       if (action.list === 'cards') study.cards = study.cards.map((c) => (c.id === action.id ? reviewed(c, action.remembered, today) : c));
