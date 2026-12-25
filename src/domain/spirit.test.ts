@@ -128,6 +128,12 @@ describe('the Quran: catalogue and imported texts', () => {
     // An ayah out of its place is refused: the order of the text is never guessed.
     expect(parseQuranText(file((l) => [l[1]!, l[0]!, ...l.slice(2)]), surahs)).toMatchObject({ ok: false, reason: 'format', line: 1 });
     expect(parseQuranText('', surahs)).toEqual({ ok: false, reason: 'incomplete' });
+    // A translation may leave an ayah empty; the Arabic text may not.
+    const withGap = file((l) => l.map((x, i) => (i === 3 ? '1|4|' : x)));
+    expect(parseQuranText(withGap, surahs, 'translation').ok).toBe(true);
+    expect(parseQuranText(withGap, surahs)).toEqual({ ok: false, reason: 'format', line: 4 });
+    // Windows line ends and a byte order mark do not get in the way.
+    expect(parseQuranText(`\uFEFF${file().replace(/\n/g, '\r\n')}`, surahs).ok).toBe(true);
   });
 
   it('finds surahs by number and name, and ayahs by a word typed without vowel marks', () => {

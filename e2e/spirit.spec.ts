@@ -260,6 +260,30 @@ test('notes and bookmarks are private records without scores; the section can be
   expect(data.spirit.bookmarks[0]).toMatchObject({ sura: 36, aya: 1, note: 'Вернуться вечером' });
   expect(data.spirit.notes[0]).toMatchObject({ title: 'Мысли после чтения' });
 
+  // A note can be opened, changed and removed; a second bookmark can be removed from the list.
+  const notes = block(app, 'Личные заметки');
+  await notes.getByRole('button', { name: 'Открыть заметку: Мысли после чтения' }).click();
+  const editor = block(app, 'Заметка');
+  await editor.getByLabel('Заголовок').fill('Мысли вечером');
+  await editor.getByRole('button', { name: 'Сохранить заметку' }).click();
+  await expect(notes.locator('.rows > li')).toContainText('Мысли вечером');
+  await form.getByLabel('Заголовок').fill('Лишняя заметка');
+  await form.getByRole('button', { name: 'Сохранить заметку' }).click();
+  await notes.getByRole('button', { name: 'Убрать: Лишняя заметка' }).click();
+  await expect(notes.locator('.rows > li')).toHaveCount(1);
+  await pick(app, 'Коран');
+  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 36: Йа, син' }).click();
+  const page36 = app.locator('article.article');
+  await page36.getByRole('button', { name: 'Добавить в закладки: 36:2', exact: true }).click();
+  await page36.getByRole('button', { name: 'Убрать из закладок: 36:2', exact: true }).click();
+  await page36.getByRole('button', { name: 'Добавить в закладки: 36:3', exact: true }).click();
+  await page36.getByRole('button', { name: 'Предыдущая сура' }).click();
+  await expect(page36.getByRole('heading', { level: 2 })).toHaveText('Фатыр');
+  await pick(app, 'Заметки и закладки');
+  await expect(marks.locator('.rows > li')).toHaveCount(2);
+  await marks.getByRole('button', { name: 'Убрать: 36:3' }).click();
+  await expect(marks.locator('.rows > li')).toHaveCount(1);
+
   // Nothing in the section counts, ranks or penalises religious practice.
   for (const mode of ['Намазы', 'Календарь', 'Коран', 'Цели и материалы', 'Заметки и закладки']) {
     await pick(app, mode);
@@ -318,6 +342,28 @@ test('aims and study materials: private lists, and a study session goes into the
   expect(data.spirit.goals[0]).toMatchObject({ text: 'Читать вдумчиво каждый вечер', reached: true });
   expect(data.spirit.materials[0]).toMatchObject({ title: 'Книга по сире', kind: 'book', where: 'Библиотека мечети', state: 'planned' });
   await expectNoSidewaysScroll(app);
+
+  // Aims and materials can be changed and removed; a web address in "where" opens only as a safe link.
+  await aims.getByRole('button', { name: 'Изменить: Читать вдумчиво каждый вечер' }).click();
+  const aimEditor = block(app, 'Цель');
+  await aimEditor.getByLabel('Чего хочется достичь').fill('Читать вдумчиво');
+  await aimEditor.getByRole('button', { name: 'Сохранить цель' }).click();
+  await expect(aims.locator('.rows > li')).toContainText('Читать вдумчиво');
+  await aimForm.getByLabel('Чего хочется достичь').fill('Лишняя цель');
+  await aimForm.getByRole('button', { name: 'Сохранить цель' }).click();
+  await aims.getByRole('button', { name: 'Убрать: Лишняя цель' }).click();
+  await expect(aims.locator('.rows > li')).toHaveCount(1);
+  await list.getByRole('button', { name: 'Изменить: Книга по сире' }).click();
+  const editor = block(app, 'Материал');
+  await editor.getByLabel('Состояние').selectOption('current');
+  await editor.getByLabel('Где найти').fill('https://example.org/book');
+  await editor.getByRole('button', { name: 'Сохранить материал' }).click();
+  await expect(list.locator('.rows > li')).toContainText('Книга · изучаю');
+  await expect(list.getByRole('link', { name: 'https://example.org/book' })).toHaveAttribute('rel', 'noopener noreferrer');
+  await form.getByLabel('Название').fill('Лишний материал');
+  await form.getByRole('button', { name: 'Сохранить материал' }).click();
+  await list.getByRole('button', { name: 'Убрать: Лишний материал' }).click();
+  await expect(list.locator('.rows > li')).toHaveCount(1);
 
   // The session is an ordinary task of that day in the calendar.
   await app.goto('/#/calendar/2027-01-06/day');

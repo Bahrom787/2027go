@@ -25,8 +25,9 @@ export type ParseResult = { ok: true; text: QuranText } | { ok: false; reason: '
 /**
  * Reads a text in the form Tanzil distributes: one ayah per line as `surah|ayah|text`, comments after `#`.
  * The text is taken as it is, never changed; a file whose ayah counts do not match the Quran is refused.
+ * A translation may leave an ayah empty (some join two ayahs into one); the Arabic text may not.
  */
-export function parseQuranText(raw: string, surahs: Surah[]): ParseResult {
+export function parseQuranText(raw: string, surahs: Surah[], kind: 'arabic' | 'translation' = 'arabic'): ParseResult {
   const ayahs: string[][] = Array.from({ length: 115 }, () => []);
   const notice: string[] = [];
   let count = 0;
@@ -38,8 +39,8 @@ export function parseQuranText(raw: string, surahs: Surah[]): ParseResult {
       notice.push(line);
       continue;
     }
-    const m = /^(\d{1,3})\|(\d{1,3})\|(.+)$/.exec(line);
-    if (!m) return { ok: false, reason: 'format', line: i + 1 };
+    const m = /^(\d{1,3})\|(\d{1,3})\|(.*)$/.exec(line);
+    if (!m || (kind === 'arabic' && m[3]!.trim() === '')) return { ok: false, reason: 'format', line: i + 1 };
     const sura = Number(m[1]);
     const aya = Number(m[2]);
     if (sura < 1 || sura > 114 || aya !== ayahs[sura]!.length + 1) return { ok: false, reason: 'format', line: i + 1 };

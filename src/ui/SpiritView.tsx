@@ -224,7 +224,7 @@ function Quran() {
         let text = loaded.get(item.id);
         if (!text) {
           const blob = await files.get(fileId(item.id));
-          const parsed = blob ? parseQuranText(await blob.text(), SURAHS) : null;
+          const parsed = blob ? parseQuranText(await blob.text(), SURAHS, item.kind) : null;
           if (parsed?.ok) {
             text = parsed.text;
             loaded.set(item.id, text);
@@ -246,7 +246,7 @@ function Quran() {
   const importFile = async (kind: ImportedText['kind'], file: File | undefined) => {
     if (!file) return;
     const raw = await file.text();
-    const parsed = parseQuranText(raw, SURAHS);
+    const parsed = parseQuranText(raw, SURAHS, kind);
     if (arabicInput.current) arabicInput.current.value = '';
     if (transInput.current) transInput.current.value = '';
     if (!parsed.ok) return setMessage({ text: t(`qur.err.${parsed.reason}`, { line: parsed.line ?? 0 }), tone: 'error' });
