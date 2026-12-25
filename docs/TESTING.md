@@ -26,6 +26,8 @@ npm test        # только тесты
 | Учёба: повторение, баллы, слабые темы, подтемы, каталоги, план | покрыто | `domain/study.test.ts`, `e2e/study.spec.ts` |
 | Планирование повторения в свободное время | покрыто | `domain/reviewplan.test.ts`, `e2e/study.spec.ts` |
 | Файл учёбы: запись, чтение, проверка содержимого | покрыто | `storage/storage.test.ts`, `e2e/study.spec.ts` |
+| Каратэ: состав и целостность энциклопедии, поиск, избранное, дневник | покрыто | `domain/karate.test.ts`, `e2e/karate.spec.ts` |
+| Скрытие разделов, меню на телефоне, длительность привычек, упражнения | покрыто | `storage/storage.test.ts`, `domain/karate.test.ts`, `e2e/karate.spec.ts` |
 | Привычки: периодичность, пауза, история, напоминания | покрыто | `domain/habits.test.ts`, `e2e/life.spec.ts` |
 | Самочувствие, сон, анализ нагрузки, режим восстановления, заметки | покрыто | `domain/wellbeing.test.ts`, `e2e/life.spec.ts` |
 | Поступление: каталог, источники и статусы, прогресс, сроки, сравнение | покрыто | `domain/admission.test.ts`, `storage/storage.test.ts`, `e2e/admission.spec.ts` |
