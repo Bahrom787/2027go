@@ -13,6 +13,7 @@ import { ProgressBar } from './controls';
 import { DayCell } from './DayCell';
 import { taskTitle } from './DayView';
 import { Icon } from './Icon';
+import { useDropDrag } from './useDropDrag';
 import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
@@ -60,6 +61,16 @@ export function HomeView() {
     next.splice(index + by, 0, item!);
     setWidgets(next);
   };
+  // Dropping a widget on another one puts it in that place. The arrows in the panel do the same from the keyboard.
+  const drag = useDropDrag((id, target) => {
+    const from = widgets.findIndex((w) => w.id === id);
+    const to = widgets.findIndex((w) => w.id === target);
+    if (from < 0 || to < 0 || from === to) return;
+    const next = [...widgets];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item!);
+    setWidgets(next);
+  });
   const deadlines = upcomingDeadlines(data.tasks, addDays(day, 14));
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
@@ -324,7 +335,18 @@ export function HomeView() {
         {widgets
           .filter((w) => w.visible && tiles[w.id])
           .map((w) => (
-            <article key={w.id} aria-labelledby={`tile-${w.id}`} className={`tile size-${w.size}${w.id === 'notices' ? ' attention' : ''}`}>
+            <article
+              key={w.id}
+              aria-labelledby={`tile-${w.id}`}
+              data-drop={w.id}
+              className={`tile size-${w.size}${w.id === 'notices' ? ' attention' : ''}${drag.over === w.id && drag.dragging !== w.id ? ' drop' : ''}`}
+              style={drag.style(w.id)}
+            >
+              {customizing && (
+                <button {...drag.handle(w.id, t('drag.widget', { title: t(`widget.${w.id}`) }))} className="grip tile-grip">
+                  <Icon name="grip" size={18} />
+                </button>
+              )}
               {tiles[w.id]}
             </article>
           ))}

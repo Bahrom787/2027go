@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addGoal, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
+import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
 
 const skip = (page: Page) => page.getByRole('button', { name: 'Пропустить настройку' }).click();
 
@@ -203,6 +203,11 @@ test('dashboard widgets can be hidden, reordered and reset, and the layout is re
   await app.getByRole('button', { name: 'Вернуть стандартный вид' }).click();
   await expect(app.locator('.tile').first()).toHaveAttribute('aria-labelledby', 'tile-today');
   await expect(app.locator('#tile-year')).toBeVisible();
+
+  // Dragging a block by its handle puts it in the place of the block it is dropped on.
+  await dragByHandle(app, app.getByRole('button', { name: 'Перетащить блок «Сегодня»' }), app.locator('.tile[data-drop="next"]'));
+  await expect(app.locator('.tile').first()).toHaveAttribute('aria-labelledby', 'tile-year');
+  await expect(app.locator('.tile').nth(2)).toHaveAttribute('aria-labelledby', 'tile-today');
 });
 
 test('events export to a calendar file and import from one', async ({ app }, testInfo) => {

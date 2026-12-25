@@ -46,6 +46,12 @@ describe('reducer', () => {
     data = reduce(data, { type: 'event/move', id: 'once', date: '2027-01-05', start: '10:00', newId: 'unused', at: AT }, '2027-01-01');
     expect(data.events).toHaveLength(2);
     expect(data.events.find((e) => e.id === 'once')).toMatchObject({ start: '10:00', end: '17:00' });
+    // Dragged to another day: a one-off event changes its date, a repeating one skips that day and gets a one-off copy.
+    data = reduce(data, { type: 'event/move', id: 'once', date: '2027-01-05', toDate: '2027-01-07', start: '10:00', newId: 'unused', at: AT }, '2027-01-01');
+    expect(data.events.find((e) => e.id === 'once')!.date).toBe('2027-01-07');
+    const shifted = reduce(data, { type: 'event/move', id: 'school', date: '2027-01-11', toDate: '2027-01-16', start: '08:00', newId: 'sat', at: AT }, '2027-01-01');
+    expect(shifted.events.find((e) => e.id === 'school')!.repeat!.skip).toEqual(['2027-01-05', '2027-01-11']);
+    expect(shifted.events.find((e) => e.id === 'sat')).toMatchObject({ date: '2027-01-16', repeat: null });
     // A move that would run past midnight is refused.
     expect(reduce(data, { type: 'event/move', id: 'once', date: '2027-01-05', start: '20:00', newId: 'x', at: AT }, '2027-01-01')).toBe(data);
   });

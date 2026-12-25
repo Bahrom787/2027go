@@ -7,7 +7,9 @@ import { useStore } from '../state/store';
 import { files } from '../storage/db';
 import { Segmented } from './controls';
 import { taskTitle } from './DayView';
+import { Icon } from './Icon';
 import { STATUSES, TaskForm } from './TaskForm';
+import { useDropDrag } from './useDropDrag';
 
 type View = 'list' | 'kanban' | 'today' | 'upcoming' | 'inbox' | 'archive' | 'trash';
 type Scope = 'week' | 'month' | 'year';
@@ -28,7 +30,9 @@ export function TasksView() {
   const [moveTo, setMoveTo] = useState(route.date);
   const [form, setForm] = useState<{ task: Task | null } | null>(null);
   const [quick, setQuick] = useState('');
-  const [over, setOver] = useState<TaskStatus | null>(null);
+  const drag = useDropDrag((id, target) => {
+    if ((STATUSES as readonly string[]).includes(target)) dispatch({ type: 'task/status', id, status: target as TaskStatus });
+  });
   const goals = new Map(data.goals.map((g) => [g.id, g]));
   const day = clampToYear(today);
 
@@ -98,10 +102,13 @@ export function TasksView() {
       <li
         key={task.id}
         className={`task-card ${task.status}`}
-        style={goal ? { ['--gh' as string]: goal.hue } : undefined}
-        draggable={draggable}
-        onDragStart={(e) => e.dataTransfer.setData('text/plain', task.id)}
+        style={{ ...(goal ? { ['--gh' as string]: goal.hue } : {}), ...drag.style(task.id) }}
       >
+        {draggable && (
+          <button {...drag.handle(task.id, t('drag.column', { title: name }))}>
+            <Icon name="grip" size={16} />
+          </button>
+        )}
         {selectable && (
           <input
             type="checkbox"
@@ -249,19 +256,9 @@ export function TasksView() {
             return (
               <section
                 key={s}
-                className={over === s ? 'kanban-col drop' : 'kanban-col'}
+                className={drag.over === s ? 'kanban-col drop' : 'kanban-col'}
                 aria-label={t(`status.${s}`)}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOver(s);
-                }}
-                onDragLeave={() => setOver((current) => (current === s ? null : current))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(null);
-                  const id = e.dataTransfer.getData('text/plain');
-                  if (id) dispatch({ type: 'task/status', id, status: s });
-                }}
+                data-drop={s}
               >
                 <h2>
                   {t(`status.${s}`)} <span className="muted">{column.length}</span>

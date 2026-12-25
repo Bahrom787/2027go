@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { addGoal, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
+import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
 
 async function addEvent(page: import('@playwright/test').Page, title: string, start: string, end: string) {
   await page.getByRole('button', { name: 'Событие', exact: true }).click();
@@ -106,18 +106,22 @@ test('unfinished tasks of the last week are offered new dates, never moved silen
   await expect(page.locator('.agenda-task')).toHaveCount(2);
 });
 
-test('the week shows events and tasks; a task can be dragged to another day', async ({ app }, testInfo) => {
+test('the week shows events and tasks; both can be dragged to another day by the handle', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
   await addGoal(app, 'Английский');
+  await openCalendar(app, 'День');
+  await addEvent(app, 'Врач', '15:00', '16:00');
   await openCalendar(app, 'Неделя');
   const monday = app.getByRole('region', { name: 'понедельник, 4 января' });
   const tuesday = app.getByRole('region', { name: 'вторник, 5 января' });
   await expect(monday.locator('.chip-task')).toHaveCount(1);
   await expectNoSidewaysScroll(app);
-  test.skip(testInfo.project.name === 'phone', 'dragging is a pointer gesture; on touch the date is changed in the task card');
-  await monday.locator('.chip-task').dragTo(tuesday);
+  await dragByHandle(app, app.getByRole('button', { name: 'Перетащить «Английский» на другой день' }).first(), tuesday);
   await expect(tuesday.locator('.chip-task')).toHaveCount(1);
   await expect(monday.locator('.chip-task')).toHaveCount(0);
+  await dragByHandle(app, app.getByRole('button', { name: 'Перетащить «Врач» на другой день' }), tuesday);
+  await expect(tuesday.locator('.chip-event')).toHaveCount(1);
+  await expect(monday.locator('.chip-event')).toHaveCount(0);
 });
 
 test('tasks: quick add, search, board columns by status', async ({ app }, testInfo) => {
@@ -139,7 +143,8 @@ test('tasks: quick add, search, board columns by status', async ({ app }, testIn
   await expect(app.getByRole('region', { name: 'В процессе' }).locator('.task-card')).toHaveCount(1);
   await expectNoSidewaysScroll(app);
   if (testInfo.project.name !== 'phone') {
-    await planned.locator('.task-card').first().dragTo(done);
+    // On a phone the columns are stacked and the target is off screen; the status list above does the same there.
+    await dragByHandle(app, planned.locator('.task-card .grip').first(), done);
     await expect(done.locator('.task-card')).toHaveCount(1);
   }
 });

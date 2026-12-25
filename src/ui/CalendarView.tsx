@@ -14,6 +14,7 @@ import { EventForm } from './EventForm';
 import { Icon } from './Icon';
 import { PlansChanged } from './PlansChanged';
 import { TaskForm } from './TaskForm';
+import { useDropDrag } from './useDropDrag';
 import { YearView } from './YearView';
 
 const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
@@ -349,8 +350,20 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
   const { data, dispatch, today, i18n, go, tasksByDate, limitFor } = useStore();
   const { t } = i18n;
   const [editing, setEditing] = useState<Task | null>(null);
-  const [over, setOver] = useState<ISODate | null>(null);
   const goals = new Map(data.goals.map((g) => [g.id, g]));
+  // Ids are prefixed so one drag handler serves both tasks ("t…") and events ("e<from-date>|…").
+  const drag = useDropDrag((id, target) => {
+    if (!isValidISO(target)) return;
+    if (id.startsWith('t')) {
+      const task = data.tasks.find((x) => x.id === id.slice(1));
+      if (task && task.date !== target) dispatch({ type: 'task/update', id: task.id, patch: { date: target } });
+      return;
+    }
+    const [from, eventId] = id.slice(1).split('|') as [string, string];
+    const event = data.events.find((x) => x.id === eventId);
+    if (event && from !== target) dispatch({ type: 'event/move', id: event.id, date: from, toDate: target, start: event.start, newId: newId(), at: new Date().toISOString() });
+  });
+  const over = drag.over;
 
   return (
     <>
@@ -367,17 +380,7 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                 key={d}
                 aria-label={i18n.date(d, { weekday: 'long', day: 'numeric', month: 'long' })}
                 className={`week-col${d === today ? ' today' : ''}${over === d ? ' drop' : ''}${stats.overloaded ? ' over' : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOver(d);
-                }}
-                onDragLeave={() => setOver((current) => (current === d ? null : current))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(null);
-                  const id = e.dataTransfer.getData('text/plain');
-                  if (id && tasksByDate.get(d)?.every((task) => task.id !== id) !== false) dispatch({ type: 'task/update', id, patch: { date: d } });
-                }}
+                data-drop={d}
               >
                 <header>
                   <button type="button" className="link" onClick={() => go('calendar', d, 'day')}>
@@ -389,9 +392,12 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                 </header>
                 <ul>
                   {eventsOn(data, d).map((event) => (
-                    <li key={event.id}>
+                    <li key={event.id} className="chip-row" style={drag.style(`e${d}|${event.id}`)}>
                       <button type="button" className={`chip-event cat-${event.category}`} onClick={() => onEvent(event, d)}>
                         <span>{event.start}</span> {event.title}
+                      </button>
+                      <button {...drag.handle(`e${d}|${event.id}`, t('drag.day', { title: event.title }))}>
+                        <Icon name="grip" size={14} />
                       </button>
                     </li>
                   ))}
@@ -400,16 +406,12 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                     .map((task) => {
                       const goal = task.goalId ? goals.get(task.goalId) : undefined;
                       return (
-                        <li key={task.id}>
-                          <button
-                            type="button"
-                            draggable
-                            className={`chip-task ${task.status}`}
-                            style={goal ? { ['--gh' as string]: goal.hue } : undefined}
-                            onDragStart={(e) => e.dataTransfer.setData('text/plain', task.id)}
-                            onClick={() => setEditing(task)}
-                          >
+                        <li key={task.id} className="chip-row" style={drag.style(`t${task.id}`)}>
+                          <button type="button" className={`chip-task ${task.status}`} style={goal ? { ['--gh' as string]: goal.hue } : undefined} onClick={() => setEditing(task)}>
                             {taskTitle(task, goals)} <span>{i18n.duration(task.minutes)}</span>
+                          </button>
+                          <button {...drag.handle(`t${task.id}`, t('drag.day', { title: taskTitle(task, goals) }))}>
+                            <Icon name="grip" size={14} />
                           </button>
                         </li>
                       );

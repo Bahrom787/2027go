@@ -30,7 +30,7 @@ export type Action =
   | { type: 'tasks/status'; ids: string[]; status: TaskStatus }
   | { type: 'tasks/move'; ids: string[]; date: ISODate }
   /** Moves an event to another time of its day. A repeating event keeps its rule: only this day changes. */
-  | { type: 'event/move'; id: string; date: ISODate; start: string; newId: string; at: string }
+  | { type: 'event/move'; id: string; date: ISODate; start: string; newId: string; at: string; toDate?: ISODate }
   | { type: 'template/save'; template: DayTemplate }
   | { type: 'template/delete'; id: string }
   | { type: 'template/apply'; id: string; date: ISODate; ids: string[]; at: string }
@@ -134,9 +134,9 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       const events = event.repeat
         ? [
             ...data.events.map((e) => (e.id === event.id && e.repeat ? { ...e, repeat: { ...e.repeat, skip: [...e.repeat.skip, action.date] } } : e)),
-            { ...moved, id: action.newId, date: action.date, repeat: null, createdAt: action.at },
+            { ...moved, id: action.newId, date: action.toDate ?? action.date, repeat: null, createdAt: action.at },
           ]
-        : data.events.map((e) => (e.id === event.id ? moved : e));
+        : data.events.map((e) => (e.id === event.id ? { ...moved, date: action.toDate ?? e.date } : e));
       return replan({ ...data, events }, today);
     }
     case 'template/save': {
