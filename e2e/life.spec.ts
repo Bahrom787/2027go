@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { addGoal, expect, expectNoSidewaysScroll, openCalendar, saved, test } from './support';
+import { addGoal, expect, expectNoSidewaysScroll, openCalendar, openView, saved, test } from './support';
 
 const pick = (page: Page, name: string) => page.locator('.segmented label').filter({ hasText: new RegExp(`^${name}$`) }).click();
 const block = (page: Page, title: string) => page.locator('.study-block', { has: page.getByRole('heading', { name: title, exact: true }) });
 async function openLife(page: Page, tab?: string) {
   await page.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await page.getByRole('button', { name: 'Личное' }).click();
+  await openView(page, 'Личное');
   if (tab) await pick(page, tab);
 }
 async function newHabit(page: Page, title: string, fill?: (dialog: ReturnType<Page['getByRole']>) => Promise<void>) {
@@ -92,7 +92,7 @@ test('flexible rhythm: weekdays, a few times a week, every few days; a pause ask
   await app.goto('/#/calendar/2027-01-05/day');
   const inDay = app.locator('.slot', { has: app.getByRole('heading', { name: 'Привычки', exact: true }) });
   await expect(inDay.locator('.rows > li strong')).toHaveText(['Растяжка']);
-  await app.getByRole('button', { name: 'Личное' }).click();
+  await openView(app, 'Личное');
   await block(app, 'Плавание').getByRole('button', { name: 'Изменить привычку: Плавание' }).click();
   await dialog.getByRole('button', { name: 'Возобновить' }).click();
   await expect(block(app, 'Плавание')).not.toContainText('На паузе');
@@ -207,7 +207,7 @@ test('sleep log: one entry per night, averages against the target, and advice th
 test('load analysis reads the real plan; a recovery day is previewed first and changes nothing until confirmed', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
   await addGoal(app, 'Английский');
-  await app.getByRole('button', { name: 'Личное' }).click();
+  await openView(app, 'Личное');
   await pick(app, 'Нагрузка');
   const load = block(app, 'Нагрузка на две недели');
   await expect(load).toContainText('Эта неделя: запланировано');
@@ -264,6 +264,6 @@ test('the personal section fits every width from 320 to 3840 px', async ({ app }
     }
     await app.getByRole('button', { name: 'Главная' }).click();
     await expectNoSidewaysScroll(app);
-    await app.getByRole('button', { name: 'Личное' }).click();
+    await openView(app, 'Личное');
   }
 });

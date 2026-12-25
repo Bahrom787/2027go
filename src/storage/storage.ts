@@ -1,9 +1,9 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyLife, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Attachment, HabitRhythm, Level, Life, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -11,7 +11,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 8;
+export const DATA_VERSION = 9;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -33,6 +33,13 @@ const SLOTS: readonly Slot[] = ['morning', 'day', 'evening'];
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 export const EVENT_CATEGORIES: readonly EventCategory[] = [
   'study', 'commute', 'sport', 'family', 'home', 'meal', 'rest', 'spiritual', 'admission', 'personal',
+];
+
+/** What may be hidden: whole views, and tabs of the study and personal sections. The home screen and settings always stay. */
+export const HIDEABLE: readonly string[] = [
+  'calendar', 'tasks', 'goals', 'study', 'life',
+  'study.sat', 'study.ielts', 'study.subjects', 'study.admission',
+  'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate',
 ];
 
 function widgetsFrom(raw: unknown): WidgetConfig[] {
@@ -72,6 +79,7 @@ function settingsFrom(raw: unknown): Settings {
     dailyLimitMinutes: clamp(r.dailyLimitMinutes, DAILY_LIMIT_MIN, DAILY_LIMIT_MAX, DEFAULT_SETTINGS.dailyLimitMinutes),
     weeklyLimitMinutes: clamp(r.weeklyLimitMinutes, 60, 5040, DEFAULT_SETTINGS.weeklyLimitMinutes),
     restWeekdays: weekdays(r.restWeekdays),
+    hiddenSections: [...new Set(list(r.hiddenSections).filter((x): x is string => typeof x === 'string' && HIDEABLE.includes(x)))],
     reserveMinutes: clamp(r.reserveMinutes, 0, 600, DEFAULT_SETTINGS.reserveMinutes),
     timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
     reduceMotion: r.reduceMotion === true,
@@ -350,6 +358,7 @@ export function lifeFrom(raw: unknown): Life {
       const pausedUntil = pausedFrom && isValidISO(x.pausedUntil) && x.pausedUntil >= pausedFrom ? x.pausedUntil : null;
       return {
         id: str(x.id), title: str(x.title).trim(), note: str(x.note), rhythm: rhythmFrom(x.rhythm), time: isTime(x.time) ? x.time : null, remind: x.remind === true && isTime(x.time),
+        minutes: typeof x.minutes === 'number' && x.minutes >= 1 && x.minutes <= 600 ? Math.round(x.minutes) : null,
         from: anyDate(x.from, YEAR_START), pausedFrom, pausedUntil, archived: x.archived === true,
         stages: records(x.stages).filter((s) => isValidISO(s.from) && str(s.text).trim()).map((s) => ({ id: str(s.id), from: s.from as ISODate, text: str(s.text).trim() })),
       };
@@ -372,6 +381,26 @@ export function lifeFrom(raw: unknown): Life {
       .filter((x) => str(x.title).trim() || str(x.text).trim())
       .map((x) => ({ id: str(x.id), title: str(x.title).trim(), text: str(x.text), updatedAt: anyDate(x.updatedAt, YEAR_START) })),
     showStats: r.showStats !== false,
+  };
+}
+
+const styleOf = (v: unknown): KarateStyle => oneOf(v, ['shotokan', 'kyokushin', 'other'] as const, 'other');
+
+/** The person's own karate records: saved articles, notes on them, the training diary, the coach's advice, gradings, awards. */
+export function karateFrom(raw: unknown): Karate {
+  const r = isRec(raw) ? raw : {};
+  const records = (v: unknown) => {
+    const seen = new Set<string>();
+    return list(v).filter(isRec).filter((x) => str(x.id) !== '' && isValidISO(x.date) && !seen.has(str(x.id)) && seen.add(str(x.id)));
+  };
+  const key = (v: unknown): v is string => typeof v === 'string' && /^(term:[\w-]+|[a-z]+\/[\w-]+)$/.test(v);
+  return {
+    favorites: [...new Set(list(r.favorites).filter(key))],
+    notes: Object.fromEntries(Object.entries(isRec(r.notes) ? r.notes : {}).filter(([k, v]) => key(k) && typeof v === 'string' && v.trim() !== '')) as Record<string, string>,
+    log: records(r.log).map((x) => ({ id: str(x.id), date: x.date as ISODate, style: styleOf(x.style), minutes: clamp(x.minutes, 0, 600, 60), focus: str(x.focus), feeling: level(x.feeling), note: str(x.note) })),
+    advice: records(r.advice).filter((x) => str(x.text).trim()).map((x) => ({ id: str(x.id), date: x.date as ISODate, text: str(x.text).trim(), done: x.done === true })),
+    gradings: records(r.gradings).filter((x) => str(x.rank).trim()).map((x) => ({ id: str(x.id), date: x.date as ISODate, style: styleOf(x.style), rank: str(x.rank).trim(), organization: str(x.organization), result: oneOf(x.result, ['planned', 'passed', 'later'] as const, 'planned'), note: str(x.note) })),
+    awards: records(r.awards).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), date: x.date as ISODate, title: str(x.title).trim(), event: str(x.event), note: str(x.note) })),
   };
 }
 
@@ -421,6 +450,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  *   (defaults come from the sanitising pass).
  * - 6 → 7: the admission centre appears, empty.
  * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
+ * - 8 → 9: the karate records appear, empty; a habit may have a length; sections may be hidden (defaults from the sanitising pass).
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -443,6 +473,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 5) data = { ...data, version: 6 };
   if (data.version === 6) data = { ...data, version: 7, admission: emptyAdmission() };
   if (data.version === 7) data = { ...data, version: 8, life: emptyLife() };
+  if (data.version === 8) data = { ...data, version: 9, karate: emptyKarate() };
   return data;
 }
 
@@ -461,7 +492,8 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 8,
+    version: 9,
+    karate: karateFrom(raw.karate),
     study: studyFrom(raw.study),
     admission: admissionFrom(raw.admission),
     life: lifeFrom(raw.life),

@@ -1,5 +1,6 @@
 import { addDays, isInYear, weekStart } from './dates';
 import { capacityOn, modeOn, sleepConflictOn } from './day';
+import { habitMinutesInWeek } from './habits';
 import { dayLoad } from './schedule';
 import { toMinutes } from './time';
 import type { AppData, ISODate, JournalEntry, SleepEntry } from './types';
@@ -63,6 +64,8 @@ export interface LoadReport {
   /** Days already set aside for low energy or recovery. */
   easedDays: ISODate[];
   sleep: { average: number | null; nights: number; target: number };
+  /** Minutes a week taken by habits the person gave a length to. */
+  habitMinutes: number;
   /** Coming days whose fixed commitments leave less time for sleep than the target. */
   sleepConflicts: ISODate[];
   advice: LoadAdvice[];
@@ -96,6 +99,7 @@ export function loadReport(data: AppData, today: ISODate): LoadReport {
     longestRun,
     easedDays: days.filter((date) => modeOn(data, date) !== 'normal'),
     sleep: { average: average?.minutes ?? null, nights: average?.nights ?? 0, target },
+    habitMinutes: habitMinutesInWeek(data.life, today),
     sleepConflicts: days.slice(0, 7).filter((date) => sleepConflictOn(data, date) !== null),
   };
   const advice: LoadAdvice[] = [];

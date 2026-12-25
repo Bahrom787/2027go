@@ -77,6 +77,24 @@ export function marksBetween(life: Pick<Life, 'marks'>, habitId: string, from: I
   return marksOf(life, habitId).filter((d) => d >= from && d <= to).length;
 }
 
+/**
+ * Minutes that habits with a stated length take on a day. Only habits tied to days count here:
+ * a habit "a few times a week" has no fixed day, so its time is counted for the week as a whole.
+ */
+export function habitMinutesOn(life: Pick<Life, 'habits'>, date: ISODate): number {
+  return life.habits
+    .filter((h) => h.minutes !== null && h.rhythm.kind !== 'perWeek' && isDueOn(h, date, { marks: {} }))
+    .reduce((sum, h) => sum + (h.minutes ?? 0), 0);
+}
+
+/** Minutes a week of habits takes in all, including those done on any day of the week. */
+export function habitMinutesInWeek(life: Pick<Life, 'habits'>, date: ISODate): number {
+  const flexible = life.habits
+    .filter((h) => h.minutes !== null && h.rhythm.kind === 'perWeek' && !h.archived && h.from <= addDays(weekStart(date), 6) && !isPaused(h, date))
+    .reduce((sum, h) => sum + (h.minutes ?? 0) * (h.rhythm.kind === 'perWeek' ? h.rhythm.times : 0), 0);
+  return weekOf(date).reduce((sum, d) => sum + habitMinutesOn(life, d), flexible);
+}
+
 /** Removes a habit together with its marks. */
 export function withoutHabit(life: Life, id: string): Life {
   const { [id]: _gone, ...marks } = life.marks;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
-import { emptyAdmission, emptyLife } from '../domain/defaults';
+import { emptyAdmission, emptyKarate, emptyLife } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
@@ -59,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(8);
+    expect(v2.version).toBe(9);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -70,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 8, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 9, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -180,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 8 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 9 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -282,7 +282,7 @@ describe('storage', () => {
   it('keeps habits, marks, journal, sleep and notes through save and load, and cleans what cannot be trusted', async () => {
     const now = sample();
     now.life = {
-      habits: [{ id: 'h1', title: 'Чтение', note: '', rhythm: { kind: 'perWeek', times: 3 }, time: '20:00', remind: true, from: '2027-01-04', pausedFrom: '2027-02-01', pausedUntil: null, archived: false, stages: [{ id: 's1', from: '2027-01-04', text: '5 минут' }] }],
+      habits: [{ id: 'h1', title: 'Чтение', note: '', rhythm: { kind: 'perWeek', times: 3 }, time: '20:00', remind: true, minutes: 20, from: '2027-01-04', pausedFrom: '2027-02-01', pausedUntil: null, archived: false, stages: [{ id: 's1', from: '2027-01-04', text: '5 минут' }] }],
       marks: { h1: ['2027-01-04', '2027-01-06'] },
       journal: [{ id: 'j1', date: '2027-01-04', mood: 4, energy: 2, stress: '', good: 'Прогулка', gratitude: '', text: '' }],
       sleep: [{ date: '2027-01-04', bed: '22:30', wake: '06:30', quality: 4, napMinutes: 20, note: '' }],
@@ -307,6 +307,7 @@ describe('storage', () => {
         notes: [{ id: 'n', title: '', text: '' }],
       },
     }).life;
+    expect(cleaned.habits.every((h) => h.minutes === null)).toBe(true);
     expect(cleaned.habits.map((h) => [h.id, h.rhythm, h.time, h.remind, h.pausedFrom, h.pausedUntil])).toEqual([
       ['a', { kind: 'daily' }, null, false, '2027-03-01', null],
       ['b', { kind: 'perWeek', times: 7 }, null, false, null, null],
@@ -317,5 +318,38 @@ describe('storage', () => {
     expect(cleaned.sleep).toEqual([{ date: '2027-01-04', bed: '22:00', wake: '06:00', quality: null, napMinutes: 720, note: '' }]);
     expect(cleaned.notes).toEqual([]);
     expect(cleaned.showStats).toBe(true);
+  });
+
+  it('upgrades version 8 data: karate records appear empty, habits get no length, nothing is hidden', () => {
+    const now = sample();
+    const { karate, ...rest } = now;
+    expect(karate).toEqual(emptyKarate());
+    const { hiddenSections, ...settings } = now.settings;
+    expect(hiddenSections).toEqual([]);
+    expect(sanitize(JSON.parse(JSON.stringify({ ...rest, settings, version: 8 })))).toEqual(now);
+  });
+
+  it('keeps karate records and hidden sections through save and load and drops what it does not know', async () => {
+    const now = sample();
+    now.karate = {
+      favorites: ['kata/heian-shodan', 'term:yoi'], notes: { 'kata/heian-shodan': 'Счёт на 21' },
+      log: [{ id: 'l', date: '2027-01-04', style: 'shotokan', minutes: 90, focus: 'Ката', feeling: 4, note: '' }],
+      advice: [{ id: 'a', date: '2027-01-04', text: 'Ниже стойка', done: false }],
+      gradings: [{ id: 'g', date: '2027-03-01', style: 'shotokan', rank: '7 кю', organization: 'JKA', result: 'planned', note: '' }],
+      awards: [{ id: 'w', date: '2027-02-01', title: '2 место', event: 'Первенство города', note: '' }],
+    };
+    now.settings = { ...now.settings, hiddenSections: ['tasks', 'life.sleep'] };
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+    const cleaned = sanitize({
+      ...now,
+      settings: { ...now.settings, hiddenSections: ['tasks', 'home', 'settings', 'life.sleep', 'nonsense', 'tasks'] },
+      karate: { favorites: ['kata/heian-shodan', '<script>', 7, 'kata/heian-shodan'], notes: { 'kata/x': ' ', '../etc': 'x', 'kata/y': 'ok' }, log: [{ id: 'l', date: 'soon' }, { id: 'm', date: '2027-01-04', style: 'boxing', minutes: 9999, feeling: 8 }], gradings: [{ id: 'g', date: '2027-03-01', rank: ' ' }] },
+    });
+    expect(cleaned.settings.hiddenSections).toEqual(['tasks', 'life.sleep']);
+    expect(cleaned.karate.favorites).toEqual(['kata/heian-shodan']);
+    expect(cleaned.karate.notes).toEqual({ 'kata/y': 'ok' });
+    expect(cleaned.karate.log).toEqual([{ id: 'm', date: '2027-01-04', style: 'other', minutes: 600, focus: '', feeling: null, note: '' }]);
+    expect(cleaned.karate.gradings).toEqual([]);
   });
 });

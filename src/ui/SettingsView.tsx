@@ -3,6 +3,7 @@ import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN } from '../domain/defaults';
 import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
 import type { Accent, AppData, Holiday } from '../domain/types';
+import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
 import { isTime } from '../domain/time';
@@ -15,6 +16,13 @@ import { Icon } from './Icon';
 import { ProfileForm, WeekSummary } from './ProfileForm';
 
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
+
+const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
+  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life'] },
+  { title: 'nav.study', ids: ['study.sat', 'study.ielts', 'study.subjects', 'study.admission'] },
+  { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate'] },
+];
+const sectionLabel = (id: string): Key => (id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
 
 export function SettingsView() {
   const { data, dispatch, today, i18n } = useStore();
@@ -218,6 +226,28 @@ export function SettingsView() {
           onChange={(restWeekdays) => dispatch({ type: 'settings/update', patch: { restWeekdays } })}
         />
         <p className="hint">{t('settings.replanNote')}</p>
+      </section>
+
+      <section className="panel">
+        <h2>{t('sec.title')}</h2>
+        <p className="hint">{t('sec.hint')}</p>
+        {SECTION_GROUPS.map((group) => (
+          <fieldset key={group.title} className="field">
+            <legend>{t(group.title)}</legend>
+            <div className="sections-list">
+              {group.ids.map((id) => (
+                <label key={id} className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={!settings.hiddenSections.includes(id)}
+                    onChange={(e) => dispatch({ type: 'settings/update', patch: { hiddenSections: e.target.checked ? settings.hiddenSections.filter((x) => x !== id) : [...settings.hiddenSections, id] } })}
+                  />
+                  <span>{t(sectionLabel(id))}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
       </section>
 
       <section className="panel">

@@ -1,10 +1,12 @@
-import type { Admission, AppData, Life, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Admission, AppData, Karate, Life, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
 export const emptyAdmission = (): Admission => ({ universities: [], programs: [], requirements: [], deadlines: [], scholarships: [], items: [], letters: [] });
 
 export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], sleep: [], notes: [], showStats: true });
+
+export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
 
 /** Routine assumed until the person fills the profile in. */
 export const DEFAULT_ROUTINE: Profile = { wakeTime: '07:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: '' };
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyLimitMinutes: 180,
   weeklyLimitMinutes: 900,
   restWeekdays: [],
+  hiddenSections: [],
   reserveMinutes: 180,
   timeZone: 'Asia/Tashkent',
   reduceMotion: false,
@@ -51,7 +54,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 8, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 9, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

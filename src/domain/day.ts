@@ -1,3 +1,4 @@
+import { habitMinutesOn } from './habits';
 import { weekdayOf } from './dates';
 import { DEFAULT_ROUTINE } from './defaults';
 import { eventsOn } from './events';
@@ -5,7 +6,7 @@ import { countsInPlan } from './tasks';
 import { DAY_MINUTES, fromMinutes, toMinutes } from './time';
 import type { AppData, DayMode, ISODate, ScheduleEvent, Slot, Task } from './types';
 
-export type DayData = Pick<AppData, 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'>;
+export type DayData = Pick<AppData, 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'> & { life?: Pick<AppData['life'], 'habits'> };
 
 export interface Routine {
   /** Wake-up, minutes from midnight. */
@@ -66,7 +67,9 @@ const MODE_SHARE: Record<DayMode, number> = { normal: 1, low: 0.5, recovery: 0 }
  * for meals, family and the unexpected, never above the daily limit, and reduced by the day's mode.
  */
 export function capacityOn(data: DayData, date: ISODate): number {
-  const room = Math.min(data.settings.dailyLimitMinutes, freeOn(data, date) - data.settings.reserveMinutes);
+  // Habits the person gave a length to take their time first, so tasks are never planned on top of them.
+  const habits = data.life ? habitMinutesOn(data.life, date) : 0;
+  const room = Math.min(data.settings.dailyLimitMinutes, freeOn(data, date) - data.settings.reserveMinutes) - habits;
   return Math.max(0, Math.floor((room * MODE_SHARE[modeOn(data, date)]) / 5) * 5);
 }
 

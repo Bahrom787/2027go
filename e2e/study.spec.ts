@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openCalendar, saved, test } from './support';
+import { expect, expectNoSidewaysScroll, openCalendar, openView, saved, test } from './support';
 
 async function openStudy(page: Page, tab?: 'SAT' | 'IELTS' | 'Предметы') {
   await page.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await page.getByRole('button', { name: 'Учёба' }).click();
+  await openView(page, 'Учёба');
   if (tab) await pick(page, tab);
 }
 /** Chooses an option of a segmented control by clicking its label, as a person would. */
@@ -280,7 +280,7 @@ test('reviews get time in the calendar only after a preview, within the limits, 
   await openCalendar(app, 'День');
   await expect(app.locator('.block.task')).toContainText('Повторение: 2');
 
-  await app.getByRole('button', { name: 'Учёба' }).click();
+  await openView(app, 'Учёба');
   await block(app, 'Повторение').getByRole('button', { name: 'Убрать повторение из календаря' }).click();
   await expect(block(app, 'Повторение')).not.toContainText('В календаре занятий повторения');
   await openCalendar(app, 'День');

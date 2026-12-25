@@ -16,7 +16,7 @@ export function HabitList({ date, empty }: { date: ISODate; empty?: string }) {
           <span className="grow">
             <strong>{habit.title}</strong>
             <span className="muted">
-              {[habit.time, stage?.text, habit.rhythm.kind === 'perWeek' ? t('hab.weekCount', { done: marksInWeek(data.life, habit.id, date), times: habit.rhythm.times }) : ''].filter(Boolean).join(' · ')}
+              {[habit.time, habit.minutes ? i18n.duration(habit.minutes) : '', stage?.text, habit.rhythm.kind === 'perWeek' ? t('hab.weekCount', { done: marksInWeek(data.life, habit.id, date), times: habit.rhythm.times }) : ''].filter(Boolean).join(' · ')}
             </span>
           </span>
         </li>

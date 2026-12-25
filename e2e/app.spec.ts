@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
+import { expect, expectNoSidewaysScroll, openCalendar, openView, sampleConfig, saved, test } from './support';
 
 test('first run: setup can be skipped and leads to an empty, usable planner', async ({ app }) => {
   await expect(app.getByRole('heading', { level: 1, name: 'Настроим 2027 под вас' })).toBeVisible();
@@ -53,7 +53,7 @@ test('a goal fills the year, done sessions drive the progress, data survives a r
 test('a backup can be saved, everything erased, and the backup restored', async ({ app }, testInfo) => {
   await app.getByRole('checkbox', { name: /Чтение книг/ }).check();
   await app.getByRole('button', { name: 'Готово, составить план' }).click();
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   const download = app.waitForEvent('download');
   await app.getByRole('button', { name: 'Сохранить копию в файл' }).click();
   const file = testInfo.outputPath('backup.json');
@@ -90,7 +90,7 @@ test('a broken or foreign file is refused without touching the data', async ({ a
 
 test('language, theme and accent switch and are remembered', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   await app.getByRole('radio', { name: 'Тёмная' }).check({ force: true });
   await app.getByRole('radio', { name: 'Изумруд' }).check({ force: true });
   await app.getByRole('radio', { name: 'English' }).check({ force: true });
@@ -111,6 +111,6 @@ test('the personal configuration file loads', async ({ app }) => {
   await app.locator('input[type=file]').setInputFiles(file!);
   await app.getByRole('button', { name: 'Цели' }).click();
   await expect(app.locator('.goal')).toHaveCount(expected.goals.length);
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   await expect(app.locator('.profile-summary')).toBeVisible();
 });
