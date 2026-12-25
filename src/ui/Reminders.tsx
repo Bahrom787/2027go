@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isInYear, minuteOfDay } from '../domain/dates';
 import { dueReminders, remindersOn, type Reminder } from '../domain/reminders';
+import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { taskTitle } from './DayView';
 import { Icon } from './Icon';
@@ -32,8 +33,9 @@ export function Reminders() {
     const goals = new Map(data.goals.map((g) => [g.id, g]));
     const due = dueReminders(remindersOn(data, today, tasks ?? [], (task) => taskTitle(task, goals), notify), minute, shown.current, notify);
     if (due.length === 0) return;
+    const titleOf = (r: Reminder) => (r.kind === 'prayer' ? t(`pray.${r.title}` as Key) : r.title);
     const text = (r: Reminder) =>
-      r.kind === 'windDown' ? t('remind.windDown') : r.start > minute ? t('remind.in', { title: r.title, time: i18n.duration(r.start - minute) }) : t('remind.now', { title: r.title });
+      r.kind === 'windDown' ? t('remind.windDown') : r.start > minute ? t('remind.in', { title: titleOf(r), time: i18n.duration(r.start - minute) }) : t('remind.now', { title: titleOf(r) });
     for (const r of due) {
       shown.current.add(r.key);
       if (notify.system && 'Notification' in window && Notification.permission === 'granted') new Notification(text(r), { silent: true, tag: r.key });

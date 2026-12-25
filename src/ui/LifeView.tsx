@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, startTransition } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO } from '../domain/dates';
 import { routineOf } from '../domain/day';
 import { newId } from '../domain/defaults';
@@ -7,7 +7,7 @@ import { fromMinutes, isTime } from '../domain/time';
 import type { Habit, HabitRhythm, JournalEntry, Level, LifeNote, Weekday } from '../domain/types';
 import { hardStretch, loadReport, sleepAverage, sleepMinutes, sleepSeries } from '../domain/wellbeing';
 import type { Key } from '../i18n';
-import { useStore } from '../state/store';
+import { type LifeTab, useStore } from '../state/store';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { HabitList } from './HabitList';
 import { Icon } from './Icon';
@@ -16,10 +16,11 @@ import { PlansChanged, type Reason } from './PlansChanged';
 import { Block } from './StudyBits';
 
 // The encyclopedia is large, so it is loaded only when its tab is opened.
+const SpiritView = lazy(() => import('./SpiritView').then((m) => ({ default: m.SpiritView })));
 const KarateView = lazy(() => import('./KarateView').then((m) => ({ default: m.KarateView })));
 
-type Tab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate';
-const TABS: readonly Tab[] = ['habits', 'feeling', 'sleep', 'load', 'notes', 'karate'];
+type Tab = LifeTab;
+const TABS: readonly Tab[] = ['habits', 'feeling', 'sleep', 'load', 'notes', 'karate', 'spirit'];
 const LEVELS: readonly Level[] = [1, 2, 3, 4, 5];
 const whole = (text: string, min: number, max: number) => (/^\d+$/.test(text.trim()) && Number(text) >= min && Number(text) <= max ? Number(text) : null);
 
@@ -667,10 +668,11 @@ function Notes() {
 }
 
 export function LifeView() {
-  const { data, today, i18n } = useStore();
+  const { data, today, i18n, lifeTab: chosen, setLifeTab } = useStore();
+  // A tab whose code is still loading opens as a transition: the current tab stays until the new one is ready.
+  const setTab = (next: Tab) => startTransition(() => setLifeTab(next));
   const { t } = i18n;
   const tabs = TABS.filter((x) => !data.settings.hiddenSections.includes(`life.${x}`));
-  const [chosen, setTab] = useState<Tab>('habits');
   const tab = tabs.includes(chosen) ? chosen : tabs[0];
   const [plans, setPlans] = useState<Reason | null>(null);
   return (
@@ -682,16 +684,16 @@ export function LifeView() {
         {tab && <Segmented label={t('life.tab')} value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x, label: t(`life.tab.${x}`) }))} />}
       </div>
       {!tab && <p className="muted">{t('sec.allHidden')}</p>}
-      {tab === 'karate' && (
-        <Suspense fallback={<p className="muted">{t('kar.loading')}</p>}>
-          <KarateView />
-        </Suspense>
-      )}
-      {tab === 'habits' && <Habits />}
-      {tab === 'feeling' && <Feeling />}
-      {tab === 'sleep' && <Sleep openPlans={setPlans} />}
-      {tab === 'load' && <Load openPlans={setPlans} />}
-      {tab === 'notes' && <Notes />}
+      {/* One boundary for all tabs: with the transition above, the open tab stays in place while another one loads. */}
+      <Suspense fallback={<p className="muted">{t('kar.loading')}</p>}>
+        {tab === 'karate' && <KarateView />}
+        {tab === 'spirit' && <SpiritView />}
+        {tab === 'habits' && <Habits />}
+        {tab === 'feeling' && <Feeling />}
+        {tab === 'sleep' && <Sleep openPlans={setPlans} />}
+        {tab === 'load' && <Load openPlans={setPlans} />}
+        {tab === 'notes' && <Notes />}
+      </Suspense>
       {plans && <PlansChanged date={clampToYear(today)} initial={plans} onClose={() => setPlans(null)} />}
     </section>
   );

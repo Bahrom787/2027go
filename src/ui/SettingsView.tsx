@@ -20,7 +20,7 @@ const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', '
 const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
   { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life'] },
   { title: 'nav.study', ids: ['study.sat', 'study.ielts', 'study.subjects', 'study.admission'] },
-  { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate'] },
+  { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit'] },
 ];
 const sectionLabel = (id: string): Key => (id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
 
