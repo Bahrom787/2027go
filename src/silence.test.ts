@@ -36,8 +36,15 @@ describe('silence and privacy guard', () => {
   });
 
   it('makes no network requests outside user-enabled integrations', () => {
-    const network = /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|https?:\/\/(?!www\.w3\.org)/;
-    expect(offenders(network, outsideIntegrations)).toEqual([]);
+    const calls = /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/;
+    expect(offenders(calls, outsideIntegrations)).toEqual([]);
+  });
+
+  it('holds web addresses only as source references the person may open with a click', () => {
+    // Official sources of exam rules are kept with the data they back. Nothing loads them automatically.
+    const references = [join('src', 'domain', 'study.ts')];
+    const address = /https?:\/\/(?!www\.w3\.org)/;
+    expect(offenders(address, outsideIntegrations).filter((file) => !references.some((ref) => file.endsWith(ref)))).toEqual([]);
   });
 
   it('depends on no audio or tracking package', () => {
