@@ -103,6 +103,8 @@ export interface Goal {
   /** 3 = placed first when a day is short of room. */
   priority: Priority;
   slot: Slot;
+  /** Study section this goal is the preparation plan for; null for an ordinary goal. */
+  section: string | null;
   createdAt: string;
 }
 
@@ -154,6 +156,8 @@ export interface Task {
   /** When the task was put in the trash; null for a live task. */
   deletedAt: string | null;
   attachments: Attachment[];
+  /** Tasks created together as one repeating task share this id; null for a single task. */
+  seriesId: string | null;
 }
 
 /** A session the generator could not place without overloading a day. */
@@ -164,7 +168,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -206,8 +210,91 @@ export interface Settings {
   notify: NotifySettings;
 }
 
+export type TopicStatus = 'new' | 'learning' | 'mastered';
+
+/** A school subject added by the person. SAT and IELTS sections are built in. */
+export interface StudySubject {
+  id: string;
+  title: string;
+}
+
+export interface Topic {
+  id: string;
+  /** A built-in section id or the id of a school subject. */
+  section: string;
+  title: string;
+  status: TopicStatus;
+  note: string;
+}
+
+/** Fields of anything that comes back for review at growing intervals. */
+export interface Repeating {
+  /** Step on the interval ladder. */
+  box: number;
+  due: ISODate;
+}
+
+/** An entry of the personal mistake log. */
+export interface Mistake extends Repeating {
+  id: string;
+  section: string;
+  topicId: string | null;
+  what: string;
+  why: string;
+  fix: string;
+  createdAt: ISODate;
+  resolved: boolean;
+}
+
+export interface StudyCard extends Repeating {
+  id: string;
+  section: string;
+  front: string;
+  back: string;
+}
+
+/** A practice test result. `exam` is 'sat', 'ielts' or a school subject id. */
+export interface MockResult {
+  id: string;
+  exam: string;
+  date: ISODate;
+  /** Scores by part: math and rw for SAT; listening, reading, writing, speaking for IELTS; score for a subject. */
+  scores: Record<string, number>;
+  /** Highest possible score for a school test; null where the scale is fixed. */
+  max: number | null;
+  note: string;
+}
+
+export interface Essay {
+  id: string;
+  date: ISODate;
+  prompt: string;
+  text: string;
+  /** The person's own marks by the four IELTS Writing criteria; null where not marked. */
+  scores: { task: number | null; coherence: number | null; lexical: number | null; grammar: number | null };
+  review: string;
+}
+
+export interface Material {
+  id: string;
+  section: string;
+  title: string;
+  url: string;
+  note: string;
+}
+
+export interface Study {
+  subjects: StudySubject[];
+  topics: Topic[];
+  mistakes: Mistake[];
+  cards: StudyCard[];
+  results: MockResult[];
+  essays: Essay[];
+  materials: Material[];
+}
+
 export interface AppData {
-  version: 4;
+  version: 5;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -219,6 +306,7 @@ export interface AppData {
   /** Goals of each month, keyed by month number 1–12. */
   monthPlans: Record<string, MonthItem[]>;
   templates: DayTemplate[];
+  study: Study;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

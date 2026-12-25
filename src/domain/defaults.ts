@@ -1,4 +1,6 @@
-import type { AppData, Profile, Settings, Task, WidgetConfig } from './types';
+import type { AppData, Profile, Settings, Study, Task, WidgetConfig } from './types';
+
+export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [] });
 
 /** Routine assumed until the person fills the profile in. */
 export const DEFAULT_ROUTINE: Profile = { wakeTime: '07:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: '' };
@@ -16,6 +18,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'deadlines', visible: true, size: 2 },
   { id: 'week', visible: true, size: 2 },
   { id: 'month', visible: true, size: 2 },
+  { id: 'study', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -36,13 +39,13 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** Fields every task has beyond its schedule; used when a task is created or upgraded. */
-export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'archived' | 'deletedAt' | 'attachments'> = {
-  note: '', priority: 2, tags: [], subtasks: [], deadline: null, remindMinutes: null, inbox: false, archived: false, deletedAt: null, attachments: [],
+export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'archived' | 'deletedAt' | 'attachments' | 'seriesId'> = {
+  note: '', priority: 2, tags: [], subtasks: [], deadline: null, remindMinutes: null, inbox: false, archived: false, deletedAt: null, attachments: [], seriesId: null,
 };
 
 export function emptyData(): AppData {
   return {
-    version: 4, profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 5, study: emptyStudy(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

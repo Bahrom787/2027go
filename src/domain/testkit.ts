@@ -1,5 +1,5 @@
 import { YEAR_END, YEAR_START } from './dates';
-import { DEFAULT_SETTINGS, TASK_EXTRAS } from './defaults';
+import { DEFAULT_SETTINGS, emptyStudy, TASK_EXTRAS } from './defaults';
 import type { AppData, Goal, ScheduleEvent, Task } from './types';
 
 export function goal(overrides: Partial<Goal> = {}): Goal {
@@ -15,6 +15,7 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
     endDate: YEAR_END,
     priority: 2,
     slot: 'day',
+    section: null,
     createdAt: '2026-12-01T00:00:00.000Z',
     ...overrides,
   };
@@ -36,5 +37,5 @@ export function event(overrides: Partial<ScheduleEvent> = {}): ScheduleEvent {
 }
 
 export function dataWith(goals: Goal[], settings: Partial<AppData['settings']> = {}): AppData {
-  return { version: 4, profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { version: 5, study: emptyStudy(), profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }

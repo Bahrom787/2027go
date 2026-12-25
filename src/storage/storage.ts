@@ -1,17 +1,17 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyData, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyData, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
   Accent, AppData, Attachment, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
-  Subtask, Task, Unplaced, Weekday, WidgetConfig,
+  Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 4;
+export const DATA_VERSION = 5;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -99,6 +99,7 @@ function goalFrom(raw: unknown): Goal | null {
     endDate,
     priority: clamp(raw.priority, 1, 3, 2) as Goal['priority'],
     slot: oneOf(raw.slot, SLOTS, 'day'),
+    section: typeof raw.section === 'string' && raw.section ? raw.section : null,
     createdAt: str(raw.createdAt, epoch),
   };
 }
@@ -142,6 +143,7 @@ function taskFrom(raw: unknown, goalIds: Set<string>): Task | null {
     attachments: list(raw.attachments)
       .map((a): Attachment | null => (isRec(a) && str(a.id) && str(a.name) ? { id: str(a.id), name: str(a.name), size: clamp(a.size, 0, 1e9, 0), type: str(a.type) } : null))
       .filter(present),
+    seriesId: typeof raw.seriesId === 'string' && raw.seriesId ? raw.seriesId : null,
   };
 }
 
@@ -204,6 +206,46 @@ function templateFrom(raw: unknown): DayTemplate | null {
   return id && title && items.length > 0 ? { id, title, items } : null;
 }
 
+const band = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(9, Math.max(0, Math.round(v * 2) / 2)) : null);
+const anyDate = (v: unknown, fallback: ISODate) => (isValidISO(v) ? v : fallback);
+
+function studyFrom(raw: unknown): Study {
+  const r = isRec(raw) ? raw : {};
+  const records = (v: unknown) => list(v).filter(isRec).filter((x) => str(x.id) !== '');
+  const repeating = (x: Rec) => ({ box: clamp(x.box, 0, 5, 0), due: anyDate(x.due, YEAR_START) });
+  return {
+    subjects: records(r.subjects).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim() })),
+    topics: records(r.topics)
+      .filter((x) => str(x.section) && str(x.title).trim())
+      .map((x) => ({ id: str(x.id), section: str(x.section), title: str(x.title).trim(), status: oneOf(x.status, ['new', 'learning', 'mastered'] as const, 'new'), note: str(x.note) })),
+    mistakes: records(r.mistakes)
+      .filter((x) => str(x.section) && str(x.what).trim())
+      .map((x) => ({
+        id: str(x.id), section: str(x.section), topicId: typeof x.topicId === 'string' && x.topicId ? x.topicId : null, what: str(x.what).trim(), why: str(x.why), fix: str(x.fix),
+        createdAt: anyDate(x.createdAt, YEAR_START), resolved: x.resolved === true, ...repeating(x),
+      })),
+    cards: records(r.cards)
+      .filter((x) => str(x.section) && str(x.front).trim())
+      .map((x) => ({ id: str(x.id), section: str(x.section), front: str(x.front).trim(), back: str(x.back), ...repeating(x) })),
+    results: records(r.results)
+      .filter((x) => str(x.exam) && isValidISO(x.date) && isRec(x.scores))
+      .map((x) => ({
+        id: str(x.id), exam: str(x.exam), date: x.date as ISODate, note: str(x.note),
+        scores: Object.fromEntries(Object.entries(x.scores as Rec).filter(([, v]) => typeof v === 'number' && Number.isFinite(v))) as Record<string, number>,
+        max: typeof x.max === 'number' && x.max > 0 ? x.max : null,
+      })),
+    essays: records(r.essays)
+      .filter((x) => isValidISO(x.date))
+      .map((x) => {
+        const s = isRec(x.scores) ? x.scores : {};
+        return { id: str(x.id), date: x.date as ISODate, prompt: str(x.prompt), text: str(x.text), review: str(x.review), scores: { task: band(s.task), coherence: band(s.coherence), lexical: band(s.lexical), grammar: band(s.grammar) } };
+      }),
+    materials: records(r.materials)
+      .filter((x) => str(x.section) && str(x.title).trim())
+      .map((x) => ({ id: str(x.id), section: str(x.section), title: str(x.title).trim(), url: /^https?:\/\//.test(str(x.url)) ? str(x.url) : '', note: str(x.note) })),
+  };
+}
+
 function profileFrom(raw: unknown): Profile | null {
   if (!isRec(raw) || !isTime(raw.wakeTime)) return null;
   const hours = typeof raw.sleepTargetHours === 'number' && Number.isFinite(raw.sleepTargetHours) ? raw.sleepTargetHours : 8;
@@ -245,6 +287,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  *   month plans and the weekly limit appear. Nothing is dropped.
  * - 3 → 4: tasks gain notes, tags, subtasks, deadlines, reminders, inbox, archive and trash;
  *   day templates, widget layout and reminder settings appear, all with defaults.
+ * - 4 → 5: the study centre appears, empty; goals may be linked to a study section; tasks may belong to a series.
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -263,6 +306,7 @@ export function migrate(raw: Rec): Rec {
     data = { ...data, version: 3, events: [...list(data.events), ...events], holidays: [], dayModes: {}, monthPlans: {} };
   }
   if (data.version === 3) data = { ...data, version: 4, templates: [] };
+  if (data.version === 4) data = { ...data, version: 5, study: emptyStudy() };
   return data;
 }
 
@@ -281,7 +325,8 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 4,
+    version: 5,
+    study: studyFrom(raw.study),
     profile: profileFrom(raw.profile),
     onboarded: raw.onboarded === true,
     goals,
