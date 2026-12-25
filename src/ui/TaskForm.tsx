@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, SESSION_MAX, SESSION_MIN, TASK_EXTRAS } from '../domain/defaults';
 import { dayLoad } from '../domain/schedule';
-import { normalizeTags } from '../domain/tasks';
+import { normalizeTags, seriesDates } from '../domain/tasks';
 import { isTime } from '../domain/time';
-import type { Attachment, ISODate, Priority, Slot, Subtask, Task, TaskStatus } from '../domain/types';
+import type { Attachment, ISODate, Priority, Slot, Subtask, Task, TaskStatus, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
-import { Field, Segmented } from './controls';
+import { Field, Segmented, WeekdayPicker } from './controls';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 
@@ -44,6 +44,10 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
   const [note, setNote] = useState(task?.note ?? '');
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 2);
   const [subtasks, setSubtasks] = useState<Subtask[]>(task?.subtasks ?? []);
+  const [repeats, setRepeats] = useState<'none' | 'weekly'>('none');
+  const [repeatDays, setRepeatDays] = useState<Weekday[]>([]);
+  const [repeatEvery, setRepeatEvery] = useState(1);
+  const [repeatUntil, setRepeatUntil] = useState(YEAR_END);
   const [step, setStep] = useState('');
   const [error, setError] = useState('');
 
@@ -55,6 +59,10 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
   const limit = dateOk ? limitFor(day) : data.settings.dailyLimitMinutes;
   const counts = !noDay && status !== 'skipped' && status !== 'paused';
   const total = dateOk && minutesOk && counts ? dayLoad(data.tasks, day, task?.id) + planned : 0;
+
+  // A repeating task is created as separate tasks, one per date, so each can be done, moved or cancelled on its own.
+  const series = !task && !noDay && repeats === 'weekly' && dateOk && isValidISO(repeatUntil) ? seriesDates(day, repeatDays, repeatEvery, repeatUntil) : [];
+  const crowded = minutesOk ? series.filter((d) => dayLoad(data.tasks, d) + planned > limitFor(d)).length : 0;
 
   const addStep = () => {
     if (!step.trim()) return;
@@ -89,6 +97,11 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
         id: task.id,
         patch: { ...fields, goalId: isAuto ? task.goalId : goalId || null, date: noDay ? task.date : day, doneMinutes: status === 'done' ? spent : null },
       });
+    } else if (repeats === 'weekly' && !noDay) {
+      if (series.length === 0) return setError(t('task.errRepeat'));
+      const seriesId = newId();
+      const base = { ...TASK_EXTRAS, ...fields, goalId: goalId || null, status: 'planned' as const, doneMinutes: null, origin: 'manual' as const, locked: false, patternDate: null, seriesId };
+      dispatch({ type: 'tasks/add', tasks: series.map((d) => ({ ...base, id: newId(), date: d, subtasks: base.subtasks.map((s) => ({ ...s, id: newId() })) })) });
     } else {
       dispatch({
         type: 'task/add',
@@ -208,6 +221,44 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
             {(id) => <input id={id} type="number" inputMode="numeric" value={actual} min={0} max={1440} step={5} onChange={(e) => setActual(e.target.value)} />}
           </Field>
         )}
+        {!task && !noDay && (
+          <Segmented
+            label={t('task.repeat')}
+            value={repeats}
+            onChange={setRepeats}
+            options={[
+              { value: 'none', label: t('task.repeat.none') },
+              { value: 'weekly', label: t('event.repeats') },
+            ]}
+          />
+        )}
+        {!task && !noDay && repeats === 'weekly' && (
+          <>
+            <WeekdayPicker label={t('event.days')} value={repeatDays} onChange={setRepeatDays} />
+            <div className="row">
+              <Field label={t('event.every')}>
+                {(id) => (
+                  <select id={id} value={repeatEvery} onChange={(e) => setRepeatEvery(Number(e.target.value))}>
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {t('event.everyN', { n })}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label={t('task.repeatUntil')}>
+                {(id) => <input id={id} type="date" value={repeatUntil} min={YEAR_START} max={YEAR_END} onChange={(e) => setRepeatUntil(e.target.value)} />}
+              </Field>
+            </div>
+            {series.length > 0 && (
+              <p className={crowded > 0 ? 'notice warn' : 'hint'} role="status">
+                {t('task.repeatCount', { n: series.length })}
+                {crowded > 0 && ` ${t('task.repeatOver', { n: crowded })}`}
+              </p>
+            )}
+          </>
+        )}
         {!noDay && (
           <Segmented
             label={t('task.slot')}
@@ -306,6 +357,18 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
           </p>
         )}
         <footer className="modal-actions">
+          {task?.seriesId && (
+            <button
+              type="button"
+              className="button danger"
+              onClick={() => {
+                dispatch({ type: 'series/delete', seriesId: task.seriesId!, from: task.date, at: new Date().toISOString() });
+                onClose();
+              }}
+            >
+              {t('task.seriesDelete')}
+            </button>
+          )}
           {task && task.status !== 'skipped' && (
             <button type="button" className="button danger" onClick={remove}>
               {isAuto ? t('task.skip') : t('task.toTrash')}
