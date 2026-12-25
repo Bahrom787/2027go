@@ -28,7 +28,7 @@ describe('adaptive planning', () => {
     const proposal = rebalance(draft, MON, MON, MON);
     expect(proposal.changes).toEqual([{ kind: 'move', taskId: 'l', from: MON, to: TUE }]);
     const next = applyProposal(draft, proposal);
-    expect(next.tasks.find((t) => t.id === 'l')).toMatchObject({ date: TUE, locked: true, status: 'planned' });
+    expect(next.tasks.find((t) => t.id === 'l')).toMatchObject({ date: TUE, locked: true, status: 'moved' });
     expect(next.tasks.find((t) => t.id === 'h')!.date).toBe(MON);
   });
 
@@ -77,5 +77,12 @@ describe('adaptive planning', () => {
       { kind: 'move', taskId: 'recent-high', from: '2027-01-09', to: '2027-01-11' },
       { kind: 'move', taskId: 'recent-low', from: '2027-01-08', to: '2027-01-12' },
     ]);
+  });
+
+  it('uses the priority of a task of its own when it belongs to no goal', () => {
+    const data = base();
+    data.tasks = [task({ id: 'important', date: MON, minutes: 60, priority: 3 }), task({ id: 'minor', date: MON, minutes: 60, priority: 1 })];
+    const lowDay = applyRequest(data, { kind: 'mode', from: MON, to: MON, mode: 'low' });
+    expect(rebalance(lowDay, MON, MON, MON).changes).toEqual([{ kind: 'move', taskId: 'minor', from: MON, to: TUE }]);
   });
 });

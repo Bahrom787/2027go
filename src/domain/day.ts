@@ -1,6 +1,7 @@
 import { weekdayOf } from './dates';
 import { DEFAULT_ROUTINE } from './defaults';
 import { eventsOn } from './events';
+import { countsInPlan } from './tasks';
 import { DAY_MINUTES, fromMinutes, toMinutes } from './time';
 import type { AppData, DayMode, ISODate, ScheduleEvent, Slot, Task } from './types';
 
@@ -117,7 +118,7 @@ export function layoutDay(data: DayData, date: ISODate, tasks: Task[]): { blocks
     });
   };
   const active = tasks
-    .filter((t) => t.status !== 'skipped')
+    .filter(countsInPlan)
     .sort((a, b) => Number(b.time !== null) - Number(a.time !== null) || SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] || a.id.localeCompare(b.id));
   const placed: Placed[] = [];
   const unplaced: Task[] = [];

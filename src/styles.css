@@ -540,8 +540,6 @@ body {
   min-width: 0;
 }
 :root[data-theme='dark'] .tile { box-shadow: inset 0 1px 0 color-mix(in oklch, white 8%, transparent), 0 18px 40px -28px black; }
-.tile.span-2 { grid-column: span 2; }
-.tile.span-4 { grid-column: span 4; }
 .tile > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .tile h2 { font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
 .tile.attention { border-color: color-mix(in oklch, var(--warn) 40%, transparent); }
@@ -592,7 +590,7 @@ body {
 .block strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block span { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
 .block.event { --cc: oklch(var(--gl) 0.11 var(--ch, 268)); border: 1px solid color-mix(in oklch, var(--cc) 45%, transparent); background: color-mix(in oklch, var(--cc) 16%, var(--surface)); color: var(--ink); }
-.block.task { --gc: var(--muted); left: 30%; border: 1px solid var(--gc); background: var(--surface); box-shadow: 0 6px 16px -12px var(--shade); }
+.block.task { --gc: var(--muted); left: 20%; border: 1px solid var(--gc); background: var(--surface); box-shadow: 0 6px 16px -12px var(--shade); }
 .block.task[style*='--gh'] { --gc: oklch(var(--gl) 0.14 var(--gh)); }
 .block.task .check { border-color: var(--gc); }
 .block.task.done strong { text-decoration: line-through; color: var(--muted); }
@@ -650,20 +648,123 @@ body {
 
 @media (max-width: 1100px) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tile.span-4 { grid-column: span 2; }
   .day-layout, .month-page { grid-template-columns: minmax(0, 1fr); }
   .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
   .bento { grid-template-columns: minmax(0, 1fr); }
-  .tile.span-2, .tile.span-4 { grid-column: auto; }
+  .tile.size-2, .tile.size-4 { grid-column: auto; }
   .tile { padding: 1.1rem; border-radius: 18px; }
   .week-grid, .kanban { grid-template-columns: minmax(0, 1fr); }
   .week-col { min-height: 0; }
   .nav button { padding: 0.45rem 0.1rem; font-size: 0.6875rem; }
   .holiday-row { grid-template-columns: 1fr 1fr; }
   .holiday-row input:first-child { grid-column: span 2; }
-  .view-head .actions .button { flex: 1; }
+  .view-head .actions .button { flex: 1 1 auto; }
 }
 h1::first-letter { text-transform: uppercase; }
+
+/* ================= Stage 2, part 2 ================= */
+
+.tile-inner { display: contents; }
+.tile-inner > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.tile.size-2 { grid-column: span 2; }
+.tile.size-4 { grid-column: 1 / -1; }
+.widget-config { display: flex; flex-direction: column; }
+.widget-config li { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.widget-config li:first-child { border-top: 0; }
+.widget-config .toggle { flex: 1; min-width: 0; }
+.widget-config .icon-button:first-of-type .icon { transform: rotate(90deg); }
+.widget-config .icon-button:last-of-type .icon { transform: rotate(90deg); }
+.agenda-time.late, .tag.due.late { color: var(--warn); }
+
+/* moving blocks by the hour */
+.block.event { padding-right: 0.25rem; }
+.block .block-title { color: inherit; }
+.grip { flex: none; display: grid; place-items: center; width: 2rem; align-self: stretch; margin-left: auto; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: grab; touch-action: none; }
+.grip:hover, .grip:focus-visible { background: color-mix(in oklch, var(--ink) 8%, transparent); color: var(--ink); }
+.grip:active { cursor: grabbing; }
+
+/* week on one hour scale */
+.tl-scroll { overflow-x: auto; padding-bottom: 0.5rem; }
+.tl-week { display: grid; gap: 0.5rem 0.4rem; min-width: 50rem; }
+.tl-head { padding: 0.25rem 0.4rem; color: var(--ink); font-size: 0.875rem; font-weight: 650; }
+.tl-head.today { color: var(--accent); }
+.tl-hours { position: relative; }
+.tl-hours span { position: absolute; right: 0.4rem; transform: translateY(-50%); color: var(--muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.tl-day { position: relative; border-radius: var(--radius-s); background: var(--surface) linear-gradient(to bottom, color-mix(in oklch, var(--ink) 7%, transparent) 1px, transparent 1px); overflow: hidden; }
+.tl-day .block { left: 3px; right: 3px; padding: 0 0.35rem; border-radius: 6px; font-size: 0.75rem; }
+.tl-day .block.task { left: 3px; }
+.tl-day .night span { display: none; }
+
+/* agenda */
+.agenda-list { display: flex; flex-direction: column; gap: 1.25rem; max-width: 52rem; }
+.agenda-list section { padding: 1rem 1.25rem; border-radius: var(--radius); background: var(--surface); }
+.agenda-list h2 { margin-bottom: 0.35rem; }
+.agenda-list h2 .link { color: var(--ink); font: inherit; }
+.agenda-list h2 .link::first-letter { text-transform: uppercase; }
+.link.plain { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+
+/* tasks */
+.task-meta .tag.label { padding: 0 0.45rem; border-radius: 999px; background: var(--sunken); }
+.task-meta .tag.due { font-weight: 550; }
+.task-card.paused strong, .task-card.skipped strong { color: var(--muted); }
+.task-card .actions { flex-wrap: nowrap; }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem 1rem; border-radius: var(--radius-s); background: var(--accent-soft); }
+.kanban { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.checklist li > .link { overflow-wrap: anywhere; }
+.templates .quick select { flex: 1; min-width: 0; }
+input[type='file'] { max-width: 100%; font-size: 0.875rem; }
+
+/* reminders */
+.toasts { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 30; display: flex; flex-direction: column; gap: 0.5rem; max-width: min(24rem, calc(100vw - 2rem)); }
+.toast { display: flex; align-items: center; gap: 0.65rem; padding: 0.6rem 0.5rem 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 16px 40px -20px var(--shade); }
+.toast span { flex: 1; }
+.toast .icon { color: var(--accent); }
+
+@media (max-width: 639px) {
+  .toasts { right: 1rem; left: 1rem; bottom: calc(4.75rem + env(safe-area-inset-bottom)); max-width: none; }
+  .task-list .task-card { flex-wrap: wrap; }
+  .task-card-main { flex-basis: 60%; }
+  .task-card select, .task-card .actions { margin-left: auto; }
+  .bulk .date-input { flex: 1; }
+  .widget-config li { flex-wrap: wrap; }
+  .widget-config .toggle { flex-basis: 100%; }
+  .segmented span { padding: 0.45rem 0.7rem; }
+}
+
+/* Large and very large screens: content stays centred and grows with the display instead of shrinking into a corner. */
+@media (min-width: 1800px) {
+  .view { margin-inline: auto; }
+  .main { padding-inline: 4rem; }
+}
+@media (min-width: 2400px) {
+  :root { font-size: 19px; }
+  :root[data-text='small'] { font-size: 17px; }
+  :root[data-text='large'] { font-size: 21px; }
+}
+@media (min-width: 3400px) {
+  :root { font-size: 26px; }
+  :root[data-text='small'] { font-size: 23px; }
+  :root[data-text='large'] { font-size: 29px; }
+}
+
+.day-nav { flex-wrap: wrap; }
+.quick { flex-wrap: wrap; }
+.quick input, .quick select { flex: 1 1 9rem; }
+@media (max-width: 639px) {
+  .day-nav .date-input { flex: 1 1 8rem; min-width: 0; }
+  .quick .button { flex: 1 1 auto; white-space: normal; }
+}
+
+/* dragging by a handle: week chips, board cards, dashboard tiles */
+.chip-row { display: flex; align-items: stretch; gap: 2px; }
+.chip-row .chip-event, .chip-row .chip-task { flex: 1; min-width: 0; cursor: pointer; }
+.chip-row .grip { width: 1.5rem; }
+.kanban-col .task-card { position: relative; cursor: default; }
+.kanban-col .task-card > .grip { position: absolute; top: 0.4rem; right: 0.4rem; width: 2rem; height: 2rem; align-self: auto; }
+.kanban-col .task-card-main { padding-right: 2rem; }
+.tile { position: relative; }
+.tile.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.tile-grip { position: absolute; top: 0.6rem; right: 0.6rem; width: 2.5rem; height: 2.5rem; align-self: auto; z-index: 2; background: var(--surface); border: 1px solid var(--line); }

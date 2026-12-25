@@ -103,6 +103,13 @@ export function todayISO(now: Date = new Date(), timeZone?: string): ISODate {
   return toISO(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
+/** Minutes since midnight in the given IANA time zone. */
+export function minuteOfDay(now: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en', { timeZone: isTimeZone(timeZone) ? timeZone : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return get('hour') * 60 + get('minute');
+}
+
 /** A Date at local noon for formatting with Intl; noon keeps it clear of DST edges. */
 export function toLocalDate(date: ISODate): Date {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

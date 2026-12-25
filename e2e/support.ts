@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 /** Monday, 4 January 2027, 10:00 in Tashkent. */
 export const NOW = new Date('2027-01-04T10:00:00+05:00');
@@ -32,7 +32,7 @@ export async function saved(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('data-saved', 'true');
 }
 
-export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Месяц' | 'Год') {
+export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Лента' | 'Список' | 'Месяц' | 'Год') {
   await page.getByRole('button', { name: 'Календарь' }).click();
   await page.getByRole('radio', { name: mode, exact: true }).check({ force: true });
 }
@@ -44,6 +44,17 @@ export async function addGoal(page: Page, title: string) {
   await dialog.getByLabel('Название').fill(title);
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
   await expect(dialog).toBeHidden();
+}
+
+/** Drags a handle onto a target with pointer events, the way a mouse or a finger would. */
+export async function dragByHandle(page: Page, handle: Locator, target: Locator) {
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 40), { steps: 8 });
+  await page.mouse.up();
 }
 
 export async function expectNoSidewaysScroll(page: Page) {

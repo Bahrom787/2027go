@@ -4,6 +4,9 @@ import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR
 import { newId } from '../domain/defaults';
 import type { Accent, AppData, Holiday } from '../domain/types';
 import { useStore } from '../state/store';
+import { fromICS, toICS } from '../domain/ics';
+import { isTime } from '../domain/time';
+import { files } from '../storage/db';
 import { exportData, importData } from '../storage/storage';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
@@ -26,6 +29,7 @@ export function SettingsView() {
   const [confirmErase, setConfirmErase] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const icsInput = useRef<HTMLInputElement>(null);
 
   const changeLimit = (value: string) => {
     setLimit(value);
@@ -54,16 +58,36 @@ export function SettingsView() {
     dispatch({ type: 'holidays/set', holidays: next.filter((h) => inYear(h.from) && inYear(h.to) && h.from <= h.to) });
   };
 
-  const saveCopy = () => {
-    const blob = new Blob([exportData(data)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+  const download = (text: string, type: string, name: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`;
+    link.download = name;
     document.body.append(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  };
+  const saveCopy = () => download(exportData(data), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
+  const saveICS = () => download(toICS(data, settings.timeZone), 'text/calendar', '2027-calendar.ics');
+  const readICS = async (file: File | undefined) => {
+    if (!file) return;
+    const result = fromICS(await file.text(), settings.timeZone, newId);
+    if (result.events.length > 0) dispatch({ type: 'events/add', events: result.events });
+    setMessage(
+      result.events.length + result.skipped === 0
+        ? { text: t('settings.icsBad'), tone: 'error' }
+        : { text: t('settings.icsDone', { n: result.events.length, skipped: result.skipped }), tone: 'ok' },
+    );
+    if (icsInput.current) icsInput.current.value = '';
+  };
+  const setNotify = (patch: Partial<typeof settings.notify>) => dispatch({ type: 'settings/update', patch: { notify: { ...settings.notify, ...patch } } });
+  const setSystem = async (on: boolean) => {
+    if (on) {
+      const allowed = 'Notification' in window && (await Notification.requestPermission()) === 'granted';
+      if (!allowed) return setMessage({ text: t('notify.blocked'), tone: 'error' });
+    }
+    setNotify({ system: on });
   };
 
   const readFile = async (file: File | undefined) => {
@@ -206,6 +230,49 @@ export function SettingsView() {
       </section>
 
       <section className="panel">
+        <h2>{t('settings.notify')}</h2>
+        {(['tasks', 'events', 'windDown'] as const).map((key) => (
+          <label key={key} className="toggle">
+            <input type="checkbox" checked={settings.notify[key]} onChange={(e) => setNotify({ [key]: e.target.checked })} />
+            <span>{t(`notify.${key}`)}</span>
+          </label>
+        ))}
+        <label className="toggle">
+          <input type="checkbox" checked={settings.notify.system} onChange={(e) => void setSystem(e.target.checked)} />
+          <span>{t('notify.system')}</span>
+        </label>
+        <div className="row">
+          <Field label={t('notify.quietFrom')}>
+            {(id) => <input id={id} type="time" value={settings.notify.quietFrom} onChange={(e) => isTime(e.target.value) && setNotify({ quietFrom: e.target.value })} />}
+          </Field>
+          <Field label={t('notify.quietTo')}>
+            {(id) => <input id={id} type="time" value={settings.notify.quietTo} onChange={(e) => isTime(e.target.value) && setNotify({ quietTo: e.target.value })} />}
+          </Field>
+        </div>
+        <p className="hint">{t('notify.hint')}</p>
+      </section>
+
+      <section className="panel">
+        <h2>{t('settings.templates')}</h2>
+        {data.templates.length === 0 ? (
+          <p className="muted">{t('settings.noTemplates')}</p>
+        ) : (
+          <ul className="checklist">
+            {data.templates.map((x) => (
+              <li key={x.id}>
+                <span>{x.title}</span>
+                <span className="muted">{x.items.map((i) => `${i.start} ${i.title}`).join(', ')}</span>
+                <span className="spacer" />
+                <button type="button" className="icon-button" aria-label={t('month.remove', { text: x.title })} onClick={() => dispatch({ type: 'template/delete', id: x.id })}>
+                  <Icon name="close" size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel">
         <h2>{t('settings.holidays')}</h2>
         <p className="muted">{t('settings.holidaysHint')}</p>
         {holidays.map((h) => (
@@ -241,6 +308,13 @@ export function SettingsView() {
             aria-label={t('settings.import')}
             onChange={(e) => void readFile(e.target.files?.[0])}
           />
+          <button type="button" className="button" onClick={saveICS}>
+            {t('settings.icsExport')}
+          </button>
+          <button type="button" className="button" onClick={() => icsInput.current?.click()}>
+            {t('settings.icsImport')}
+          </button>
+          <input ref={icsInput} type="file" accept="text/calendar,.ics" hidden aria-label={t('settings.icsImport')} onChange={(e) => void readICS(e.target.files?.[0])} />
           <button type="button" className="button danger" onClick={() => setConfirmErase(true)}>
             {t('settings.erase')}
           </button>
@@ -283,6 +357,7 @@ export function SettingsView() {
                 type="button"
                 className="button danger"
                 onClick={() => {
+                  void files.clear();
                   dispatch({ type: 'data/erase' });
                   setLimit('180');
                   setReserve('180');

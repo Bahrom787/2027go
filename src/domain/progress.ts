@@ -1,5 +1,6 @@
 import { diffDays, YEAR_END, YEAR_START } from './dates';
 import { loadOf } from './schedule';
+import { countsInPlan } from './tasks';
 import type { ISODate, Task } from './types';
 
 /** Minutes actually spent on a task. Only a task marked done counts. */
@@ -35,7 +36,7 @@ export function summarize(tasks: Task[], today: ISODate): Progress {
   let missed = 0;
   let sessions = 0;
   for (const t of tasks) {
-    if (t.status === 'skipped') continue;
+    if (!countsInPlan(t)) continue;
     sessions++;
     plannedMinutes += t.minutes;
     doneMinutes += doneOf(t);
@@ -96,7 +97,7 @@ export function dayStats(tasks: Task[] | undefined, date: ISODate, today: ISODat
   let count = 0;
   let doneCount = 0;
   for (const t of tasks ?? []) {
-    if (t.status === 'skipped') continue;
+    if (!countsInPlan(t)) continue;
     count++;
     plannedMinutes += loadOf(t);
     if (t.status === 'done') {
