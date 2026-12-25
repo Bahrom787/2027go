@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
+import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, openView, sampleConfig, saved, test } from './support';
 
 async function addEvent(page: import('@playwright/test').Page, title: string, start: string, end: string) {
   await page.getByRole('button', { name: 'Событие', exact: true }).click();
@@ -172,7 +172,7 @@ test('a confirmed holiday switches study-only events off', async ({ app }) => {
   await openCalendar(app, 'День');
   await expect(app.getByRole('button', { name: 'Школа, 08:00–15:00' })).toBeVisible();
 
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   await app.getByRole('button', { name: 'Добавить период' }).click();
   await app.getByLabel('Название периода').fill('Каникулы');
   await openCalendar(app, 'День');

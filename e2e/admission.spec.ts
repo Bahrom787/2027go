@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openCalendar, saved, test } from './support';
+import { expect, expectNoSidewaysScroll, openCalendar, openView, saved, test } from './support';
 
 const pick = (page: Page, name: string) => page.locator('.segmented label').filter({ hasText: new RegExp(`^${name}$`) }).click();
 const block = (page: Page, title: string) => page.locator('.study-block', { has: page.getByRole('heading', { name: title, exact: true }) });
 async function openAdmission(page: Page) {
   await page.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await page.getByRole('button', { name: 'Учёба' }).click();
+  await openView(page, 'Учёба');
   await pick(page, 'Поступление');
 }
 const addFromCatalog = (page: Page, name: string) => block(page, 'Каталог университетов').getByRole('button', { name: `Добавить из каталога: ${name}` }).click();
@@ -141,7 +141,7 @@ test('a deadline becomes a task with a due date and does not touch the schedule'
   await expect(card).toContainText('28 февр.');
 
   // A deadline of one's own with no source is passed on as not confirmed.
-  await app.getByRole('button', { name: 'Учёба' }).click();
+  await openView(app, 'Учёба');
   await block(app, 'Сроки').getByRole('button', { name: 'Добавить срок' }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByLabel('Что нужно успеть').fill('Собеседование');

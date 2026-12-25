@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, sampleConfig, saved, test } from './support';
+import { addGoal, dragByHandle, expect, expectNoSidewaysScroll, openCalendar, openView, sampleConfig, saved, test } from './support';
 
 const skip = (page: Page) => page.getByRole('button', { name: 'Пропустить настройку' }).click();
 
@@ -104,7 +104,7 @@ test('many tasks move to another day at once and keep that day through restarts 
   // A restart, a new limit and a new all-day event: the confirmed manual change stays where it was put.
   await saved(app);
   await app.reload();
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   await app.getByLabel('Дневной лимит, мин').fill('60');
   await app.goto('/#/calendar/2027-01-09/day');
   await addEvent(app, 'Гости', '09:00', '21:00');
@@ -153,7 +153,7 @@ test('a day saved as a template can be put on another day', async ({ app }) => {
   await expect(app.getByRole('button', { name: 'Уборка, 10:00–11:00' })).toBeVisible();
   await app.getByRole('button', { name: 'Применить к этому дню' }).click();
   await expect(app.getByRole('button', { name: 'Уборка, 10:00–11:00' })).toHaveCount(1);
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   await expect(app.locator('.panel', { hasText: 'Шаблоны дня' })).toContainText('Выходной');
 });
 
@@ -205,16 +205,17 @@ test('dashboard widgets can be hidden, reordered and reset, and the layout is re
   await expect(app.locator('#tile-year')).toBeVisible();
 
   // Dragging a block by its handle puts it in the place of the block it is dropped on.
-  await dragByHandle(app, app.getByRole('button', { name: 'Перетащить блок «Сегодня»' }), app.locator('.tile[data-drop="next"]'));
+  // The neighbouring block is used as the target: on a phone the blocks stand in one column and only it is on the screen.
+  await dragByHandle(app, app.getByRole('button', { name: 'Перетащить блок «Сегодня»' }), app.locator('.tile[data-drop="year"]'));
   await expect(app.locator('.tile').first()).toHaveAttribute('aria-labelledby', 'tile-year');
-  await expect(app.locator('.tile').nth(2)).toHaveAttribute('aria-labelledby', 'tile-today');
+  await expect(app.locator('.tile').nth(1)).toHaveAttribute('aria-labelledby', 'tile-today');
 });
 
 test('events export to a calendar file and import from one', async ({ app }, testInfo) => {
   await skip(app);
   await openCalendar(app, 'День');
   await addEvent(app, 'Врач', '15:00', '16:00');
-  await app.getByRole('button', { name: 'Настройки' }).click();
+  await openView(app, 'Настройки');
   const download = app.waitForEvent('download');
   await app.getByRole('button', { name: 'Экспорт событий в ICS' }).click();
   const file = testInfo.outputPath('calendar.ics');
