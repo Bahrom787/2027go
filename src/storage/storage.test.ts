@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
-import { exportData, importData, sanitize, STORAGE_KEY } from './storage';
+import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
 
 function sample() {
   const base = { ...dataWith([goal()], { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 }), events: [event()] };
@@ -57,7 +57,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(4);
+    expect(v2.version).toBe(6);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -68,7 +68,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 4, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 6, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -89,7 +89,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['deadlines', 'map', 'month', 'next', 'notices', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['deadlines', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -114,6 +114,77 @@ describe('storage', () => {
     expect(await files.remove('f1')).toBe(true);
     expect(await files.get('f1')).toBeUndefined();
     expect((await readStored()).data.tasks).toHaveLength(157);
+  });
+
+  it('upgrades version 4 data to the current version and keeps study records through save and load', async () => {
+    const now = sample();
+    const v4 = { ...now, version: 4, study: undefined, goals: now.goals.map(({ section, ...g }) => g), tasks: now.tasks.map(({ seriesId, ...t }) => t) };
+    expect(sanitize(JSON.parse(JSON.stringify(v4)))).toEqual(now);
+
+    now.study = {
+      subjects: [{ id: 's1', title: 'Физика' }],
+      topics: [{ id: 't1', section: 'sat-math', title: 'Algebra', status: 'learning', note: 'Конспект', parent: null }, { id: 't2', section: 'sat-math', title: 'Linear functions', status: 'new', note: '', parent: 't1' }],
+      practice: [{ id: 'p1', section: 'sat-math', topicId: 't2', title: 'Вариант 3', date: '2027-01-05', correct: 7, total: 10, note: '' }, { id: 'p2', section: 'sat-math', topicId: null, title: 'Вариант 4', date: '2027-01-06', correct: null, total: null, note: '' }],
+      catalog: [{ id: 'k1', title: 'Химия', topics: ['Строение атома'] }],
+      mistakes: [{ id: 'm1', section: 'sat-math', topicId: 't1', what: 'Знак в неравенстве', why: 'Спешка', fix: 'Проверять знак', createdAt: '2027-01-04', resolved: false, box: 1, due: '2027-01-06' }],
+      cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 5, due: '2028-01-03' }],
+      results: [{ id: 'r1', exam: 'ielts', date: '2027-03-01', scores: { listening: 6.5, reading: 6.5, writing: 5, speaking: 7 }, max: null, note: '' }],
+      essays: [{ id: 'e1', date: '2027-03-02', prompt: 'Тема', text: 'Текст', review: '', scores: { task: 6, coherence: 6.5, lexical: null, grammar: 6 } }],
+      materials: [{ id: 'a1', section: 's1', title: 'Задачник', url: 'https://example.org/book', note: '' }],
+    };
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+    // Broken study records are dropped, a link that is not a web address is cleared.
+    const cleaned = sanitize({ ...now, study: { ...now.study, topics: [{ id: 'x' }], materials: [{ id: 'a2', section: 's1', title: 'Сайт', url: 'javascript:alert(1)' }] } });
+    expect(cleaned.study.topics).toEqual([]);
+    expect(cleaned.study.materials[0]!.url).toBe('');
+    // With the topics gone, records that pointed at them stay and lose the link.
+    expect(cleaned.study.mistakes[0]!.topicId).toBeNull();
+    expect(cleaned.study.practice[0]!.topicId).toBeNull();
+  });
+
+  it('upgrades version 5 study records: topics become top-level, assignments and the subject list appear', () => {
+    const now = sample();
+    const v5 = { ...now, version: 5, study: { subjects: [], topics: [{ id: 't', section: 'sat-math', title: 'Algebra', status: 'new', note: '' }], mistakes: [], cards: [], results: [], essays: [], materials: [] } };
+    const study = sanitize(JSON.parse(JSON.stringify(v5))).study;
+    expect(study.topics).toEqual([{ id: 't', section: 'sat-math', title: 'Algebra', status: 'new', note: '', parent: null }]);
+    expect(study.practice).toEqual([]);
+    expect(study.catalog).toBeNull();
+  });
+
+  it('never trusts a study file: bad results, loops of subtopics and links across sections are cleaned', () => {
+    const topics = [
+      { id: 'a', section: 'sat-math', title: 'A', parent: 'b' },
+      { id: 'b', section: 'sat-math', title: 'B', parent: 'a' },
+      { id: 'c', section: 'sat-rw', title: 'C', parent: 'd' },
+      { id: 'd', section: 'sat-math', title: 'D' },
+      { id: 'e', section: 'sat-math', title: 'E', parent: 'd' },
+      { id: 'f', section: 'sat-math', title: 'F', parent: 'e' },
+    ];
+    const practice = [
+      { id: '1', section: 'sat-math', topicId: 'd', title: 'ok', date: '2027-01-04', correct: 3, total: 5 },
+      { id: '2', section: 'sat-math', topicId: 'c', title: 'other section', date: '2027-01-04', correct: 6, total: 5 },
+      { id: '3', section: 'sat-math', title: 'half', date: 'soon', correct: 2 },
+      { id: '1', section: 'sat-math', title: 'same id' },
+    ];
+    const study = importStudy(JSON.stringify({ app: '2027go', kind: 'study', formatVersion: 6, study: { topics, practice, catalog: [{ id: 'k', title: ' Химия ', topics: ['А', 'А', '', 5] }, { id: 'z' }] } }));
+    // A subtopic needs a top-level parent of its own section; everything else stands on its own.
+    expect(study.topics.map((t) => [t.id, t.parent])).toEqual([['a', null], ['b', null], ['c', null], ['d', null], ['e', 'd'], ['f', null]]);
+    expect(study.practice.map((p) => [p.id, p.topicId, p.correct, p.total])).toEqual([['1', 'd', 3, 5], ['2', null, null, null], ['3', null, null, null]]);
+    expect(study.catalog).toEqual([{ id: 'k', title: 'Химия', topics: ['А'] }]);
+  });
+
+  it('writes a study file apart from the planner and reads it back, as well as the study part of a full copy', () => {
+    const now = sample();
+    now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
+    const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 6 });
+    expect(file).not.toContain('"goals"');
+    expect(file).not.toContain('"profile"');
+    expect(importStudy(file)).toEqual(now.study);
+    expect(importStudy(exportData(now))).toEqual(now.study);
+    expect(() => importStudy('{"app":"other"}')).toThrow();
+    expect(() => importStudy(JSON.stringify({ app: '2027go', kind: 'study', formatVersion: 99, study: {} }))).toThrow();
   });
 
   it('sets unreadable data aside instead of deleting it', async () => {

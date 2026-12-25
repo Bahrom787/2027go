@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { emptyStudy } from '../domain/defaults';
 import { dataWith, event, goal, task } from '../domain/testkit';
 import { reduce } from './reducer';
 
@@ -63,5 +64,59 @@ describe('reducer', () => {
     data = reduce(data, { type: 'template/apply', id: 'tpl', date: '2027-01-09', ids: ['c', 'd'], at: AT }, '2027-01-01');
     expect(data.events.map((e) => [e.id, e.title, e.date])).toEqual([['a', 'Уборка', '2027-01-09'], ['b', 'Прогулка', '2027-01-09']]);
     expect(reduce(data, { type: 'template/delete', id: 'tpl' }, '2027-01-01').templates).toEqual([]);
+  });
+
+  it('creates a repeating task as separate tasks and trashes only its future open repeats', () => {
+    const dates = ['2027-01-04', '2027-01-11', '2027-01-18'];
+    let data = reduce(dataWith([]), { type: 'tasks/add', tasks: dates.map((date, i) => task({ id: `r${i}`, title: 'Полить цветы', date, seriesId: 's1' })) }, '2027-01-01');
+    data = reduce(data, { type: 'task/status', id: 'r1', status: 'done' }, '2027-01-11');
+    data = reduce(data, { type: 'series/delete', seriesId: 's1', from: '2027-01-11', at: AT }, '2027-01-11');
+    expect(data.tasks.map((t) => [t.id, t.deletedAt !== null])).toEqual([['r0', false], ['r1', false], ['r2', true]]);
+  });
+
+  it('keeps study records, reviews them on the interval ladder and removes a subject with everything under it', () => {
+    let data = reduce(dataWith([goal({ section: 'subj' })]), { type: 'study/save', list: 'subjects', item: { id: 'subj', title: 'Физика' } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'topics', item: { id: 't', section: 'subj', title: 'Оптика', status: 'new', note: '', parent: null } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'topics', item: { id: 't', section: 'subj', title: 'Оптика', status: 'mastered', note: '', parent: null } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'cards', item: { id: 'c', section: 'subj', front: 'Линза', back: 'Преломляет свет', box: 0, due: '2027-01-04' } }, '2027-01-04');
+    expect(data.study.topics).toEqual([{ id: 't', section: 'subj', title: 'Оптика', status: 'mastered', note: '', parent: null }]);
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: true }, '2027-01-04');
+    expect(data.study.cards[0]).toMatchObject({ box: 1, due: '2027-01-05' });
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: true }, '2027-01-05');
+    expect(data.study.cards[0]).toMatchObject({ box: 2, due: '2027-01-07' });
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: false }, '2027-01-20');
+    expect(data.study.cards[0]).toMatchObject({ box: 0, due: '2027-01-21' });
+    data = reduce(data, { type: 'study/delete', list: 'subjects', id: 'subj' }, '2027-01-21');
+    expect(data.study).toMatchObject({ subjects: [], topics: [], cards: [] });
+    expect(data.goals[0]!.section).toBeNull();
+  });
+
+  it('removes a topic with its subtopics, swaps the subject catalogue and replaces study records without losing plans', () => {
+    const topic = (id: string, parent: string | null) => ({ id, section: 'subj', title: id, status: 'new' as const, note: '', parent });
+    let data = reduce(dataWith([goal({ id: 'g', section: 'subj' })]), { type: 'study/save', list: 'subjects', item: { id: 'subj', title: 'Физика' } }, '2027-01-04');
+    for (const item of [topic('a', null), topic('a1', 'a'), topic('b', null)]) data = reduce(data, { type: 'study/save', list: 'topics', item }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'practice', item: { id: 'p', section: 'subj', topicId: 'a1', title: 'Задачи', date: '2027-01-04', correct: null, total: null, note: '' } }, '2027-01-04');
+    data = reduce(data, { type: 'study/delete', list: 'topics', id: 'a' }, '2027-01-04');
+    expect(data.study.topics.map((t) => t.id)).toEqual(['b']);
+    expect(data.study.practice[0]!.topicId).toBeNull();
+
+    data = reduce(data, { type: 'study/catalog', catalog: [{ id: 'k', title: 'Химия', topics: [] }] }, '2027-01-04');
+    expect(data.study.catalog).toHaveLength(1);
+    data = reduce(data, { type: 'study/catalog', catalog: null }, '2027-01-04');
+    expect(data.study.catalog).toBeNull();
+
+    // The imported records have no such subject: the plan stays a goal and loses the link.
+    const sat = goal({ id: 'sat', section: 'sat-math' });
+    data = reduce({ ...data, goals: [...data.goals, sat] }, { type: 'study/replace', study: emptyStudy() }, '2027-01-04');
+    expect(data.goals.map((g) => [g.id, g.section])).toEqual([['g', null], ['sat', 'sat-math']]);
+    expect(data.study.subjects).toEqual([]);
+  });
+
+  it('puts accepted review sessions in the calendar and takes them out again', () => {
+    const session = task({ id: 'review:2027-01-05', date: '2027-01-05', goalId: null });
+    let data = reduce({ ...dataWith([]), tasks: [task({ id: 'own', date: '2027-01-05' })] }, { type: 'study/plan-reviews', tasks: [session] }, '2027-01-04');
+    expect(data.tasks.map((t) => t.id)).toEqual(['own', 'review:2027-01-05']);
+    data = reduce(data, { type: 'study/plan-reviews', tasks: [] }, '2027-01-04');
+    expect(data.tasks.map((t) => t.id)).toEqual(['own']);
   });
 });

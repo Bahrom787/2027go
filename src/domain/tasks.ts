@@ -1,3 +1,4 @@
+import { addDays, diffDays, isInYear, weekdayOf, weekStart } from './dates';
 import type { ISODate, Task } from './types';
 
 /** Not in the trash. */
@@ -26,4 +27,18 @@ export function upcomingDeadlines(tasks: Task[], until: ISODate): Task[] {
 
 export function normalizeTags(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))].slice(0, 12);
+}
+
+/**
+ * Dates of a repeating task: the chosen weekdays, every N weeks counted from the week of `start`,
+ * from `start` to `until`, never more than a year of them.
+ */
+export function seriesDates(start: ISODate, weekdays: number[], everyWeeks: number, until: ISODate): ISODate[] {
+  const dates: ISODate[] = [];
+  const first = weekStart(start);
+  for (let d = start; d <= until && dates.length < 366; d = addDays(d, 1)) {
+    if (!isInYear(d)) break;
+    if (weekdays.includes(weekdayOf(d)) && (diffDays(first, weekStart(d)) / 7) % Math.max(1, everyWeeks) === 0) dates.push(d);
+  }
+  return dates;
 }

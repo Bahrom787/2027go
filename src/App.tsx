@@ -7,9 +7,10 @@ import { ProfileForm } from './ui/ProfileForm';
 import { Reminders } from './ui/Reminders';
 import { SettingsView } from './ui/SettingsView';
 import { HomeView } from './ui/HomeView';
+import { StudyView } from './ui/StudyView';
 import { TasksView } from './ui/TasksView';
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice } = useStore();
@@ -55,6 +56,7 @@ function Shell() {
         {route.view === 'home' && <HomeView />}
         {route.view === 'calendar' && <CalendarView />}
         {route.view === 'tasks' && <TasksView />}
+        {route.view === 'study' && <StudyView />}
         {route.view === 'goals' && <GoalsView />}
         {route.view === 'settings' && <SettingsView />}
       </main>

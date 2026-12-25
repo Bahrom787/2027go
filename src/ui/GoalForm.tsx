@@ -10,10 +10,17 @@ import { Modal } from './Modal';
 
 const HUES = [268, 215, 170, 130, 80, 40, 10, 320] as const;
 
-export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => void }) {
+interface Props {
+  goal: Goal | null;
+  /** Starting values of a new goal that is the preparation plan of a study section. */
+  preset?: { title: string; section: string };
+  onClose: () => void;
+}
+
+export function GoalForm({ goal, preset, onClose }: Props) {
   const { data, dispatch, today, i18n } = useStore();
   const { t } = i18n;
-  const [title, setTitle] = useState(goal?.title ?? '');
+  const [title, setTitle] = useState(goal?.title ?? preset?.title ?? '');
   const [note, setNote] = useState(goal?.note ?? '');
   const [category, setCategory] = useState<GoalCategory>(goal?.category ?? 'education');
   const [hue, setHue] = useState<number>(goal?.hue ?? HUES[data.goals.length % HUES.length]!);
@@ -45,9 +52,10 @@ export function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => 
       endDate,
       priority,
       slot,
+      section: goal?.section ?? preset?.section ?? null,
       createdAt: goal?.createdAt ?? new Date().toISOString(),
     };
-  }, [goal, title, note, category, hue, perSession, minutesOk, datesOk, weekdays, startDate, endDate, priority, slot]);
+  }, [goal, preset, title, note, category, hue, perSession, minutesOk, datesOk, weekdays, startDate, endDate, priority, slot]);
 
   // The preview runs the real generator on a copy of the data, so the numbers are what saving will produce.
   const preview = useMemo(() => {

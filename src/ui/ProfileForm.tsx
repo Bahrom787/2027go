@@ -113,6 +113,7 @@ export function ProfileForm({ mode, onDone }: Props) {
       endDate: YEAR_END,
       priority: 2,
       slot: tpl.slot,
+      section: null,
       createdAt: new Date().toISOString(),
     }));
     dispatch({ type: 'profile/save', profile: draft, goals, events: commitments.map(toEvent) });

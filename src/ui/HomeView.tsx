@@ -5,6 +5,7 @@ import { blocksOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/
 import { DEFAULT_WIDGETS, newId, TASK_EXTRAS } from '../domain/defaults';
 import { overlapsOn } from '../domain/events';
 import { dayStats, summarize, yearPosition } from '../domain/progress';
+import { dueToday } from '../domain/study';
 import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
 import type { WidgetConfig, WidgetId } from '../domain/types';
@@ -71,6 +72,8 @@ export function HomeView() {
     next.splice(to, 0, item!);
     setWidgets(next);
   });
+  const dueNow = dueToday(data.study, today);
+  const reviewDue = dueNow.cards.length + dueNow.mistakes.length;
   const deadlines = upcomingDeadlines(data.tasks, addDays(day, 14));
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
@@ -256,6 +259,17 @@ export function HomeView() {
               <DayCell key={d} date={d} />
             ))}
           </div>
+        </div>
+    ),
+    study: (
+        <div className="tile-inner">
+          <header>
+            <h2 id="tile-study">{t('widget.study')}</h2>
+            <button type="button" className="link" onClick={() => go('study')}>
+              {t('home.study')}
+            </button>
+          </header>
+          <p className={reviewDue > 0 ? undefined : 'muted'}>{reviewDue > 0 ? t('st.due', { n: reviewDue }) : t('st.nothingDue')}</p>
         </div>
     ),
     deadlines: (

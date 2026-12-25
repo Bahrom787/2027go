@@ -9,6 +9,7 @@ playwright-report/
 # личные данные: резервные копии приложения и любые локальные выгрузки
 2027-backup-*.json
 2027-personal-*.json
+2027-study-*.json
 *.personal.*
 *.backup.json
 backups/
