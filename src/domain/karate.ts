@@ -29,6 +29,11 @@ export interface ArticleMeta {
   founded?: string;
   founder?: string;
   website?: string;
+  /** Books of the library: who wrote it, when, and in which language. */
+  author?: string;
+  year?: string;
+  language?: string;
+  bookType?: string;
 }
 
 export interface SourceRef {

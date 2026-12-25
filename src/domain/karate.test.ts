@@ -12,7 +12,7 @@ const all = { query: '', section: 'all', style: 'all', verifiedOnly: false } as 
 describe('karate encyclopedia content', () => {
   it('carries both styles with history, masters, kata, philosophy, belts, rules and organisations', () => {
     expect(KARATE_INDEX.sections.map((s) => s.id)).toEqual(KARATE_SECTIONS);
-    expect(KARATE_SECTIONS).toEqual(['history', 'shotokan', 'kyokushinkai', 'masters', 'kata', 'philosophy', 'belts', 'rules', 'organizations', 'comparison']);
+    expect(KARATE_SECTIONS).toEqual(['history', 'shotokan', 'kyokushinkai', 'masters', 'kata', 'philosophy', 'belts', 'rules', 'organizations', 'comparison', 'uzbekistan', 'library']);
     const articles = findArticles(KARATE_INDEX, all);
     expect(articles.length).toBeGreaterThan(200);
     for (const style of ['shotokan', 'kyokushin'] as const) expect(findArticles(KARATE_INDEX, { ...all, section: 'kata', style }).length).toBeGreaterThan(15);
@@ -36,7 +36,7 @@ describe('karate encyclopedia content', () => {
         for (const s of body!.sources) if (s.url) expect(s.url).toMatch(/^https?:\/\//);
       }
     }
-    expect(withSources).toBeGreaterThan(220);
+    expect(withSources).toBeGreaterThan(260);
   });
 
   it('has a glossary and a timeline with sources and honest marks of certainty', async () => {

@@ -147,7 +147,7 @@ function Article({ id, onOpen, onBack }: { id: string; onOpen: (key: string) => 
   const body: ArticleBody | undefined = bodies?.[article.slug];
   const facts: [string, string | undefined][] = [
     [t('kar.f.translation'), article.translation], [t('kar.f.movements'), article.movements], [t('kar.f.rank'), article.rank], [t('kar.f.level'), article.level],
-    [t('kar.f.born'), article.born], [t('kar.f.died'), article.died], [t('kar.f.birthplace'), article.birthplace], [t('kar.f.founded'), article.founded], [t('kar.f.founder'), article.founder],
+    [t('kar.f.born'), article.born], [t('kar.f.died'), article.died], [t('kar.f.birthplace'), article.birthplace], [t('kar.f.founded'), article.founded], [t('kar.f.founder'), article.founder], [t('kar.f.author'), article.author], [t('kar.f.year'), article.year], [t('kar.f.language'), article.language],
   ];
   const rows = body && body.infobox.length > 0 ? body.infobox : facts.filter((f): f is [string, string] => Boolean(f[1]));
   return (
