@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
+import { seedUniversity } from '../domain/admissionData';
+import { emptyAdmission } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
@@ -57,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(6);
+    expect(v2.version).toBe(7);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -68,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 6, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 7, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -89,7 +91,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['deadlines', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -178,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 6 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 7 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -237,6 +239,36 @@ describe('storage', () => {
   it('refuses files that are not a backup of this app', () => {
     expect(() => importData('{"hello":"world"}')).toThrow();
     expect(() => importData('not json')).toThrow();
-    expect(() => importData(JSON.stringify({ app: '2027go', data: { version: 7 } }))).toThrow();
+    expect(() => importData(JSON.stringify({ app: '2027go', data: { version: 99 } }))).toThrow();
+  });
+
+  it('upgrades version 6 data: the admission centre appears empty and everything else stays', () => {
+    const now = sample();
+    const { admission, ...rest } = now;
+    expect(admission).toEqual(emptyAdmission());
+    expect(sanitize(JSON.parse(JSON.stringify({ ...rest, version: 6 })))).toEqual(now);
+  });
+
+  it('keeps admission records through save and load and never keeps an unfounded "confirmed"', async () => {
+    const now = sample();
+    now.admission = seedUniversity('zju', 'ru', (() => { let n = 0; return () => `a${++n}`; })());
+    now.admission.letters = [{ id: 'l1', universityId: now.admission.universities[0]!.id, title: 'Личное заявление', text: 'Черновик', targetWords: 800, updatedAt: '2027-01-04' }];
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+
+    const uid = now.admission.universities[0]!.id;
+    const fact = { id: 'r', universityId: uid, kind: 'hsk', text: 'HSK 5', source: 'https://example.edu/a', checked: '2027-01-04', year: 2027, status: 'confirmed' };
+    const cleaned = sanitize({
+      ...now,
+      admission: {
+        ...now.admission,
+        requirements: [fact, { ...fact, id: 'r2', source: 'javascript:alert(1)' }, { ...fact, id: 'r3', checked: 'yesterday' }, { ...fact, id: 'r4', year: 'next' }, { ...fact, id: 'r5', universityId: 'nowhere' }, { ...fact, id: 'r6', kind: 'rumour', text: ' ' }],
+        deadlines: [{ id: 'd', universityId: uid, title: 'Срок', date: '2027-02-30' }],
+        universities: [{ ...now.admission.universities[0], site: 'ftp://files' }],
+      },
+    }).admission;
+    expect(cleaned.requirements.map((r) => [r.id, r.status, r.source])).toEqual([['r', 'confirmed', 'https://example.edu/a'], ['r2', 'unconfirmed', ''], ['r3', 'unconfirmed', 'https://example.edu/a'], ['r4', 'unconfirmed', 'https://example.edu/a']]);
+    expect(cleaned.deadlines).toEqual([]);
+    expect(cleaned.universities[0]!.site).toBe('');
   });
 });

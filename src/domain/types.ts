@@ -168,7 +168,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -320,8 +320,113 @@ export interface Study {
   catalog: CatalogSubject[] | null;
 }
 
+/** Whether a fact was found in an official source for the stated year of admission. */
+export type Verified = 'confirmed' | 'unconfirmed';
+
+/** What every requirement, deadline or scholarship carries: where it comes from and how far it can be relied on. */
+export interface Sourced {
+  /** Web address of the official source; empty when there is none yet. */
+  source: string;
+  /** The day the source was last read; null when it never was. */
+  checked: ISODate | null;
+  /** Year of admission the fact is about; null when the source does not say. */
+  year: number | null;
+  status: Verified;
+}
+
+export interface University {
+  id: string;
+  name: string;
+  site: string;
+  country: string;
+  city: string;
+  note: string;
+}
+
+export type ProgramField = 'cs' | 'ai' | 'se' | 'ce' | 'robotics' | 'eng' | 'other';
+export type ProgramLanguage = 'zh' | 'en' | 'zh-en' | 'other';
+
+/** A programme of study, with the facts programmes are compared by. A field left empty means "not stated". */
+export interface Program extends Sourced {
+  id: string;
+  universityId: string;
+  title: string;
+  /** School, college or division that runs the programme. */
+  unit: string;
+  field: ProgramField;
+  language: ProgramLanguage;
+  years: number | null;
+  tuition: string;
+  hsk: string;
+  english: string;
+  csca: string;
+  sat: string;
+  deadline: string;
+  note: string;
+}
+
+export type RequirementKind = 'eligibility' | 'exams' | 'english' | 'hsk' | 'csca' | 'sat' | 'tuition' | 'procedure' | 'other';
+
+export interface Requirement extends Sourced {
+  id: string;
+  universityId: string;
+  kind: RequirementKind;
+  text: string;
+}
+
+export interface AdmissionDeadline extends Sourced {
+  id: string;
+  universityId: string;
+  title: string;
+  date: ISODate;
+  note: string;
+}
+
+export interface Scholarship extends Sourced {
+  id: string;
+  universityId: string;
+  kind: 'scholarship' | 'grant';
+  title: string;
+  text: string;
+}
+
+export type DocKind = 'passport' | 'diploma' | 'translation' | 'certificate' | 'letter' | 'recommendation' | 'portfolio' | 'application' | 'other';
+export type ItemStatus = 'todo' | 'progress' | 'ready' | 'sent';
+
+/** A line of the application tracker: a document to prepare or a step to take. */
+export interface AdmissionItem extends Sourced {
+  id: string;
+  universityId: string;
+  group: 'document' | 'step';
+  kind: DocKind;
+  title: string;
+  state: ItemStatus;
+  note: string;
+}
+
+/** A draft of a personal statement or another letter. */
+export interface Letter {
+  id: string;
+  universityId: string;
+  title: string;
+  text: string;
+  /** Length the university asks for, in words; null when it names none. */
+  targetWords: number | null;
+  updatedAt: ISODate;
+}
+
+export interface Admission {
+  universities: University[];
+  programs: Program[];
+  requirements: Requirement[];
+  deadlines: AdmissionDeadline[];
+  scholarships: Scholarship[];
+  items: AdmissionItem[];
+  letters: Letter[];
+}
+
 export interface AppData {
-  version: 6;
+  version: 7;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -334,6 +439,7 @@ export interface AppData {
   monthPlans: Record<string, MonthItem[]>;
   templates: DayTemplate[];
   study: Study;
+  admission: Admission;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

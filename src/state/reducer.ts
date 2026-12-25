@@ -3,12 +3,16 @@ import { applyProposal, applyRequest, type PlanRequest, type Proposal } from '..
 import { planYear } from '../domain/schedule';
 import { isHoliday, occursOn } from '../domain/events';
 import { fromMinutes, toMinutes } from '../domain/time';
+import { type AdmissionList, withoutUniversity } from '../domain/admission';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { AppData, CatalogSubject, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import type { Admission, AppData, CatalogSubject, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
+
+/** Saving one record of the admission centre, whichever list it lives in. */
+type AdmissionSave = { [K in AdmissionList]: { type: 'adm/save'; list: K; item: Admission[K][number] } }[AdmissionList];
 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
@@ -29,6 +33,10 @@ export type Action =
   /** Puts the still open occurrences of a repeating task, from a date on, in the trash. */
   | { type: 'series/delete'; seriesId: string; from: ISODate; at: string }
   | StudySave
+  | AdmissionSave
+  | { type: 'adm/delete'; list: AdmissionList; id: string }
+  /** Adds a university with everything known about it, for example from the built-in catalogue. */
+  | { type: 'adm/add'; records: Admission }
   | { type: 'study/delete'; list: StudyList; id: string }
   | { type: 'study/catalog'; catalog: CatalogSubject[] | null }
   | { type: 'study/replace'; study: Study }
@@ -111,6 +119,28 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
           t.seriesId === action.seriesId && t.date >= action.from && t.deletedAt === null && t.status !== 'done' ? { ...t, deletedAt: action.at } : t,
         ),
       };
+    case 'adm/save': {
+      const items = data.admission[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      const next = exists ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item];
+      return { ...data, admission: { ...data.admission, [action.list]: next } };
+    }
+    case 'adm/delete': {
+      if (action.list === 'universities') return { ...data, admission: withoutUniversity(data.admission, action.id) };
+      const kept = (data.admission[action.list] as { id: string }[]).filter((x) => x.id !== action.id);
+      return { ...data, admission: { ...data.admission, [action.list]: kept } };
+    }
+    case 'adm/add': {
+      const a = data.admission;
+      const r = action.records;
+      return {
+        ...data,
+        admission: {
+          universities: [...a.universities, ...r.universities], programs: [...a.programs, ...r.programs], requirements: [...a.requirements, ...r.requirements],
+          deadlines: [...a.deadlines, ...r.deadlines], scholarships: [...a.scholarships, ...r.scholarships], items: [...a.items, ...r.items], letters: [...a.letters, ...r.letters],
+        },
+      };
+    }
     case 'study/save': {
       const items = data.study[action.list] as { id: string }[];
       const exists = items.some((x) => x.id === action.item.id);
