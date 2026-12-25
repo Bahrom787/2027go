@@ -11,6 +11,7 @@ import { reduce, type Action } from './reducer';
 
 export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'settings';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
+export type LifeTab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate' | 'spirit';
 export type StudyTab = 'overview' | 'sat' | 'ielts' | 'subjects' | 'admission';
 export interface Route {
   view: View;
@@ -36,6 +37,8 @@ interface Store {
   /** The open tab of the study section; kept here so the home screen can open a tab directly. */
   studyTab: StudyTab;
   setStudyTab: (tab: StudyTab) => void;
+  lifeTab: LifeTab;
+  setLifeTab: (tab: LifeTab) => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -120,6 +123,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const [studyTab, setStudyTab] = useState<StudyTab>('overview');
+  const [lifeTab, setLifeTab] = useState<LifeTab>('habits');
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
     const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
     setRoute(next);
@@ -161,6 +165,6 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab };
+  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

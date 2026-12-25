@@ -12,7 +12,7 @@ async function openKarate(page: Page, mode?: string) {
 
 test('encyclopedia: sections of both styles, search, an article with its sources, a favourite and a personal note', async ({ app }) => {
   await openKarate(app);
-  for (const title of ['История каратэ', 'Сётокан', 'Kyokushinkai', 'Мастера', 'Ката', 'Философия каратэ', 'Пояса и аттестация', 'Правила соревнований', 'Организации']) await expect(block(app, title).first()).toBeVisible();
+  for (const title of ['История каратэ', 'Сётокан', 'Kyokushinkai', 'Мастера', 'Ката', 'Философия каратэ', 'Пояса и аттестация', 'Правила соревнований', 'Организации', 'Каратэ в Узбекистане', 'Библиотека']) await expect(block(app, title).first()).toBeVisible();
   const search = block(app, 'Поиск по энциклопедии');
   await expect(search).toContainText('Тексты взяты из вашего репозитория KARATE');
   await search.getByRole('searchbox').fill('хейан шодан');

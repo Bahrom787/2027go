@@ -16,6 +16,8 @@ const sections: Record<string, () => Promise<{ default: unknown }>> = {
   rules: () => import('./rules.json'),
   organizations: () => import('./organizations.json'),
   comparison: () => import('./comparison.json'),
+  uzbekistan: () => import('./uzbekistan.json'),
+  library: () => import('./library.json'),
 };
 export const KARATE_SECTIONS = Object.keys(sections);
 

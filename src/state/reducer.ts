@@ -7,7 +7,7 @@ import { type AdmissionList, withoutUniversity } from '../domain/admission';
 import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { Admission, AppData, Award, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -34,6 +34,14 @@ export type Action =
   /** Puts the still open occurrences of a repeating task, from a date on, in the trash. */
   | { type: 'series/delete'; seriesId: string; from: ISODate; at: string }
   | StudySave
+  /** Changes settings of the spiritual centre: the place, the method, reminders and so on. */
+  | { type: 'spirit/set'; patch: Partial<Pick<Spirit, 'place' | 'method' | 'custom' | 'asr' | 'adjust' | 'hijriShift' | 'remind' | 'inCalendar' | 'last'>> }
+  | { type: 'spirit/save'; list: 'bookmarks'; item: QuranBookmark }
+  | { type: 'spirit/save'; list: 'notes'; item: LifeNote }
+  | { type: 'spirit/save'; list: 'texts'; item: ImportedText }
+  | { type: 'spirit/save'; list: 'goals'; item: SpiritGoal }
+  | { type: 'spirit/save'; list: 'materials'; item: SpiritMaterial }
+  | { type: 'spirit/delete'; list: 'bookmarks' | 'notes' | 'texts' | 'goals' | 'materials'; id: string }
   | { type: 'karate/save'; list: 'log'; item: TrainingEntry }
   | { type: 'karate/save'; list: 'advice'; item: CoachNote }
   | { type: 'karate/save'; list: 'gradings'; item: Grading }
@@ -139,6 +147,18 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
           t.seriesId === action.seriesId && t.date >= action.from && t.deletedAt === null && t.status !== 'done' ? { ...t, deletedAt: action.at } : t,
         ),
       };
+    case 'spirit/set':
+      return { ...data, spirit: { ...data.spirit, ...action.patch } };
+    case 'spirit/save': {
+      const items = data.spirit[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      // Only one Arabic text is kept: a new one takes the place of the old.
+      const kept = action.list === 'texts' && action.item.kind === 'arabic' ? items.filter((x) => (x as ImportedText).kind !== 'arabic' || x.id === action.item.id) : items;
+      const next = exists ? kept.map((x) => (x.id === action.item.id ? action.item : x)) : [...kept, action.item];
+      return { ...data, spirit: { ...data.spirit, [action.list]: next } };
+    }
+    case 'spirit/delete':
+      return { ...data, spirit: { ...data.spirit, [action.list]: (data.spirit[action.list] as { id: string }[]).filter((x) => x.id !== action.id) } };
     case 'karate/save': {
       const items = data.karate[action.list] as { id: string }[];
       const exists = items.some((x) => x.id === action.item.id);

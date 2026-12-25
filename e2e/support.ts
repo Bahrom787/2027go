@@ -18,6 +18,7 @@ export const test = base.extend<{ app: Page }>({
       const url = request.url();
       if (!url.startsWith(baseURL!) && !url.startsWith('blob:') && !url.startsWith('data:')) problems.push(`outside request: ${url.slice(0, 120)}`);
     });
+    page.on('requestfailed', (request) => problems.push(`failed request: ${request.url().slice(0, 160)}`));
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await use(page);
@@ -95,6 +96,9 @@ export function sampleConfig(version: 1 | 2) {
 export async function openView(page: Page, name: string) {
   const nav = page.locator('.nav');
   const button = nav.getByRole('button', { name, exact: true });
+  // Right after a reload the menu is not drawn yet; without waiting, a section that is simply
+  // not there yet would be taken for one hidden under "More".
+  await nav.getByRole('button', { name: 'Главная', exact: true }).waitFor();
   if (!(await button.isVisible())) await nav.getByRole('button', { name: 'Ещё', exact: true }).click();
   await button.click();
 }

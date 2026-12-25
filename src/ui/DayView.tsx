@@ -6,6 +6,7 @@ import type { Goal, Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
 import { HabitList } from './HabitList';
+import { PrayerList } from './PrayerList';
 import { Icon } from './Icon';
 import { TaskForm } from './TaskForm';
 
@@ -115,6 +116,13 @@ export function DayView() {
         )}
         {isRest && <p className="hint">{t('day.rest')}</p>}
       </div>
+
+      {data.spirit.place && data.spirit.inCalendar && !data.settings.hiddenSections.includes('life.spirit') && (
+        <section className="slot">
+          <h2>{t('pray.ofDay')}</h2>
+          <PrayerList date={date} />
+        </section>
+      )}
 
       {habits.length > 0 && (
         <section className="slot">

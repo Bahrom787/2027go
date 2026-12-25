@@ -10,8 +10,8 @@ import json, re, subprocess, sys
 from pathlib import Path
 import yaml
 
-SECTIONS = ['history', 'shotokan', 'kyokushinkai', 'masters', 'kata', 'philosophy', 'belts', 'rules', 'organizations', 'comparison']
-META = ['title', 'titleJa', 'kana', 'romaji', 'translation', 'summary', 'style', 'aliases', 'status', 'updated', 'order',
+SECTIONS = ['history', 'shotokan', 'kyokushinkai', 'masters', 'kata', 'philosophy', 'belts', 'rules', 'organizations', 'comparison', 'uzbekistan', 'library']
+META = ['author', 'year', 'language', 'bookType', 'title', 'titleJa', 'kana', 'romaji', 'translation', 'summary', 'style', 'aliases', 'status', 'updated', 'order',
         'kataStyle', 'movements', 'level', 'rank', 'family', 'born', 'died', 'birthplace', 'nameJa', 'founded', 'founder', 'website']
 REF = re.compile(r'<Ref\s+n=(?:\{(\d+)\}|"(\d+)")\s*/>')
 CALLOUT = re.compile(r'^<Callout\s+type="(\w+)"(?:\s+title="([^"]*)")?\s*>$')
@@ -103,8 +103,8 @@ def main(root):
             fm = yaml.safe_load(front)
             slug = path.stem
             meta = {k: fm[k] for k in META if fm.get(k) not in (None, '', [])}
-            for k in ('founded', 'updated', 'born', 'died'):
-                if k in meta:
+            for k in ('founded', 'updated', 'born', 'died', 'year'):
+                if k in meta or (k == 'year' and False):
                     meta[k] = str(meta[k])
             if slug == '_index':
                 index['sections'].append({'id': section, 'title': fm['title'], 'summary': fm.get('summary', '')})

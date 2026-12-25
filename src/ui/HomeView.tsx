@@ -10,6 +10,7 @@ import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
 import { AdmissionTile } from './AdmissionView';
 import { HabitList } from './HabitList';
+import { PrayerList } from './PrayerList';
 import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
@@ -21,7 +22,7 @@ import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 export function HomeView() {
-  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab } = useStore();
+  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab } = useStore();
   const { t } = i18n;
   const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
   const [quick, setQuick] = useState('');
@@ -80,6 +81,17 @@ export function HomeView() {
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    prayers: ['life', 'life.spirit'].some((id) => data.settings.hiddenSections.includes(id)) ? null : (
+        <div className="tile-inner">
+          <header>
+            <h2 id="tile-prayers">{t('widget.prayers')}</h2>
+            <button type="button" className="link" onClick={() => { setLifeTab('spirit'); go('life'); }}>
+              {t('pray.open')}
+            </button>
+          </header>
+          {data.spirit.place ? <PrayerList date={day} /> : <p className="muted">{t('pray.noPlace')}</p>}
+        </div>
+    ),
     habits: (
         <div className="tile-inner">
           <header>

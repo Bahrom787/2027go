@@ -1,9 +1,9 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -11,7 +11,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 9;
+export const DATA_VERSION = 10;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -39,7 +39,7 @@ export const EVENT_CATEGORIES: readonly EventCategory[] = [
 export const HIDEABLE: readonly string[] = [
   'calendar', 'tasks', 'goals', 'study', 'life',
   'study.sat', 'study.ielts', 'study.subjects', 'study.admission',
-  'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate',
+  'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit',
 ];
 
 function widgetsFrom(raw: unknown): WidgetConfig[] {
@@ -404,6 +404,39 @@ export function karateFrom(raw: unknown): Karate {
   };
 }
 
+const PRAYER_NAMES: readonly PrayerName[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : fallback);
+
+/** Settings of prayer times, the reading place, bookmarks and notes. Records of a private kind: kept local and read with care. */
+export function spiritFrom(raw: unknown): Spirit {
+  const r = isRec(raw) ? raw : {};
+  const base = emptySpirit();
+  const place = isRec(r.place) && typeof r.place.lat === 'number' && typeof r.place.lon === 'number' && Math.abs(r.place.lat) <= 90 && Math.abs(r.place.lon) <= 180 ? { name: str(r.place.name), lat: r.place.lat, lon: r.place.lon } : null;
+  const remind = isRec(r.remind) ? r.remind : {};
+  const each = <T>(of: (p: PrayerName) => T) => Object.fromEntries(PRAYER_NAMES.map((p) => [p, of(p)])) as Record<PrayerName, T>;
+  const records = (v: unknown) => {
+    const seen = new Set<string>();
+    return list(v).filter(isRec).filter((x) => str(x.id) !== '' && !seen.has(str(x.id)) && seen.add(str(x.id)));
+  };
+  const inQuran = (x: Rec) => Number.isInteger(x.sura) && (x.sura as number) >= 1 && (x.sura as number) <= 114 && Number.isInteger(x.aya) && (x.aya as number) >= 1 && (x.aya as number) <= 286;
+  return {
+    place,
+    method: oneOf(r.method, ['mwl', 'isna', 'egypt', 'makkah', 'karachi', 'custom'] as const, base.method),
+    custom: { fajr: num(isRec(r.custom) ? r.custom.fajr : null, 5, 25, base.custom.fajr), isha: num(isRec(r.custom) ? r.custom.isha : null, 5, 25, base.custom.isha) },
+    asr: oneOf(r.asr, ['standard', 'hanafi'] as const, base.asr),
+    adjust: each((p) => Math.round(num(isRec(r.adjust) ? r.adjust[p] : null, -60, 60, 0))),
+    hijriShift: Math.round(num(r.hijriShift, -2, 2, 0)),
+    remind: { on: remind.on === true, before: Math.round(num(remind.before, 0, 60, base.remind.before)), prayers: each((p) => !(isRec(remind.prayers) && remind.prayers[p] === false)) },
+    inCalendar: r.inCalendar !== false,
+    last: isRec(r.last) && inQuran(r.last) ? { sura: r.last.sura as number, aya: r.last.aya as number, at: anyDate(r.last.at, YEAR_START) } : null,
+    bookmarks: records(r.bookmarks).filter(inQuran).map((x) => ({ id: str(x.id), sura: x.sura as number, aya: x.aya as number, note: str(x.note), createdAt: anyDate(x.createdAt, YEAR_START) })),
+    notes: records(r.notes).filter((x) => str(x.title).trim() || str(x.text).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim(), text: str(x.text), updatedAt: anyDate(x.updatedAt, YEAR_START) })),
+    goals: records(r.goals).filter((x) => str(x.text).trim()).map((x) => ({ id: str(x.id), text: str(x.text).trim(), note: str(x.note), reached: x.reached === true })),
+    materials: records(r.materials).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim(), kind: oneOf(x.kind, ['book', 'lecture', 'article', 'course', 'other'] as const, 'other'), where: str(x.where).trim(), note: str(x.note), state: oneOf(x.state, ['planned', 'current', 'done'] as const, 'planned') })),
+    texts: records(r.texts).filter((x) => str(x.name).trim()).map((x) => ({ id: str(x.id), kind: oneOf(x.kind, ['arabic', 'translation'] as const, 'translation'), name: str(x.name).trim(), addedAt: anyDate(x.addedAt, YEAR_START) })),
+  };
+}
+
 function profileFrom(raw: unknown): Profile | null {
   if (!isRec(raw) || !isTime(raw.wakeTime)) return null;
   const hours = typeof raw.sleepTargetHours === 'number' && Number.isFinite(raw.sleepTargetHours) ? raw.sleepTargetHours : 8;
@@ -450,6 +483,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  *   (defaults come from the sanitising pass).
  * - 6 → 7: the admission centre appears, empty.
  * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
+ * - 9 → 10: the spiritual centre appears: no place set, reminders off, nothing imported.
  * - 8 → 9: the karate records appear, empty; a habit may have a length; sections may be hidden (defaults from the sanitising pass).
  */
 export function migrate(raw: Rec): Rec {
@@ -474,6 +508,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 6) data = { ...data, version: 7, admission: emptyAdmission() };
   if (data.version === 7) data = { ...data, version: 8, life: emptyLife() };
   if (data.version === 8) data = { ...data, version: 9, karate: emptyKarate() };
+  if (data.version === 9) data = { ...data, version: 10, spirit: emptySpirit() };
   return data;
 }
 
@@ -492,7 +527,8 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 9,
+    version: 10,
+    spirit: spiritFrom(raw.spirit),
     karate: karateFrom(raw.karate),
     study: studyFrom(raw.study),
     admission: admissionFrom(raw.admission),

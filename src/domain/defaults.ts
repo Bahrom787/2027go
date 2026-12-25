@@ -1,4 +1,4 @@
-import type { Admission, AppData, Karate, Life, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
@@ -7,6 +7,11 @@ export const emptyAdmission = (): Admission => ({ universities: [], programs: []
 export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], sleep: [], notes: [], showStats: true });
 
 export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
+
+export const emptySpirit = (): Spirit => ({
+  place: null, method: 'mwl', custom: { fajr: 18, isha: 17 }, asr: 'standard', adjust: { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, hijriShift: 0,
+  remind: { on: false, before: 10, prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true } }, inCalendar: true, last: null, bookmarks: [], notes: [], goals: [], materials: [], texts: [],
+});
 
 /** Routine assumed until the person fills the profile in. */
 export const DEFAULT_ROUTINE: Profile = { wakeTime: '07:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: '' };
@@ -27,6 +32,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'study', visible: true, size: 2 },
   { id: 'admission', visible: true, size: 2 },
   { id: 'habits', visible: true, size: 2 },
+  { id: 'prayers', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -54,7 +60,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 9, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 10, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 
