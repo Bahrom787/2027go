@@ -7,19 +7,61 @@ export const NOW = new Date('2027-01-04T10:00:00+05:00');
  * Every scenario starts on a fixed date and fails if the page logs an error
  * or asks for anything outside the app itself: no hidden network requests.
  */
+const githubAllowed = new WeakSet<Page>();
+
+export interface GithubCall {
+  method: string;
+  path: string;
+  authorization: string | undefined;
+  body: string | null;
+}
+
+/**
+ * Answers for GitHub in a scenario: `answers` maps a path of the API to a JSON body (or to a status and a body).
+ * Returns the list of requests the app made, to check that it only reads.
+ */
+export async function mockGithub(page: Page, answers: Record<string, unknown>): Promise<GithubCall[]> {
+  const calls: GithubCall[] = [];
+  githubAllowed.add(page);
+  await page.route('https://api.github.com/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    calls.push({ method: request.method(), path, authorization: request.headers().authorization, body: request.postData() });
+    const answer = answers[path];
+    const headers = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset', 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': String(Math.max(0, 60 - calls.length)), 'x-ratelimit-reset': '1798790400' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-headers': '*' } });
+    if (answer === undefined) return route.fulfill({ status: 404, headers, contentType: 'application/json', body: '{"message":"Not Found"}' });
+    const custom = typeof answer === 'object' && answer !== null && 'status' in answer && 'body' in answer ? (answer as { status: number; body: unknown; remaining?: number }) : null;
+    return route.fulfill({ status: custom?.status ?? 200, headers: custom?.remaining !== undefined ? { ...headers, 'x-ratelimit-remaining': String(custom.remaining) } : headers, contentType: 'application/json', body: JSON.stringify(custom ? custom.body : answer) });
+  });
+  return calls;
+}
+
 export const test = base.extend<{ app: Page }>({
   app: async ({ page, baseURL }, use) => {
     const problems: string[] = [];
     page.on('console', (message) => {
+      // The browser itself logs an error for every answer of GitHub that is not a success; scenarios that play such answers expect them.
+      if (message.type() === 'error' && githubAllowed.has(page) && message.location().url.startsWith('https://api.github.com/')) return;
       if (message.type() === 'error') problems.push(`console: ${message.text().slice(0, 200)}`);
     });
     page.on('pageerror', (error) => problems.push(`page error: ${String(error).slice(0, 200)}`));
     page.on('request', (request) => {
       const url = request.url();
+      // GitHub is the one outside address the app may ask, and only in scenarios that switch the integration on and answer for it.
+      if (githubAllowed.has(page) && url.startsWith('https://api.github.com/')) return;
       if (!url.startsWith(baseURL!) && !url.startsWith('blob:') && !url.startsWith('data:')) problems.push(`outside request: ${url.slice(0, 120)}`);
     });
-    page.on('requestfailed', (request) => problems.push(`failed request: ${request.url().slice(0, 160)}`));
+    page.on('requestfailed', (request) => {
+      // A reload or a move to another address cancels what the old page was still loading; that is not a failure of the app.
+      if (request.failure()?.errorText === 'net::ERR_ABORTED') return;
+      problems.push(`failed request: ${request.url().slice(0, 160)}`);
+    });
     await page.clock.install({ time: NOW });
+    // PW_SLOW=6 slows the page's processor six times. A scenario that acts before the app is ready passes on a fast
+    // machine and fails on a slow one; this makes such a scenario fail here instead of in CI.
+    const slow = Number(process.env.PW_SLOW ?? 0);
+    if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow });
     await page.goto('/');
     await use(page);
     expect(problems).toEqual([]);
@@ -34,12 +76,13 @@ export async function saved(page: Page) {
 }
 
 export async function openCalendar(page: Page, mode: 'День' | 'Неделя' | 'Лента' | 'Список' | 'Месяц' | 'Год') {
-  await page.getByRole('button', { name: 'Календарь' }).click();
-  await page.getByRole('radio', { name: mode, exact: true }).check({ force: true });
+  await openView(page, 'Календарь');
+  // The mode is chosen in the bar of the calendar only: other screens have switches with the same words.
+  await page.locator('.cal-bar').first().getByRole('radio', { name: mode, exact: true }).check({ force: true });
 }
 
 export async function addGoal(page: Page, title: string) {
-  await page.getByRole('button', { name: 'Цели' }).click();
+  await openView(page, 'Цели');
   await page.getByRole('button', { name: 'Новая цель' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Название').fill(title);
@@ -100,5 +143,9 @@ export async function openView(page: Page, name: string) {
   // not there yet would be taken for one hidden under "More".
   await nav.getByRole('button', { name: 'Главная', exact: true }).waitFor();
   if (!(await button.isVisible())) await nav.getByRole('button', { name: 'Ещё', exact: true }).click();
+  // The screen left behind stays drawn until the new one is ready. Waiting for the new one keeps the next
+  // step from acting on the old screen, which may have a control with the same name.
+  const view = await button.getAttribute('data-view');
   await button.click();
+  await page.locator(`main[data-screen="${view}"]`).waitFor();
 }

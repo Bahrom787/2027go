@@ -64,6 +64,32 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
     await pick(app, new RegExp(`^${mode}$`));
     await check(`spirit: ${mode}`);
   }
+  await openView(app, 'Проекты');
+  await app.getByRole('button', { name: 'Новый проект' }).click();
+  await app.locator('.study-block', { hasText: 'Новый проект' }).getByLabel('Название').fill('Сайт');
+  await check('dev: project form');
+  await app.getByRole('button', { name: 'Добавить проект' }).click();
+  await check('dev: projects');
+  await app.getByRole('button', { name: 'Открыть проект: Сайт' }).click();
+  for (const page of ['Обзор', 'Этапы', 'Задачи', 'Заметки', 'GitHub']) {
+    await pick(app, new RegExp(`^${page}$`));
+    if (page === 'Этапы') {
+      await app.getByRole('button', { name: 'Новый этап' }).click();
+      await app.getByLabel('Что это за этап').fill('Каркас');
+      await app.getByRole('button', { name: 'Добавить этап' }).click();
+    }
+    if (page === 'Задачи') {
+      await app.getByRole('button', { name: 'Новая задача проекта' }).click();
+      await app.getByRole('dialog').getByLabel('Название').fill('Вёрстка');
+      await check('dev: task form');
+      await app.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
+    }
+    await check(`dev: ${page}`);
+  }
+  for (const tab of ['Навыки', 'Гранты', 'Портфолио']) {
+    await pick(app, new RegExp(`^${tab}$`));
+    await check(`dev: ${tab}`);
+  }
   await openView(app, 'Настройки');
   await check('settings');
 
@@ -82,6 +108,10 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
   await openView(app, 'Личное');
   await pick(app, /^Духовное$/);
   await check('spirit, dark');
+  await openView(app, 'Проекты');
+  await check('dev, dark');
+  await pick(app, /^Навыки$/);
+  await check('dev: skills, dark');
 
   expect(found).toEqual({});
 });

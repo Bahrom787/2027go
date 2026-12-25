@@ -68,7 +68,7 @@ test('a repeating event appears every second week only', async ({ app }) => {
 test('"Plans changed" shows the new plan first and applies it only after confirmation', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
   await addGoal(app, 'Английский');
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   await app.getByRole('button', { name: 'Планы изменились' }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByRole('radio', { name: 'Нужен отдых' }).check();
@@ -97,7 +97,7 @@ test('unfinished tasks of the last week are offered new dates, never moved silen
   await page.goto('/#/calendar/2027-01-07/day');
   await expect(page.locator('.block.task')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Главная' }).click();
+  await openView(page, 'Главная');
   await page.getByRole('button', { name: 'Предложить перенос' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('.changes li')).toHaveCount(2);
@@ -127,7 +127,7 @@ test('the week shows events and tasks; both can be dragged to another day by the
 test('tasks: quick add, search, board columns by status', async ({ app }, testInfo) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
   await addGoal(app, 'Английский');
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('textbox', { name: 'Быстрая задача' }).fill('Купить тетради');
   await app.getByRole('button', { name: 'Добавить', exact: true }).click();
   await expect(app.locator('.task-card')).toHaveCount(4);
@@ -160,7 +160,7 @@ test('each month has its own goals and they survive a restart', async ({ app }) 
   await saved(app);
   await app.reload();
   await expect(app.getByRole('checkbox', { name: 'Отметить: Определить уровень английского' })).toBeChecked();
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   await expect(app.getByRole('heading', { name: 'Цели месяца: Январь' })).toBeVisible();
 });
 

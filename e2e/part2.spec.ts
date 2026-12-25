@@ -22,7 +22,7 @@ async function addEvent(page: Page, title: string, start: string, end: string, r
 
 test('a task carries a deadline, subtasks, tags and a reminder, and shows up where it matters', async ({ app }) => {
   await skip(app);
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('button', { name: 'Добавить задачу' }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByLabel('Название').fill('Эссе');
@@ -44,13 +44,13 @@ test('a task carries a deadline, subtasks, tags and a reminder, and shows up whe
   await expect(card).toBeVisible();
   await saved(app);
   await app.reload();
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   await expect(app.locator('.tile', { hasText: 'Ближайшие дедлайны' })).toContainText('Эссе');
 });
 
 test('inbox, trash with restore, and archive', async ({ app }) => {
   await skip(app);
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('radio', { name: 'Входящие' }).check({ force: true });
   await quickTask(app, 'Идея');
   const card = app.locator('.task-card', { hasText: 'Идея' });
@@ -58,7 +58,7 @@ test('inbox, trash with restore, and archive', async ({ app }) => {
   await openCalendar(app, 'День');
   await expect(app.locator('.block.task')).toHaveCount(0);
 
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('radio', { name: 'Входящие' }).check({ force: true });
   await card.locator('.task-card-main').click();
   const dialog = app.getByRole('dialog');
@@ -84,7 +84,7 @@ test('inbox, trash with restore, and archive', async ({ app }) => {
   await expect(card).toBeVisible();
   await saved(app);
   await app.reload();
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('radio', { name: 'Архив' }).check({ force: true });
   await card.getByRole('button', { name: 'Вернуть из архива' }).click();
   await expect(card).toHaveCount(0);
@@ -93,7 +93,7 @@ test('inbox, trash with restore, and archive', async ({ app }) => {
 test('many tasks move to another day at once and keep that day through restarts and replanning', async ({ app }) => {
   await skip(app);
   await addGoal(app, 'Английский');
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await expect(app.locator('.task-card')).toHaveCount(3);
   await app.getByRole('button', { name: 'Выбрать все' }).click();
   await app.getByLabel('Новая дата').fill('2027-01-09');
@@ -232,7 +232,7 @@ test('events export to a calendar file and import from one', async ({ app }, tes
 
 test('a file attached to a task stays with it', async ({ app }) => {
   await skip(app);
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await quickTask(app, 'Реферат');
   const card = app.locator('.task-card', { hasText: 'Реферат' });
   await card.locator('.task-card-main').click();
@@ -242,7 +242,7 @@ test('a file attached to a task stays with it', async ({ app }) => {
   await dialog.getByRole('button', { name: 'Отмена' }).click();
   await saved(app);
   await app.reload();
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await card.locator('.task-card-main').click();
   const download = app.waitForEvent('download');
   await dialog.getByRole('button', { name: 'plan.txt', exact: true }).click();
