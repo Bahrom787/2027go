@@ -255,7 +255,7 @@ test('every screen fits its width from 320 to 3840 px', async ({ app }, testInfo
   writeFileSync(file, JSON.stringify(sampleConfig(2)));
   await app.locator('input[type=file]').setInputFiles(file);
   await expect(app.locator('.bento')).toBeVisible();
-  const routes = ['home', 'calendar/2027-01-05/day', 'calendar/2027-01-05/week', 'calendar/2027-01-05/timeline', 'calendar/2027-01-05/agenda', 'calendar/2027-01-05/month', 'calendar/2027-01-05/year', 'tasks', 'goals', 'settings'];
+  const routes = ['home', 'study', 'calendar/2027-01-05/day', 'calendar/2027-01-05/week', 'calendar/2027-01-05/timeline', 'calendar/2027-01-05/agenda', 'calendar/2027-01-05/month', 'calendar/2027-01-05/year', 'tasks', 'goals', 'settings'];
   for (const [width, height] of [[320, 640], [375, 700], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [2560, 1440], [3840, 2160]] as const) {
     await app.setViewportSize({ width, height });
     for (const route of routes) {
