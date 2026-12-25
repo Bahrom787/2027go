@@ -417,8 +417,10 @@ function Essays() {
 }
 
 export function StudyView() {
-  const { data, dispatch, today, i18n, studyTab: tab, setStudyTab: setTab } = useStore();
+  const { data, dispatch, today, i18n, studyTab, setStudyTab: setTab } = useStore();
   const { t } = i18n;
+  const tabs = TABS.filter((x) => !data.settings.hiddenSections.includes(`study.${x}`));
+  const tab: StudyTab = tabs.includes(studyTab) ? studyTab : 'overview';
   const [sat, setSat] = useState<(typeof SAT_SECTIONS)[number]>('sat-math');
   const [ielts, setIelts] = useState<(typeof IELTS_SECTIONS)[number]>('ielts-listening');
   const [subjectId, setSubjectId] = useState('');
@@ -456,7 +458,7 @@ export function StudyView() {
         <h1>{t('nav.study')}</h1>
       </header>
       <div className="cal-bar">
-        <Segmented label={t('st.tab')} value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x, label: t(`st.tab.${x}`) }))} />
+        <Segmented label={t('st.tab')} value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x, label: t(`st.tab.${x}`) }))} />
       </div>
 
       {tab === 'overview' && (

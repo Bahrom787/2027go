@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO } from '../domain/dates';
 import { routineOf } from '../domain/day';
 import { newId } from '../domain/defaults';
@@ -15,8 +15,11 @@ import { Modal } from './Modal';
 import { PlansChanged, type Reason } from './PlansChanged';
 import { Block } from './StudyBits';
 
-type Tab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes';
-const TABS: readonly Tab[] = ['habits', 'feeling', 'sleep', 'load', 'notes'];
+// The encyclopedia is large, so it is loaded only when its tab is opened.
+const KarateView = lazy(() => import('./KarateView').then((m) => ({ default: m.KarateView })));
+
+type Tab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate';
+const TABS: readonly Tab[] = ['habits', 'feeling', 'sleep', 'load', 'notes', 'karate'];
 const LEVELS: readonly Level[] = [1, 2, 3, 4, 5];
 const whole = (text: string, min: number, max: number) => (/^\d+$/.test(text.trim()) && Number(text) >= min && Number(text) <= max ? Number(text) : null);
 
@@ -46,6 +49,7 @@ function HabitForm({ habit, onClose }: { habit: Habit | null; onClose: () => voi
   const [every, setEvery] = useState(habit?.rhythm.kind === 'interval' ? String(habit.rhythm.every) : '2');
   const [time, setTime] = useState(habit?.time ?? '');
   const [remind, setRemind] = useState(habit?.remind ?? false);
+  const [minutes, setMinutes] = useState(habit?.minutes ? String(habit.minutes) : '');
   const [from, setFrom] = useState(habit?.from ?? day);
   const [stages, setStages] = useState(habit?.stages ?? []);
   const [pauseUntil, setPauseUntil] = useState('');
@@ -61,13 +65,13 @@ function HabitForm({ habit, onClose }: { habit: Habit | null; onClose: () => voi
   };
   const build = (): Habit | null => {
     const r = rhythm();
-    const problem = !title.trim() ? 'hab.errTitle' : !r ? 'hab.errRhythm' : !isValidISO(from) || !isInYear(from) ? 'hab.errFrom' : time && !isTime(time) ? 'hab.errTime' : null;
+    const problem = !title.trim() ? 'hab.errTitle' : !r ? 'hab.errRhythm' : minutes.trim() && whole(minutes, 1, 600) === null ? 'hab.errMinutes' : !isValidISO(from) || !isInYear(from) ? 'hab.errFrom' : time && !isTime(time) ? 'hab.errTime' : null;
     if (problem || !r) {
       setError(t(problem ?? 'hab.errRhythm'));
       return null;
     }
     return {
-      id: habit?.id ?? newId(), title: title.trim(), note: note.trim(), rhythm: r, time: time || null, remind: remind && Boolean(time), from,
+      id: habit?.id ?? newId(), title: title.trim(), note: note.trim(), rhythm: r, time: time || null, remind: remind && Boolean(time), minutes: whole(minutes, 1, 600), from,
       pausedFrom: habit?.pausedFrom ?? null, pausedUntil: habit?.pausedUntil ?? null, archived: habit?.archived ?? false,
       stages: stages.filter((s) => s.text.trim() && isValidISO(s.from)).map((s) => ({ ...s, text: s.text.trim() })),
     };
@@ -105,6 +109,7 @@ function HabitForm({ habit, onClose }: { habit: Habit | null; onClose: () => voi
           <Field label={t('hab.time')} hint={t('hab.timeHint')}>{(id) => <input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}</Field>
           <Field label={t('hab.from')}>{(id) => <input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
         </div>
+        <Field label={t('hab.minutes')} hint={t('hab.minutesHint')}>{(id) => <input id={id} inputMode="numeric" maxLength={3} value={minutes} onChange={(e) => { setMinutes(e.target.value); setError(null); }} />}</Field>
         <label className="inline-check">
           <input type="checkbox" checked={remind && Boolean(time)} disabled={!time} onChange={(e) => setRemind(e.target.checked)} />
           <span>{t('hab.remind')}</span>
@@ -352,7 +357,46 @@ function Feeling() {
         </label>
         <p className="hint">{t('feel.safety')}</p>
       </Block>
+      <Relax />
     </div>
+  );
+}
+
+const BREATH = { inhale: 4, exhale: 6, cycles: 12 } as const;
+
+/** A few simple things to do to unwind. All voluntary, none of them a treatment. */
+function Relax() {
+  const { i18n } = useStore();
+  const { t } = i18n;
+  const [left, setLeft] = useState<number | null>(null);
+  const cycle = BREATH.inhale + BREATH.exhale;
+  useEffect(() => {
+    if (left === null) return;
+    const timer = window.setTimeout(() => setLeft(left > 1 ? left - 1 : null), 1000);
+    return () => window.clearTimeout(timer);
+  }, [left]);
+  const into = left === null ? 0 : (BREATH.cycles * cycle - left) % cycle;
+  const inhaling = into < BREATH.inhale;
+  return (
+    <Block title={t('relax.title')}>
+      <p className="hint">{t('relax.intro')}</p>
+      <h3>{t('relax.breath')}</h3>
+      <p>{t('relax.breathText', { inhale: BREATH.inhale, exhale: BREATH.exhale })}</p>
+      {left !== null && (
+        <p className="pacer" role="status">
+          {t(inhaling ? 'relax.in' : 'relax.out', { n: inhaling ? BREATH.inhale - into : cycle - into })}
+        </p>
+      )}
+      <button type="button" className="button" onClick={() => setLeft(left === null ? BREATH.cycles * cycle : null)}>
+        {t(left === null ? 'relax.start' : 'relax.stop')}
+      </button>
+      <h3>{t('relax.ground')}</h3>
+      <p>{t('relax.groundText')}</p>
+      <h3>{t('relax.muscle')}</h3>
+      <p>{t('relax.muscleText')}</p>
+      <h3>{t('relax.pause')}</h3>
+      <p>{t('relax.pauseText')}</p>
+    </Block>
   );
 }
 
@@ -504,6 +548,7 @@ function Load({ openPlans }: { openPlans: (reason: Reason) => void }) {
         <p>{t('load.nextWeek', { planned: i18n.duration(report.nextWeek.planned), limit: i18n.duration(report.nextWeek.limit) })}</p>
         <p>{t('load.free', { n: report.freeDays })}</p>
         <p>{t('load.run', { n: report.longestRun })}</p>
+        {report.habitMinutes > 0 && <p>{t('load.habits', { time: i18n.duration(report.habitMinutes) })}</p>}
         {report.overloaded.length > 0 && (
           <>
             <p>{t('load.overloaded')}</p>
@@ -622,9 +667,11 @@ function Notes() {
 }
 
 export function LifeView() {
-  const { today, i18n } = useStore();
+  const { data, today, i18n } = useStore();
   const { t } = i18n;
-  const [tab, setTab] = useState<Tab>('habits');
+  const tabs = TABS.filter((x) => !data.settings.hiddenSections.includes(`life.${x}`));
+  const [chosen, setTab] = useState<Tab>('habits');
+  const tab = tabs.includes(chosen) ? chosen : tabs[0];
   const [plans, setPlans] = useState<Reason | null>(null);
   return (
     <section className="view wide study-view">
@@ -632,8 +679,14 @@ export function LifeView() {
         <h1>{t('nav.life')}</h1>
       </header>
       <div className="cal-bar">
-        <Segmented label={t('life.tab')} value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x, label: t(`life.tab.${x}`) }))} />
+        {tab && <Segmented label={t('life.tab')} value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x, label: t(`life.tab.${x}`) }))} />}
       </div>
+      {!tab && <p className="muted">{t('sec.allHidden')}</p>}
+      {tab === 'karate' && (
+        <Suspense fallback={<p className="muted">{t('kar.loading')}</p>}>
+          <KarateView />
+        </Suspense>
+      )}
       {tab === 'habits' && <Habits />}
       {tab === 'feeling' && <Feeling />}
       {tab === 'sleep' && <Sleep openPlans={setPlans} />}

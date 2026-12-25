@@ -90,3 +90,11 @@ export function sampleConfig(version: 1 | 2) {
     },
   };
 }
+
+/** Opens a section from the menu. On a phone the sections past the fourth sit under "More". */
+export async function openView(page: Page, name: string) {
+  const nav = page.locator('.nav');
+  const button = nav.getByRole('button', { name, exact: true });
+  if (!(await button.isVisible())) await nav.getByRole('button', { name: 'Ещё', exact: true }).click();
+  await button.click();
+}

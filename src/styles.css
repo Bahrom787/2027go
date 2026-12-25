@@ -844,3 +844,45 @@ button.habit-day:focus-visible { outline: 2px solid var(--accent); outline-offse
 .sleep-target { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .habit-week.head span { font-size: 0.6875rem; color: var(--muted); text-align: center; text-transform: lowercase; }
 .study-block > .button.small { align-self: flex-start; }
+
+/* Stage 4: karate encyclopedia, sections, relaxation */
+.article { max-width: 52rem; }
+.article-head h2 { font-family: var(--display); font-size: 1.5rem; line-height: 1.2; }
+.article-head .ja { color: var(--muted); }
+.prose { display: flex; flex-direction: column; gap: 0.8rem; line-height: 1.65; max-width: 44rem; }
+.prose h3 { margin-top: 0.8rem; font-size: 1.125rem; }
+.prose h4 { margin-top: 0.4rem; font-size: 1rem; }
+.prose a, .sources a { color: var(--accent); overflow-wrap: anywhere; }
+.prose-list { display: flex; flex-direction: column; gap: 0.35rem; padding-left: 1.25rem; }
+ul.prose-list { list-style: disc; }
+ol.prose-list { list-style: decimal; }
+.sources { font-size: 0.875rem; }
+.ref { color: var(--muted); font-size: 0.7em; }
+.callout { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.85rem 1rem; border-radius: var(--radius-s); background: var(--accent-soft); }
+.callout.disputed, .callout.todo, .callout.legend { background: var(--warn-bg); }
+.compare.infobox { min-width: 0; }
+.compare.prose-table { table-layout: auto; }
+.button.on { border-color: var(--accent); color: var(--accent); }
+.pacer { font-family: var(--display); font-size: 1.5rem; }
+.sections-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem 1rem; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
+.nav li.more { display: none; }
+@media (max-width: 639px) {
+  .nav li.more { display: block; }
+  .nav li.extra { display: none; }
+  /* Open: the extra sections form rows above the bar, which grows upwards. */
+  .nav ul.open { flex-wrap: wrap; row-gap: 0.35rem; }
+  .nav ul.open li.extra { display: block; order: -1; flex: 1 0 100%; }
+  .nav ul.open li.extra button { flex-direction: row; justify-content: flex-start; gap: 0.75rem; min-height: 3rem; padding: 0.6rem 1rem; font-size: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); }
+  .nav button { font-size: 0.6875rem; }
+}
+.article { min-width: 0; width: 100%; overflow-wrap: anywhere; }
+.article > *, .prose > * { min-width: 0; max-width: 100%; }
+.article .compare-wrap { width: 100%; }
+.article .chips { display: flex; flex-wrap: wrap; }
+.article .chips .button { white-space: normal; text-align: left; }
+.article-head { display: flex; flex-direction: column; gap: 0.4rem; }
+/* On a phone every tile takes the single column; this must come after the size rules above. */
+@media (max-width: 639px) {
+  .tile.size-2, .tile.size-4 { grid-column: auto; }
+}
