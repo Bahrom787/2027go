@@ -26,6 +26,7 @@ npm test        # только тесты
 | Учёба: повторение, баллы, слабые темы, подтемы, каталоги, план | покрыто | `domain/study.test.ts`, `e2e/study.spec.ts` |
 | Планирование повторения в свободное время | покрыто | `domain/reviewplan.test.ts`, `e2e/study.spec.ts` |
 | Файл учёбы: запись, чтение, проверка содержимого | покрыто | `storage/storage.test.ts`, `e2e/study.spec.ts` |
+| Поступление: каталог, источники и статусы, прогресс, сроки, сравнение | покрыто | `domain/admission.test.ts`, `storage/storage.test.ts`, `e2e/admission.spec.ts` |
 | Повторяющиеся задачи | покрыто | `domain/study.test.ts`, `state/reducer.test.ts`, `e2e/study.spec.ts` |
 | Копия, восстановление, повреждённые файлы | покрыто | `storage/storage.test.ts`, `e2e/app.spec.ts` |
 | Локализация | покрыто | `App.test.tsx`, `e2e/app.spec.ts` |
