@@ -7,6 +7,7 @@ import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
 import { isTime } from '../domain/time';
 import { files } from '../storage/db';
+import { download } from './download';
 import { exportData, importData } from '../storage/storage';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
@@ -58,16 +59,6 @@ export function SettingsView() {
     dispatch({ type: 'holidays/set', holidays: next.filter((h) => inYear(h.from) && inYear(h.to) && h.from <= h.to) });
   };
 
-  const download = (text: string, type: string, name: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
   const saveCopy = () => download(exportData(data), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
   const saveICS = () => download(toICS(data, settings.timeZone), 'text/calendar', '2027-calendar.ics');
   const readICS = async (file: File | undefined) => {

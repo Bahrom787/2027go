@@ -793,3 +793,14 @@ details summary { cursor: pointer; }
   .nav button { font-size: 0.625rem; }
   .nav button span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
+
+/* Stage 3: topics with subtopics, assignments */
+.rows.topics .sub { padding-left: 1.25rem; }
+.row-open { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.2rem 0.35rem; margin: -0.2rem -0.35rem; border: 0; border-radius: var(--radius-s); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.row-open:hover { background: var(--sunken); }
+.row-open .muted { font-size: 0.8125rem; }
+.practice-row .quick { margin-top: 0.4rem; }
+.practice-row .quick input { flex: 1 1 6rem; }
+.modal-body h3 { margin-top: 0.5rem; }
+.study-block .actions { align-items: center; }
+.study-block .button { white-space: normal; max-width: 100%; text-align: left; }

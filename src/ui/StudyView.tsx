@@ -2,41 +2,19 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { clampToYear, isValidISO } from '../domain/dates';
 import { newId } from '../domain/defaults';
 import { summarize } from '../domain/progress';
-import { dueToday, IELTS_MODULES, IELTS_SECTIONS, ieltsOverall, OFFICIAL, SAT_SECTIONS, satTotal, sectionStats, weakTopics } from '../domain/study';
-import type { Essay, MockResult, TopicStatus } from '../domain/types';
+import { dueToday, IELTS_MODULES, IELTS_SECTIONS, ieltsOverall, OFFICIAL, SAT_SECTIONS, satTotal, sectionStats, topicTree } from '../domain/study';
+import type { CatalogSubject, Essay, MockResult } from '../domain/types';
 import { useStore } from '../state/store';
 import { Field, Segmented } from './controls';
 import { GoalForm } from './GoalForm';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { Block, Source } from './StudyBits';
+import { ReviewPlanner, StudyTransfer, SubjectCatalog } from './StudyTools';
+import { PracticeList, TopicsBlock, WeakList } from './StudyTopics';
 
 type Tab = 'overview' | 'sat' | 'ielts' | 'subjects';
 const TABS: readonly Tab[] = ['overview', 'sat', 'ielts', 'subjects'];
-const STATUSES: readonly TopicStatus[] = ['new', 'learning', 'mastered'];
-const SUGGESTED = ['math', 'physics', 'chinese', 'cs', 'csca'] as const;
-/** Topic lists named in the owner's specification for two school subjects. */
-const SCHOOL_TOPICS: Record<string, { ru: string[]; en: string[] }> = {
-  math: {
-    ru: ['Алгебра', 'Уравнения', 'Неравенства', 'Системы уравнений', 'Функции', 'Геометрия', 'Тригонометрия', 'Вероятность', 'Статистика'],
-    en: ['Algebra', 'Equations', 'Inequalities', 'Systems of equations', 'Functions', 'Geometry', 'Trigonometry', 'Probability', 'Statistics'],
-  },
-  physics: { ru: ['Механика', 'Термодинамика', 'Электричество', 'Оптика'], en: ['Mechanics', 'Thermodynamics', 'Electricity', 'Optics'] },
-};
-const host = (url: string) => new URL(url).hostname.replace(/^www\./, '');
-
-/** Where a rule or a catalogue comes from and when it was checked. */
-function Source({ url, checked }: { url: string; checked: string }) {
-  const { i18n } = useStore();
-  return (
-    <p className="hint">
-      {i18n.t('st.source', { date: i18n.date(checked, { day: 'numeric', month: 'long', year: 'numeric' }) })}{' '}
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        {host(url)}
-      </a>
-    </p>
-  );
-}
-
 /** A small line of results over time. Drawn only when there are at least two results. */
 function Trend({ values }: { values: number[] }) {
   const { i18n } = useStore();
@@ -48,18 +26,6 @@ function Trend({ values }: { values: number[] }) {
     <svg className="trend" viewBox="0 0 120 34" role="img" aria-label={i18n.t('st.trend', { values: values.join(', ') })}>
       <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  );
-}
-
-function Block({ title, meta, children }: { title: string; meta?: string; children: ReactNode }) {
-  return (
-    <section className="panel study-block">
-      <header>
-        <h2>{title}</h2>
-        {meta && <span className="muted">{meta}</span>}
-      </header>
-      {children}
-    </section>
   );
 }
 
@@ -125,28 +91,21 @@ function ReviewDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Everything kept for one section: its preparation plan, topics, mistake log, cards and materials. */
-function SectionPanel({ section, title, schoolKey }: { section: string; title: string; schoolKey?: string }) {
+function SectionPanel({ section, title }: { section: string; title: string }) {
   const { data, dispatch, today, i18n, tasksByGoal } = useStore();
   const { t } = i18n;
   const { study } = data;
   const [planning, setPlanning] = useState(false);
-  const [topic, setTopic] = useState('');
   const [mistake, setMistake] = useState({ topicId: '', what: '', why: '', fix: '' });
   const [card, setCard] = useState({ front: '', back: '' });
   const [material, setMaterial] = useState({ title: '', url: '', note: '' });
   const day = clampToYear(today);
-  const topics = study.topics.filter((x) => x.section === section);
+  const topics = topicTree(study, section);
   const mistakes = study.mistakes.filter((x) => x.section === section).sort((a, b) => Number(a.resolved) - Number(b.resolved) || b.createdAt.localeCompare(a.createdAt));
   const cards = study.cards.filter((x) => x.section === section);
   const materials = study.materials.filter((x) => x.section === section);
   const stats = sectionStats(study, section, today);
   const plans = data.goals.filter((g) => g.section === section);
-  const weak = weakTopics(study, section);
-  const official = section === 'sat-math' || section === 'sat-rw' ? OFFICIAL.satDomains[section] : schoolKey ? SCHOOL_TOPICS[schoolKey]?.[i18n.locale] : undefined;
-  const missing = (official ?? []).filter((name) => !topics.some((x) => x.title === name));
-  const addTopics = (names: readonly string[]) => {
-    for (const name of names) dispatch({ type: 'study/save', list: 'topics', item: { id: newId(), section, title: name, status: 'new', note: '' } });
-  };
   const submit = (run: () => void) => (event: FormEvent) => {
     event.preventDefault();
     run();
@@ -176,38 +135,10 @@ function SectionPanel({ section, title, schoolKey }: { section: string; title: s
         <p className="hint">{t('st.planHint')}</p>
       </Block>
 
-      <Block title={t('st.topics')} meta={stats.topics > 0 ? t('st.topicsDone', { done: stats.mastered, n: stats.topics }) : undefined}>
-        {topics.length > 0 && (
-          <ul className="rows">
-            {topics.map((x) => (
-              <li key={x.id}>
-                <span className="grow">{x.title}</span>
-                <select className="narrow-select" value={x.status} aria-label={t('st.topicStatus', { title: x.title })} onChange={(e) => dispatch({ type: 'study/save', list: 'topics', item: { ...x, status: e.target.value as TopicStatus } })}>
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`tstatus.${s}`)}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="icon-button" aria-label={t('month.remove', { text: x.title })} onClick={() => dispatch({ type: 'study/delete', list: 'topics', id: x.id })}>
-                  <Icon name="close" size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form className="quick" onSubmit={submit(() => { if (topic.trim()) { addTopics([topic.trim()]); setTopic(''); } })}>
-          <input value={topic} maxLength={120} placeholder={t('st.topicNew')} aria-label={t('st.topicNew')} onChange={(e) => setTopic(e.target.value)} />
-          <button type="submit" className="button">
-            {t('home.add')}
-          </button>
-        </form>
-        {missing.length > 0 && (
-          <button type="button" className="button add" onClick={() => addTopics(missing)}>
-            {t(schoolKey ? 'st.fromSpec' : 'st.official')}
-          </button>
-        )}
-        {(section === 'sat-math' || section === 'sat-rw') && <Source url={OFFICIAL.satDomains.source} checked={OFFICIAL.satDomains.checked} />}
+      <TopicsBlock section={section} />
+
+      <Block title={t('st.practice')}>
+        <PracticeList section={section} />
       </Block>
 
       <Block title={t('st.mistakes')} meta={stats.openMistakes > 0 ? String(stats.openMistakes) : undefined}>
@@ -229,7 +160,7 @@ function SectionPanel({ section, title, schoolKey }: { section: string; title: s
               <option value="">{t('st.mNoTopic')}</option>
               {topics.map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.title}
+                  {x.parent ? `— ${x.title}` : x.title}
                 </option>
               ))}
             </select>
@@ -238,14 +169,6 @@ function SectionPanel({ section, title, schoolKey }: { section: string; title: s
             </button>
           </div>
         </form>
-        {weak.length > 0 && (
-          <div className="preview">
-            <h3>{t('st.weak')}</h3>
-            {weak.map((w) => (
-              <p key={w.topic.id}>{t('st.weakItem', { title: w.topic.title, n: w.open })}</p>
-            ))}
-          </div>
-        )}
         {mistakes.length === 0 ? (
           <p className="muted">{t('st.mEmpty')}</p>
         ) : (
@@ -336,6 +259,9 @@ function SectionPanel({ section, title, schoolKey }: { section: string; title: s
             ))}
           </ul>
         )}
+      </Block>
+      <Block title={t('st.weak')}>
+        <WeakList section={section} />
       </Block>
       {planning && <GoalForm goal={null} preset={{ title, section }} onClose={() => setPlanning(false)} />}
     </div>
@@ -498,20 +424,27 @@ export function StudyView() {
   const [ielts, setIelts] = useState<(typeof IELTS_SECTIONS)[number]>('ielts-listening');
   const [subjectId, setSubjectId] = useState('');
   const [name, setName] = useState('');
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { study } = data;
   const due = useMemo(() => dueToday(study, today), [study, today]);
   const dueCount = due.cards.length + due.mistakes.length;
   const subject = study.subjects.find((s) => s.id === subjectId) ?? study.subjects[0];
-  const weak = weakTopics(study);
   const sectionName = (id: string) => study.subjects.find((s) => s.id === id)?.title ?? t(`sec.${id as (typeof SAT_SECTIONS)[number]}`);
-  const addSubject = (title: string) => {
+  const addSubject = (title: string, topics: string[] = []) => {
     if (!title.trim() || study.subjects.some((s) => s.title === title.trim())) return;
     const id = newId();
     dispatch({ type: 'study/save', list: 'subjects', item: { id, title: title.trim() } });
+    for (const topic of topics) dispatch({ type: 'study/save', list: 'topics', item: { id: newId(), section: id, title: topic, status: 'new', note: '', parent: null } });
     setSubjectId(id);
     setName('');
+  };
+  const pick = (entry: CatalogSubject) => addSubject(entry.title, entry.topics);
+  const rename = () => {
+    const title = renaming?.trim();
+    if (subject && title && !study.subjects.some((s) => s.id !== subject.id && s.title === title)) dispatch({ type: 'study/save', list: 'subjects', item: { ...subject, title } });
+    setRenaming(null);
   };
   // Results of the same day keep the order they were entered in: the last one entered is the latest.
   const of = (exam: string) => study.results.filter((r) => r.exam === exam);
@@ -537,20 +470,10 @@ export function StudyView() {
               </button>
             )}
             <p className="hint">{t('st.reviewHint')}</p>
+            <ReviewPlanner />
           </Block>
           <Block title={t('st.weak')}>
-            {weak.length === 0 ? (
-              <p className="muted">{t('month.noData')}</p>
-            ) : (
-              <ul className="rows">
-                {weak.slice(0, 8).map((w) => (
-                  <li key={w.topic.id}>
-                    <span className="grow">{t('st.weakItem', { title: w.topic.title, n: w.open })}</span>
-                    <span className="muted">{sectionName(w.topic.section)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <WeakList limit={8} withSection={sectionName} />
           </Block>
           <Block title={t('st.results')}>
             {(['sat', 'ielts'] as const).map((exam) => {
@@ -579,6 +502,7 @@ export function StudyView() {
             )}
             <p className="hint">{t('st.planHint')}</p>
           </Block>
+          <StudyTransfer />
         </div>
       )}
 
@@ -594,7 +518,7 @@ export function StudyView() {
             value={(r) => satTotal(r.scores)}
           >
             <p className="hint">{t('st.satScale')}</p>
-            <Source url={OFFICIAL.satScores.source} checked={OFFICIAL.satScores.checked} />
+            <Source urls={[OFFICIAL.satScores.source]} checked={OFFICIAL.satScores.checked} />
           </Results>
           <div className="cal-bar">
             <Segmented label={t('st.section')} value={sat} onChange={setSat} options={SAT_SECTIONS.map((x) => ({ value: x, label: t(`sec.${x}`) }))} />
@@ -628,7 +552,7 @@ export function StudyView() {
               </ul>
             )}
             <p className="hint">{t('st.ieltsRule')}</p>
-            <Source url={OFFICIAL.ieltsBand.source} checked={OFFICIAL.ieltsBand.checked} />
+            <Source urls={[OFFICIAL.ieltsBand.source]} checked={OFFICIAL.ieltsBand.checked} />
           </Results>
           <div className="cal-bar">
             <Segmented label={t('st.section')} value={ielts} onChange={setIelts} options={IELTS_SECTIONS.map((x) => ({ value: x, label: t(`sec.${x}`) }))} />
@@ -648,13 +572,6 @@ export function StudyView() {
                 {t('st.subjectAdd')}
               </button>
             </form>
-            <div className="chips">
-              {SUGGESTED.filter((s) => !study.subjects.some((x) => x.title === t(`sug.${s}`))).map((s) => (
-                <button key={s} type="button" className="button small" onClick={() => addSubject(t(`sug.${s}`))}>
-                  {t(`sug.${s}`)}
-                </button>
-              ))}
-            </div>
             {subject && (
               <div className="quick">
                 <select value={subject.id} aria-label={t('st.subjectPick')} onChange={(e) => { setSubjectId(e.target.value); setConfirmDelete(false); }}>
@@ -664,10 +581,24 @@ export function StudyView() {
                     </option>
                   ))}
                 </select>
+                <button type="button" className="button" onClick={() => setRenaming(subject.title)}>
+                  {t('st.subjectRename')}
+                </button>
                 <button type="button" className="button danger" onClick={() => setConfirmDelete(true)}>
                   {t('st.subjectDelete')}
                 </button>
               </div>
+            )}
+            {subject && renaming !== null && (
+              <form className="quick" onSubmit={(e) => { e.preventDefault(); rename(); }}>
+                <input value={renaming} maxLength={60} aria-label={t('st.subjectName')} onChange={(e) => setRenaming(e.target.value)} />
+                <button type="submit" className="button primary">
+                  {t('common.save')}
+                </button>
+                <button type="button" className="button" onClick={() => setRenaming(null)}>
+                  {t('common.cancel')}
+                </button>
+              </form>
             )}
             {subject && confirmDelete && (
               <div className="confirm" role="alert">
@@ -683,6 +614,7 @@ export function StudyView() {
               </div>
             )}
           </Block>
+          <SubjectCatalog onPick={pick} />
           {subject && (
             <>
               <Results
@@ -693,7 +625,7 @@ export function StudyView() {
                 summary={(r) => (r.max ? `${Math.round(((r.scores.score ?? 0) / r.max) * 100)}%` : null)}
                 value={(r) => (r.max ? Math.round(((r.scores.score ?? 0) / r.max) * 100) : null)}
               />
-              <SectionPanel key={subject.id} section={subject.id} title={subject.title} schoolKey={SUGGESTED.find((s) => t(`sug.${s}`) === subject.title)} />
+              <SectionPanel key={subject.id} section={subject.id} title={subject.title} />
             </>
           )}
         </>
