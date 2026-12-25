@@ -434,6 +434,9 @@ function MonthPage({ month }: { month: number }) {
   const days = monthDays(month);
   const items = data.monthPlans[String(month)] ?? [];
   const stats = summarize(days.flatMap((d) => tasksByDate.get(d) ?? []), today);
+  const inMonth = (date: string | null) => date !== null && date >= days[0]! && date <= days.at(-1)!;
+  const reached = data.goals.flatMap((goal) => goal.milestones.filter((m) => m.done && inMonth(m.doneAt)).map((milestone) => ({ goal, milestone })));
+  const upcoming = data.goals.filter((g) => g.state === 'active').flatMap((goal) => goal.milestones.filter((m) => !m.done && inMonth(m.due)).map((milestone) => ({ goal, milestone })));
   const set = (next: typeof items) => dispatch({ type: 'month/set', month, items: next });
 
   return (
@@ -512,6 +515,32 @@ function MonthPage({ month }: { month: number }) {
             </>
           )}
           {items.length > 0 && <p className="muted">{t('month.goals')}: {t('month.goalsDone', { done: items.filter((x) => x.done).length, n: items.length })}</p>}
+          {reached.length > 0 && (
+            <>
+              <h3>{t('rv.milestones')}</h3>
+              <ul className="facts">
+                {reached.map(({ goal, milestone }) => (
+                  <li key={milestone.id}>
+                    <span className="muted">{goal.title}</span>
+                    <span>{milestone.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {upcoming.length > 0 && (
+            <>
+              <h3>{t('month.stagesAhead')}</h3>
+              <ul className="facts">
+                {upcoming.map(({ goal, milestone }) => (
+                  <li key={milestone.id}>
+                    <span className="muted">{i18n.date(milestone.due!, { day: 'numeric', month: 'short' })} · {goal.title}</span>
+                    <span>{milestone.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       </div>
     </div>
@@ -519,7 +548,7 @@ function MonthPage({ month }: { month: number }) {
 }
 
 export function CalendarView() {
-  const { today, i18n, route, go } = useStore();
+  const { today, i18n, route, go, openReview } = useStore();
   const { t } = i18n;
   const { date, mode } = route;
   const [eventForm, setEventForm] = useState<{ event: ScheduleEvent | null; date: ISODate } | null>(null);
@@ -587,6 +616,11 @@ export function CalendarView() {
             {isInYear(today) && date !== today && (
               <button type="button" className="button small" onClick={() => go('calendar', today)}>
                 {t('day.today')}
+              </button>
+            )}
+            {(mode === 'week' || mode === 'month') && (
+              <button type="button" className="button small" onClick={() => openReview(mode, date)}>
+                {t(mode === 'week' ? 'rv.openWeek' : 'rv.openMonth')}
               </button>
             )}
           </div>

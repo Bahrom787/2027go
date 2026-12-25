@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useState } from 'react';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
 import { CalendarView } from './ui/CalendarView';
-import { GoalsView } from './ui/GoalsView';
 import { Icon } from './ui/Icon';
-import { LifeView } from './ui/LifeView';
 import { ProfileForm } from './ui/ProfileForm';
 import { Reminders } from './ui/Reminders';
-import { SettingsView } from './ui/SettingsView';
 import { HomeView } from './ui/HomeView';
-import { StudyView } from './ui/StudyView';
 import { TasksView } from './ui/TasksView';
+
+// Screens that are not the first thing seen load when they are opened, so the start stays light.
+const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.GoalsView })));
+const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
+const SettingsView = lazy(() => import('./ui/SettingsView').then((m) => ({ default: m.SettingsView })));
+const StudyView = lazy(() => import('./ui/StudyView').then((m) => ({ default: m.StudyView })));
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
 const PRIMARY = 4;
@@ -25,6 +27,8 @@ function Shell() {
 
   const views = VIEWS.filter((view) => !data.settings.hiddenSections.includes(view));
   const shown = views.includes(route.view) ? route.view : 'home';
+  // The menu follows the choice at once; the screen follows as soon as its code is there, and until then the open one stays.
+  const screen = useDeferredValue(shown);
 
   // First run: set the app up for the person before showing an empty planner.
   if (!data.onboarded) return <ProfileForm mode="onboarding" />;
@@ -70,13 +74,16 @@ function Shell() {
           </p>
         )}
         <Reminders />
-        {shown === 'home' && <HomeView />}
-        {shown === 'calendar' && <CalendarView />}
-        {shown === 'tasks' && <TasksView />}
-        {shown === 'study' && <StudyView />}
-        {shown === 'goals' && <GoalsView />}
-        {shown === 'life' && <LifeView />}
-        {shown === 'settings' && <SettingsView />}
+        {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
+        <Suspense fallback={<p className="muted">{t('app.loading')}</p>}>
+          {screen === 'home' && <HomeView />}
+          {screen === 'calendar' && <CalendarView />}
+          {screen === 'tasks' && <TasksView />}
+          {screen === 'study' && <StudyView />}
+          {screen === 'goals' && <GoalsView />}
+          {screen === 'life' && <LifeView />}
+          {screen === 'settings' && <SettingsView />}
+        </Suspense>
       </main>
     </div>
   );

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent, startTransition } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, useDeferredValue } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO } from '../domain/dates';
 import { routineOf } from '../domain/day';
 import { newId } from '../domain/defaults';
@@ -668,12 +668,12 @@ function Notes() {
 }
 
 export function LifeView() {
-  const { data, today, i18n, lifeTab: chosen, setLifeTab } = useStore();
-  // A tab whose code is still loading opens as a transition: the current tab stays until the new one is ready.
-  const setTab = (next: Tab) => startTransition(() => setLifeTab(next));
+  const { data, today, i18n, lifeTab: chosen, setLifeTab: setTab } = useStore();
   const { t } = i18n;
   const tabs = TABS.filter((x) => !data.settings.hiddenSections.includes(`life.${x}`));
   const tab = tabs.includes(chosen) ? chosen : tabs[0];
+  // The tab bar follows the choice at once; the content follows when its code is there, and the open tab stays until then.
+  const content = useDeferredValue(tab);
   const [plans, setPlans] = useState<Reason | null>(null);
   return (
     <section className="view wide study-view">
@@ -684,15 +684,15 @@ export function LifeView() {
         {tab && <Segmented label={t('life.tab')} value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x, label: t(`life.tab.${x}`) }))} />}
       </div>
       {!tab && <p className="muted">{t('sec.allHidden')}</p>}
-      {/* One boundary for all tabs: with the transition above, the open tab stays in place while another one loads. */}
+      {/* One boundary for all tabs: the content is a deferred value, so the open tab stays in place while another one loads. */}
       <Suspense fallback={<p className="muted">{t('kar.loading')}</p>}>
-        {tab === 'karate' && <KarateView />}
-        {tab === 'spirit' && <SpiritView />}
-        {tab === 'habits' && <Habits />}
-        {tab === 'feeling' && <Feeling />}
-        {tab === 'sleep' && <Sleep openPlans={setPlans} />}
-        {tab === 'load' && <Load openPlans={setPlans} />}
-        {tab === 'notes' && <Notes />}
+        {content === 'karate' && <KarateView />}
+        {content === 'spirit' && <SpiritView />}
+        {content === 'habits' && <Habits />}
+        {content === 'feeling' && <Feeling />}
+        {content === 'sleep' && <Sleep openPlans={setPlans} />}
+        {content === 'load' && <Load openPlans={setPlans} />}
+        {content === 'notes' && <Notes />}
       </Suspense>
       {plans && <PlansChanged date={clampToYear(today)} initial={plans} onClose={() => setPlans(null)} />}
     </section>

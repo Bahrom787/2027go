@@ -7,7 +7,8 @@ import { type AdmissionList, withoutUniversity } from '../domain/admission';
 import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import { stateChange, withChange } from '../domain/goals';
+import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -18,6 +19,16 @@ type AdmissionSave = { [K in AdmissionList]: { type: 'adm/save'; list: K; item: 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
   | { type: 'goal/delete'; id: string }
+  /** Pauses, resumes, completes, archives or restores a goal. The schedule follows: only active goals have sessions. */
+  | { type: 'goal/state'; id: string; state: GoalState }
+  | { type: 'goal/milestone'; goalId: string; milestone: Milestone }
+  | { type: 'goal/milestoneDelete'; goalId: string; id: string }
+  | { type: 'goal/metric'; goalId: string; metric: Metric }
+  | { type: 'goal/metricDelete'; goalId: string; id: string }
+  /** Records today's value of an indicator; a second value on the same day replaces the first. */
+  | { type: 'goal/measure'; goalId: string; metricId: string; value: number }
+  | { type: 'review/save'; review: Review }
+  | { type: 'review/delete'; id: string }
   /** Saves the profile (null = skipped) and ends onboarding; goals picked there are added and planned. */
   | { type: 'profile/save'; profile: Profile | null; goals?: Goal[]; events?: ScheduleEvent[] }
   | { type: 'event/save'; event: ScheduleEvent }
@@ -99,11 +110,61 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
   switch (action.type) {
     case 'goal/save': {
       const exists = data.goals.some((g) => g.id === action.goal.id);
-      const goals = exists
-        ? data.goals.map((g) => (g.id === action.goal.id ? action.goal : g))
-        : [...data.goals, action.goal];
+      const saved = withChange(action.goal, { at: today, kind: exists ? 'edited' : 'created', text: '' });
+      const goals = exists ? data.goals.map((g) => (g.id === saved.id ? saved : g)) : [...data.goals, saved];
       return replan({ ...data, goals }, today);
     }
+    case 'goal/state': {
+      const goal = data.goals.find((g) => g.id === action.id);
+      if (!goal || goal.state === action.state) return data;
+      const next = withChange({ ...goal, state: action.state }, { at: today, kind: stateChange(goal.state, action.state), text: '' });
+      return replan({ ...data, goals: data.goals.map((g) => (g.id === next.id ? next : g)) }, today);
+    }
+    case 'goal/milestone':
+      return {
+        ...data,
+        goals: data.goals.map((g) => {
+          if (g.id !== action.goalId) return g;
+          const old = g.milestones.find((m) => m.id === action.milestone.id);
+          const reached = action.milestone.done && !old?.done;
+          // The day a stage was reached is kept from the first time it was marked.
+          const milestone = { ...action.milestone, doneAt: action.milestone.done ? (old?.done ? old.doneAt : (action.milestone.doneAt ?? today)) : null };
+          const milestones = old ? g.milestones.map((m) => (m.id === milestone.id ? milestone : m)) : [...g.milestones, milestone];
+          return reached ? withChange({ ...g, milestones }, { at: today, kind: 'milestone', text: milestone.title }) : { ...g, milestones };
+        }),
+      };
+    case 'goal/milestoneDelete':
+      return { ...data, goals: data.goals.map((g) => (g.id === action.goalId ? { ...g, milestones: g.milestones.filter((m) => m.id !== action.id) } : g)) };
+    case 'goal/metric':
+      return {
+        ...data,
+        goals: data.goals.map((g) => {
+          if (g.id !== action.goalId) return g;
+          const exists = g.metrics.some((m) => m.id === action.metric.id);
+          return { ...g, metrics: exists ? g.metrics.map((m) => (m.id === action.metric.id ? action.metric : m)) : [...g.metrics, action.metric] };
+        }),
+      };
+    case 'goal/metricDelete':
+      return { ...data, goals: data.goals.map((g) => (g.id === action.goalId ? { ...g, metrics: g.metrics.filter((m) => m.id !== action.id) } : g)) };
+    case 'goal/measure':
+      if (!Number.isFinite(action.value)) return data;
+      return {
+        ...data,
+        goals: data.goals.map((g) => {
+          if (g.id !== action.goalId) return g;
+          const metric = g.metrics.find((m) => m.id === action.metricId);
+          if (!metric) return g;
+          const log = [...metric.log.filter((e) => e.date !== today), { date: today, value: action.value }].sort((a, b) => a.date.localeCompare(b.date));
+          const metrics = g.metrics.map((m) => (m.id === metric.id ? { ...m, log } : m));
+          return withChange({ ...g, metrics }, { at: today, kind: 'metric', text: `${metric.name}: ${action.value}${metric.unit ? ` ${metric.unit}` : ''}` });
+        }),
+      };
+    case 'review/save': {
+      const exists = data.reviews.some((r) => r.id === action.review.id);
+      return { ...data, reviews: exists ? data.reviews.map((r) => (r.id === action.review.id ? action.review : r)) : [...data.reviews, action.review] };
+    }
+    case 'review/delete':
+      return { ...data, reviews: data.reviews.filter((r) => r.id !== action.id) };
     case 'goal/delete': {
       const goals = data.goals.filter((g) => g.id !== action.id);
       const tasks = data.tasks.filter((t) => t.goalId !== action.id);

@@ -1,9 +1,9 @@
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
-import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
+import { isInYear, isTimeZone, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -11,7 +11,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 10;
+export const DATA_VERSION = 11;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -88,6 +88,29 @@ function settingsFrom(raw: unknown): Settings {
   };
 }
 
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const uniqueById = (items: Rec[]) => {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(str(item.id)) && seen.add(str(item.id)));
+};
+
+/** The person's notes on weeks and months; a note for a period that does not exist is dropped. */
+function reviewsFrom(raw: unknown): Review[] {
+  const seen = new Set<string>();
+  const out: Review[] = [];
+  for (const r of list(raw).filter(isRec)) {
+    const kind = oneOf(r.kind, ['week', 'month'] as const, 'week');
+    const start = isValidISO(r.start) ? r.start : null;
+    if (!start) continue;
+    const proper = kind === 'week' ? weekStart(start) === start : start.endsWith('-01') && isInYear(start);
+    const id = kind === 'week' ? `w-${start}` : `m-${start.slice(0, 7)}`;
+    if (!proper || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, kind, start, good: str(r.good), hard: str(r.hard), next: str(r.next), savedAt: anyDate(r.savedAt, start) });
+  }
+  return out;
+}
+
 function goalFrom(raw: unknown): Goal | null {
   if (!isRec(raw)) return null;
   const id = str(raw.id);
@@ -109,6 +132,19 @@ function goalFrom(raw: unknown): Goal | null {
     slot: oneOf(raw.slot, SLOTS, 'day'),
     section: typeof raw.section === 'string' && raw.section ? raw.section : null,
     createdAt: str(raw.createdAt, epoch),
+    state: oneOf(raw.state, ['active', 'paused', 'done', 'archived'] as const, 'active'),
+    milestones: uniqueById(list(raw.milestones).filter(isRec).filter((m) => str(m.id) && str(m.title).trim())).map((m) => {
+      const done = m.done === true;
+      return {
+        id: str(m.id), title: str(m.title).trim(), due: yearDate(m.due), weight: clamp(m.weight, 1, 5, 1), done, doneAt: done ? (isValidISO(m.doneAt) ? m.doneAt : null) : null,
+        steps: uniqueById(list(m.steps).filter(isRec).filter((x) => str(x.id) && str(x.text).trim())).map((x) => ({ id: str(x.id), text: str(x.text).trim(), done: x.done === true })),
+      };
+    }),
+    metrics: uniqueById(list(raw.metrics).filter(isRec).filter((m) => str(m.id) && str(m.name).trim() && finite(m.start) && finite(m.target))).map((m) => ({
+      id: str(m.id), name: str(m.name).trim(), unit: str(m.unit).trim(), start: m.start as number, target: m.target as number,
+      log: list(m.log).filter(isRec).filter((e) => isValidISO(e.date) && finite(e.value)).map((e) => ({ date: e.date as ISODate, value: e.value as number })).sort((a, b) => a.date.localeCompare(b.date)),
+    })),
+    history: list(raw.history).filter(isRec).filter((h) => isValidISO(h.at)).map((h) => ({ at: h.at as ISODate, kind: oneOf(h.kind, ['created', 'edited', 'paused', 'resumed', 'done', 'archived', 'restored', 'milestone', 'metric'] as const, 'edited'), text: str(h.text) })).slice(-200),
   };
 }
 
@@ -483,6 +519,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  *   (defaults come from the sanitising pass).
  * - 6 → 7: the admission centre appears, empty.
  * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
+ * - 10 → 11: goals gain stages, indicators, a state and a history (all goals stay active); reviews appear, empty.
  * - 9 → 10: the spiritual centre appears: no place set, reminders off, nothing imported.
  * - 8 → 9: the karate records appear, empty; a habit may have a length; sections may be hidden (defaults from the sanitising pass).
  */
@@ -509,6 +546,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 7) data = { ...data, version: 8, life: emptyLife() };
   if (data.version === 8) data = { ...data, version: 9, karate: emptyKarate() };
   if (data.version === 9) data = { ...data, version: 10, spirit: emptySpirit() };
+  if (data.version === 10) data = { ...data, version: 11, reviews: [] };
   return data;
 }
 
@@ -527,7 +565,8 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 10,
+    version: 11,
+    reviews: reviewsFrom(raw.reviews),
     spirit: spiritFrom(raw.spirit),
     karate: karateFrom(raw.karate),
     study: studyFrom(raw.study),

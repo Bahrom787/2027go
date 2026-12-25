@@ -922,3 +922,33 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .rows li.material a { overflow-wrap: anywhere; }
 .plan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem 0.75rem; padding: 0.6rem 0; }
 .plan-form .error, .plan-form .actions { grid-column: 1 / -1; }
+
+/* Goals: three separate measures, stages, indicators, history; reviews. */
+.goal.resting { --gl: 0.72; opacity: 0.94; }
+.goal-measure { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.goal-measure > .muted:first-child { font-size: 0.8125rem; }
+.goal-metrics { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.goal-metrics li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; align-items: baseline; }
+.goal-metrics li .bar { grid-column: 1 / -1; }
+.goal-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.goal-details section { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.goal-details h3, .review h3 { margin: 0; font-size: 1rem; }
+.milestones, .metrics, .goal-history, .facts { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.milestones, .metrics { gap: 0.9rem; }
+.milestones > li, .metrics > li { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border-radius: var(--radius-s); background: var(--sunken); min-width: 0; }
+.milestones > li.done .milestone-head .inline-check span { color: var(--muted); }
+.milestone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; min-width: 0; }
+.milestone-head > .inline-check, .milestone-head > strong { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.milestones .checklist li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.sub-form { padding: 0.85rem; border-radius: var(--radius-s); background: var(--sunken); }
+.metric-chart { width: 100%; height: 2.75rem; overflow: visible; }
+.metric-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.metric-target { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.goal-history, .facts { gap: 0.45rem; }
+.goal-history li, .facts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; min-width: 0; }
+.facts li > span:last-child, .goal-history li > span:last-child { overflow-wrap: anywhere; }
+.review-title { min-width: 0; text-align: center; }
+.review .day-nav { flex-wrap: wrap; }
+.milestone-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.milestone-head > .muted { grid-column: 1 / -1; grid-row: 2; }
+.goal-history li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); justify-content: start; }

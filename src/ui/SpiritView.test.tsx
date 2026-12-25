@@ -30,7 +30,7 @@ describe('an embedded Tanzil text', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Пропустить настройку' }));
     await user.click(screen.getByRole('button', { name: 'Личное' }));
-    await user.click(screen.getByRole('radio', { name: 'Духовное' }));
+    await user.click(await screen.findByRole('radio', { name: 'Духовное' }));
     await user.click(await screen.findByRole('radio', { name: 'Коран' }));
     expect(await screen.findByText(/Встроен арабский текст проекта Tanzil \(Tanzil Project, tanzil\.net, лицензия Creative Commons Attribution 3\.0\)/)).toBeTruthy();
 

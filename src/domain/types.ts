@@ -87,6 +87,39 @@ export interface Profile {
 }
 
 /** A year-long goal. The schedule for it is produced by the generator. */
+/** A stage on the way to a goal. Its weight says how large a part of the way it is. */
+export interface Milestone {
+  id: string;
+  title: string;
+  /** A day the person hopes to reach it by; null when there is none. */
+  due: ISODate | null;
+  /** 1–5: a heavier stage counts for more of the way. */
+  weight: number;
+  done: boolean;
+  doneAt: ISODate | null;
+  steps: Subtask[];
+}
+
+/** A number the person follows: a score, a count, a distance. The current value is the latest entry. */
+export interface Metric {
+  id: string;
+  name: string;
+  unit: string;
+  start: number;
+  target: number;
+  log: { date: ISODate; value: number }[];
+}
+
+/** Active goals get sessions in the schedule; paused, reached and archived ones do not. */
+export type GoalState = 'active' | 'paused' | 'done' | 'archived';
+
+export interface GoalChange {
+  at: ISODate;
+  kind: 'created' | 'edited' | 'paused' | 'resumed' | 'done' | 'archived' | 'restored' | 'milestone' | 'metric';
+  /** What it was about: a stage, an indicator with its value; empty for changes of the goal itself. */
+  text: string;
+}
+
 export interface Goal {
   id: string;
   title: string;
@@ -106,6 +139,11 @@ export interface Goal {
   /** Study section this goal is the preparation plan for; null for an ordinary goal. */
   section: string | null;
   createdAt: string;
+  state: GoalState;
+  milestones: Milestone[];
+  metrics: Metric[];
+  /** What happened to the goal, oldest first. */
+  history: GoalChange[];
 }
 
 export interface Subtask {
@@ -168,7 +206,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -618,8 +656,21 @@ export interface Spirit {
   texts: ImportedText[];
 }
 
+/** The person's own words about a week or a month. The numbers of a review are never stored: they are read from the data. */
+export interface Review {
+  /** `w-2027-01-04` for the week that starts on that Monday, `m-2027-01` for a month. */
+  id: string;
+  kind: 'week' | 'month';
+  /** The Monday of the week or the first day of the month. */
+  start: ISODate;
+  good: string;
+  hard: string;
+  next: string;
+  savedAt: ISODate;
+}
+
 export interface AppData {
-  version: 10;
+  version: 11;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -636,6 +687,7 @@ export interface AppData {
   life: Life;
   karate: Karate;
   spirit: Spirit;
+  reviews: Review[];
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

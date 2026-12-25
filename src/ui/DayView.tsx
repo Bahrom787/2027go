@@ -5,6 +5,7 @@ import { dayStats, yearPosition } from '../domain/progress';
 import type { Goal, Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
+import { milestonesOn } from '../domain/goals';
 import { HabitList } from './HabitList';
 import { PrayerList } from './PrayerList';
 import { Icon } from './Icon';
@@ -22,6 +23,7 @@ export function DayView() {
   const date = route.date;
   const [form, setForm] = useState<{ task: Task | null } | null>(null);
 
+  const stages = milestonesOn(data.goals, route.date);
   const goals = new Map(data.goals.map((g) => [g.id, g]));
   const limit = limitFor(date);
   const tasks = tasksByDate.get(date) ?? [];
@@ -116,6 +118,25 @@ export function DayView() {
         )}
         {isRest && <p className="hint">{t('day.rest')}</p>}
       </div>
+
+      {stages.length > 0 && (
+        <section className="slot">
+          <h2>{t('day.stages')}</h2>
+          <ul className="rows">
+            {stages.map(({ goal, milestone }) => (
+              <li key={milestone.id} className={milestone.done ? 'past' : undefined}>
+                <span className="grow">
+                  <strong>{milestone.title}</strong>
+                  <span className="muted">{t(milestone.done ? 'day.stageDone' : 'home.stageOf', { goal: goal.title })}</span>
+                </span>
+                <button type="button" className="button small" onClick={() => go('goals')}>
+                  {t('day.toGoals')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {data.spirit.place && data.spirit.inCalendar && !data.settings.hiddenSections.includes('life.spirit') && (
         <section className="slot">

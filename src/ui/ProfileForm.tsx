@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
-import { newId } from '../domain/defaults';
+import { GOAL_EXTRAS, newId } from '../domain/defaults';
 import { capacityOn, freeOn, sleepConflictOn, type DayData } from '../domain/day';
 import { fromMinutes, isTime, toMinutes } from '../domain/time';
 import { GOAL_TEMPLATES } from '../domain/templates';
@@ -116,6 +116,7 @@ export function ProfileForm({ mode, onDone }: Props) {
       slot: tpl.slot,
       section: null,
       createdAt: new Date().toISOString(),
+      ...GOAL_EXTRAS,
     }));
     dispatch({ type: 'profile/save', profile: draft, goals, events: commitments.map(toEvent) });
     onDone?.();
