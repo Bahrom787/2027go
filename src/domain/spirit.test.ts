@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import surahData from '../content/quran/surahs.json';
 import { emptySpirit } from './defaults';
-import { hijriDaysBetween, toHijri } from './hijri';
+import { hijriDaysBetween, hijriSupported, toHijri } from './hijri';
 import { METHODS, nextPrayer, prayerTimes, utcOffsetOn } from './prayer';
 import { AYAH_TOTAL, bare, findAyahs, findSurahs, parseQuranText, type Surah } from './quran';
 import { remindersOn } from './reminders';
-import { prayerInput } from './spirit';
+import { prayerTimesOn } from './spirit';
 import { dataWith } from './testkit';
 
 const surahs = surahData.surahs as unknown as Surah[];
@@ -64,6 +64,16 @@ describe('prayer times from the position of the sun', () => {
     expect(nextPrayer(mwl, 23 * 60)).toBeNull();
   });
 
+  it('follows Umm al-Qura: Isha comes 90 minutes after Maghrib, and 120 minutes during Ramadan', () => {
+    const spirit = { ...emptySpirit(), place: { name: 'Makkah', lat: 21.4225, lon: 39.8262 }, method: 'makkah' as const };
+    const usual = prayerTimesOn(spirit, '2027-01-04', 'Asia/Riyadh');
+    expect(usual.isha).toBe(usual.maghrib! + 90);
+    // 15 February 2027 falls in Ramadan 1448.
+    const ramadan = prayerTimesOn(spirit, '2027-02-15', 'Asia/Riyadh');
+    expect(ramadan.isha).toBe(ramadan.maghrib! + 120);
+    expect(prayerTimesOn({ ...spirit, method: 'mwl' }, '2027-02-15', 'Asia/Riyadh').isha).not.toBe(ramadan.isha);
+  });
+
   it('reminds only when the person switched reminders on, set a place and kept the prayer', () => {
     const base = dataWith([]);
     const spirit = { ...emptySpirit(), place: { name: 'Tashkent', lat: 41.2995, lon: 69.2401 } };
@@ -72,7 +82,7 @@ describe('prayer times from the position of the sun', () => {
     const on = { ...spirit, remind: { ...spirit.remind, on: true, before: 10, prayers: { ...spirit.remind.prayers, fajr: false } } };
     const list = of(on);
     expect(list.map((r) => r.title)).toEqual(['dhuhr', 'asr', 'maghrib', 'isha']);
-    const times = prayerTimes('2027-01-04', prayerInput(on, 300));
+    const times = prayerTimesOn(on, '2027-01-04', 'Asia/Tashkent');
     expect(list[0]).toMatchObject({ at: times.dhuhr! - 10, start: times.dhuhr });
     expect(of({ ...on, place: null as never })).toEqual([]);
   });
@@ -80,6 +90,7 @@ describe('prayer times from the position of the sun', () => {
 
 describe('the Hijri calendar', () => {
   it('follows the Umm al-Qura tables and can be shifted by a day', () => {
+    expect(hijriSupported).toBe(true);
     expect(toHijri('2027-01-04')).toEqual({ year: 1448, month: 7, day: 26 });
     expect(toHijri('2027-01-04', 1)).toEqual({ year: 1448, month: 7, day: 27 });
     // Months have 29 or 30 days and years follow one another.

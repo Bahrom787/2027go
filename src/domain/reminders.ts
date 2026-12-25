@@ -2,8 +2,8 @@ import { blocksOn, layoutDay, routineOf, type DayData } from './day';
 import { habitsOn } from './habits';
 import { isOpen } from './tasks';
 import { toMinutes } from './time';
-import { PRAYERS, prayerTimes, utcOffsetOn } from './prayer';
-import { prayerInput } from './spirit';
+import { PRAYERS } from './prayer';
+import { prayerTimesOn } from './spirit';
 import type { ISODate, Life, NotifySettings, Spirit, Task } from './types';
 
 export interface Reminder {
@@ -30,7 +30,7 @@ export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit }, da
   const list: Reminder[] = [];
   // Prayer reminders are the person's own choice: off until switched on, and each prayer can be left out.
   if (data.spirit?.remind.on && data.spirit.place && !data.settings.hiddenSections.includes('life.spirit')) {
-    const times = prayerTimes(date, prayerInput(data.spirit, utcOffsetOn(date, data.settings.timeZone)));
+    const times = prayerTimesOn(data.spirit, date, data.settings.timeZone);
     for (const prayer of PRAYERS) {
       const at = times[prayer];
       if (at !== null && data.spirit.remind.prayers[prayer]) list.push({ key: `${date}|p|${prayer}`, kind: 'prayer', title: prayer, at: at - data.spirit.remind.before, start: at });

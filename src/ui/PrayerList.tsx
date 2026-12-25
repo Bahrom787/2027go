@@ -1,6 +1,6 @@
 import { minuteOfDay } from '../domain/dates';
-import { nextPrayer, PRAYERS, prayerTimes, utcOffsetOn } from '../domain/prayer';
-import { prayerInput } from '../domain/spirit';
+import { nextPrayer, PRAYERS } from '../domain/prayer';
+import { prayerTimesOn } from '../domain/spirit';
 import { fromMinutes } from '../domain/time';
 import type { ISODate } from '../domain/types';
 import { useStore } from '../state/store';
@@ -10,7 +10,7 @@ export function PrayerList({ date }: { date: ISODate }) {
   const { data, today, now, i18n } = useStore();
   const { t } = i18n;
   if (!data.spirit.place) return null;
-  const times = prayerTimes(date, prayerInput(data.spirit, utcOffsetOn(date, data.settings.timeZone)));
+  const times = prayerTimesOn(data.spirit, date, data.settings.timeZone);
   const next = date === today ? nextPrayer(times, minuteOfDay(now, data.settings.timeZone)) : null;
   return (
     <ul className="prayer-line">

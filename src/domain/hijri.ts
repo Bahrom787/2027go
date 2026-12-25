@@ -11,6 +11,9 @@ export interface HijriDate {
 
 const format = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
 
+/** False where the browser has no Umm al-Qura tables and would quietly answer in another calendar. */
+export const hijriSupported = format.resolvedOptions().calendar === 'islamic-umalqura';
+
 /**
  * The Hijri date of a day by the Umm al-Qura calendar built into the browser. The real start of a month
  * depends on the sighting of the moon and on the local religious board, so the person may shift it by a day or two.

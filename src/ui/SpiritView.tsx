@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import surahData from '../content/quran/surahs.json';
 import { clampToYear, isValidISO, minuteOfDay, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
-import { HIJRI_DAYS, hijriDaysBetween, toHijri } from '../domain/hijri';
-import { METHOD_IDS, MOMENTS, nextPrayer, PLACES, PRAYERS, prayerTimes, utcOffsetOn } from '../domain/prayer';
+import { HIJRI_DAYS, hijriDaysBetween, hijriSupported, toHijri } from '../domain/hijri';
+import { METHOD_IDS, MOMENTS, nextPrayer, PLACES, PRAYERS } from '../domain/prayer';
 import { ayahRef, findAyahs, findSurahs, parseQuranText, type QuranText, type Surah } from '../domain/quran';
-import { prayerInput } from '../domain/spirit';
+import { prayerTimesOn } from '../domain/spirit';
 import { fromMinutes } from '../domain/time';
 import { dayLoad } from '../domain/schedule';
 import type { ImportedText, LifeNote, Spirit, SpiritGoal, SpiritMaterial } from '../domain/types';
@@ -34,7 +34,7 @@ function Prayers() {
   const [place, setPlace] = useState({ name: spirit.place?.name ?? '', lat: spirit.place ? String(spirit.place.lat) : '', lon: spirit.place ? String(spirit.place.lon) : '' });
   const [error, setError] = useState(false);
   const set = (patch: Partial<Spirit>) => dispatch({ type: 'spirit/set', patch });
-  const times = spirit.place && isValidISO(date) ? prayerTimes(date, prayerInput(spirit, utcOffsetOn(date, settings.timeZone))) : null;
+  const times = spirit.place && isValidISO(date) ? prayerTimesOn(spirit, date, settings.timeZone) : null;
   const minute = minuteOfDay(now, settings.timeZone);
   const next = times && date === today ? nextPrayer(times, minute) : null;
   const savePlace = (event: FormEvent) => {
@@ -165,6 +165,8 @@ function HijriCalendar() {
   const hijri = toHijri(today, shift);
   const days = useMemo(() => hijriDaysBetween(YEAR_START, YEAR_END, shift), [shift]);
   const name = (h: { year: number; month: number; day: number }) => t('hij.date', { day: h.day, month: t(`hij.m${h.month}` as Key), year: h.year });
+  // A browser without the Umm al-Qura tables would silently show another calendar: better to say so.
+  if (!hijriSupported) return <p className="notice">{t('hij.unsupported')}</p>;
   return (
     <div className="study-grid">
       <Block title={t('hij.today')}>
@@ -204,6 +206,7 @@ function Quran() {
   const { t } = i18n;
   const { spirit } = data;
   const [texts, setTexts] = useState<Record<string, QuranText>>({});
+  const [checked, setChecked] = useState(false);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -229,7 +232,10 @@ function Quran() {
         }
         if (text) next[item.id] = text;
       }
-      if (live) setTexts(next);
+      if (live) {
+        setTexts(next);
+        setChecked(true);
+      }
     })();
     return () => {
       live = false;
@@ -341,7 +347,7 @@ function Quran() {
                 <li key={item.id}>
                   <span className="grow">
                     <strong>{item.name}</strong>
-                    <span className="muted">{t(`qur.kind.${item.kind}`)}</span>
+                    <span className="muted">{t(`qur.kind.${item.kind}`)}{checked && !texts[item.id] ? ` · ${t('qur.missing')}` : ''}</span>
                   </span>
                   <button type="button" className="icon-button" aria-label={t('month.remove', { text: item.name })} onClick={() => removeText(item)}>
                     <Icon name="close" size={16} />
@@ -359,6 +365,7 @@ function Quran() {
           {message && <p className={message.tone === 'error' ? 'notice error' : 'notice'} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</p>}
           <p className="hint">{t('qur.importHint')}</p>
           <p className="hint">{t('qur.rights')}</p>
+          <p className="hint">{t('qur.backupNote')}</p>
         </Block>
       </div>
       <Block title={t('qur.catalog')} meta={String(found.length)}>

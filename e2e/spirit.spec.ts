@@ -221,6 +221,25 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
   expect(data.spirit.texts[0]).toMatchObject({ kind: 'arabic', name: 'quran-sample' });
   expect(data.spirit.last).toMatchObject({ sura: 1, aya: 5 });
   expect(JSON.stringify(data)).not.toContain('نَصٌّ 1:1');
+
+  // If the file itself is gone (another device, cleared storage), the app says so instead of showing an empty page.
+  await app.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('2027go');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('files', 'readwrite');
+          tx.objectStore('files').clear();
+          tx.oncomplete = () => resolve();
+        };
+      }),
+  );
+  await app.reload();
+  await openView(app, 'Личное');
+  await pick(app, 'Духовное');
+  await pick(app, 'Коран');
+  await expect(texts.locator('.rows > li')).toContainText('файла нет на этом устройстве');
+  await expect(texts).toContainText('не входят в файл резервной копии');
 });
 
 test('notes and bookmarks are private records without scores; the section can be hidden', async ({ app }) => {
