@@ -11,7 +11,7 @@ import { Field } from './controls';
 import { taskTitle } from './DayView';
 import { Modal } from './Modal';
 
-type Reason = 'event' | 'cancel' | 'low' | 'rest' | 'normal';
+export type Reason = 'event' | 'cancel' | 'low' | 'rest' | 'normal';
 const REASONS: readonly Reason[] = ['event', 'cancel', 'low', 'rest', 'normal'];
 
 /** The list of changes a proposal would make, in plain words. */
@@ -42,10 +42,10 @@ function ChangeList({ data, proposal }: { data: AppData; proposal: Proposal }) {
  * "Plans changed": the person says what happened, the app shows what it would move,
  * and nothing changes until the person confirms.
  */
-export function PlansChanged({ date, onClose }: { date: string; onClose: () => void }) {
+export function PlansChanged({ date, onClose, initial = 'event' }: { date: string; onClose: () => void; initial?: Reason }) {
   const { data, dispatch, today, i18n } = useStore();
   const { t } = i18n;
-  const [reason, setReason] = useState<Reason>('event');
+  const [reason, setReason] = useState<Reason>(initial);
   const [day, setDay] = useState(date < clampToYear(today) ? clampToYear(today) : date);
   const [title, setTitle] = useState('');
   const [start, setStart] = useState('18:00');

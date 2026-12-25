@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END } from '../domain/dates';
+import { habitsOn } from '../domain/habits';
 import { dayStats, yearPosition } from '../domain/progress';
 import type { Goal, Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
+import { HabitList } from './HabitList';
 import { Icon } from './Icon';
 import { TaskForm } from './TaskForm';
 
@@ -26,6 +28,7 @@ export function DayView() {
   const position = yearPosition(today);
   const isRest = data.settings.restWeekdays.includes(weekdayOf(date));
   const over = stats.plannedMinutes - limit;
+  const habits = habitsOn(data.life, date);
 
   const row = (task: Task) => {
     const goal = task.goalId ? goals.get(task.goalId) : undefined;
@@ -112,6 +115,13 @@ export function DayView() {
         )}
         {isRest && <p className="hint">{t('day.rest')}</p>}
       </div>
+
+      {habits.length > 0 && (
+        <section className="slot">
+          <h2>{t('hab.ofDay')}</h2>
+          <HabitList date={date} />
+        </section>
+      )}
 
       {tasks.length === 0 ? (
         <div className="empty">

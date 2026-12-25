@@ -3,6 +3,7 @@ import { StoreProvider, useStore, type View } from './state/store';
 import { CalendarView } from './ui/CalendarView';
 import { GoalsView } from './ui/GoalsView';
 import { Icon } from './ui/Icon';
+import { LifeView } from './ui/LifeView';
 import { ProfileForm } from './ui/ProfileForm';
 import { Reminders } from './ui/Reminders';
 import { SettingsView } from './ui/SettingsView';
@@ -10,7 +11,7 @@ import { HomeView } from './ui/HomeView';
 import { StudyView } from './ui/StudyView';
 import { TasksView } from './ui/TasksView';
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice } = useStore();
@@ -58,6 +59,7 @@ function Shell() {
         {route.view === 'tasks' && <TasksView />}
         {route.view === 'study' && <StudyView />}
         {route.view === 'goals' && <GoalsView />}
+        {route.view === 'life' && <LifeView />}
         {route.view === 'settings' && <SettingsView />}
       </main>
     </div>

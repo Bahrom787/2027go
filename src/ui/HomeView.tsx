@@ -9,6 +9,7 @@ import { dueToday } from '../domain/study';
 import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
 import { AdmissionTile } from './AdmissionView';
+import { HabitList } from './HabitList';
 import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
@@ -79,6 +80,17 @@ export function HomeView() {
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    habits: (
+        <div className="tile-inner">
+          <header>
+            <h2 id="tile-habits">{t('widget.habits')}</h2>
+            <button type="button" className="link" onClick={() => go('life')}>
+              {t('hab.open')}
+            </button>
+          </header>
+          <HabitList date={day} empty={t(data.life.habits.some((h) => !h.archived) ? 'hab.noneToday' : 'hab.none')} />
+        </div>
+    ),
     admission: <AdmissionTile onOpen={() => { setStudyTab('admission'); go('study'); }} />,
     today: (
         <div className="tile-inner">
