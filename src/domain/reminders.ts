@@ -1,12 +1,13 @@
 import { blocksOn, layoutDay, routineOf, type DayData } from './day';
+import { habitsOn } from './habits';
 import { isOpen } from './tasks';
 import { toMinutes } from './time';
-import type { ISODate, NotifySettings, Task } from './types';
+import type { ISODate, Life, NotifySettings, Task } from './types';
 
 export interface Reminder {
   /** Unique per day, so a reminder is shown once. */
   key: string;
-  kind: 'task' | 'event' | 'windDown';
+  kind: 'task' | 'event' | 'windDown' | 'habit';
   title: string;
   /** Minute of the day the reminder is due. */
   at: number;
@@ -23,8 +24,14 @@ export function inQuietHours(minute: number, from: string, to: string): boolean 
 }
 
 /** Every reminder of a day, earliest first. Titles of tasks come from `titleOf`. */
-export function remindersOn(data: DayData, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
+export function remindersOn(data: DayData & { life?: Life }, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
   const list: Reminder[] = [];
+  // A habit reminds at its own time, once, and only while it is still open for the day.
+  if (notify.tasks && data.life) {
+    for (const { habit, done } of habitsOn(data.life, date)) {
+      if (habit.remind && habit.time && !done) list.push({ key: `${date}|h|${habit.id}`, kind: 'habit', title: habit.title, at: toMinutes(habit.time), start: toMinutes(habit.time) });
+    }
+  }
   if (notify.events) {
     for (const block of blocksOn(data, date)) {
       const before = block.event.remindMinutes;

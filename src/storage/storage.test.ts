@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
-import { emptyAdmission } from '../domain/defaults';
+import { emptyAdmission, emptyLife } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
@@ -59,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(7);
+    expect(v2.version).toBe(8);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -70,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 7, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 8, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -91,7 +91,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -180,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 7 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 8 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -270,5 +270,52 @@ describe('storage', () => {
     expect(cleaned.requirements.map((r) => [r.id, r.status, r.source])).toEqual([['r', 'confirmed', 'https://example.edu/a'], ['r2', 'unconfirmed', ''], ['r3', 'unconfirmed', 'https://example.edu/a'], ['r4', 'unconfirmed', 'https://example.edu/a']]);
     expect(cleaned.deadlines).toEqual([]);
     expect(cleaned.universities[0]!.site).toBe('');
+  });
+
+  it('upgrades version 7 data: habits, journal, sleep and notes appear empty and everything else stays', () => {
+    const now = sample();
+    const { life, ...rest } = now;
+    expect(life).toEqual(emptyLife());
+    expect(sanitize(JSON.parse(JSON.stringify({ ...rest, version: 7 })))).toEqual(now);
+  });
+
+  it('keeps habits, marks, journal, sleep and notes through save and load, and cleans what cannot be trusted', async () => {
+    const now = sample();
+    now.life = {
+      habits: [{ id: 'h1', title: 'Чтение', note: '', rhythm: { kind: 'perWeek', times: 3 }, time: '20:00', remind: true, from: '2027-01-04', pausedFrom: '2027-02-01', pausedUntil: null, archived: false, stages: [{ id: 's1', from: '2027-01-04', text: '5 минут' }] }],
+      marks: { h1: ['2027-01-04', '2027-01-06'] },
+      journal: [{ id: 'j1', date: '2027-01-04', mood: 4, energy: 2, stress: '', good: 'Прогулка', gratitude: '', text: '' }],
+      sleep: [{ date: '2027-01-04', bed: '22:30', wake: '06:30', quality: 4, napMinutes: 20, note: '' }],
+      notes: [{ id: 'n1', title: 'Идея', text: 'Текст', updatedAt: '2027-01-04' }],
+      showStats: false,
+    };
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+
+    const cleaned = sanitize({
+      ...now,
+      life: {
+        habits: [
+          { id: 'a', title: 'A', rhythm: { kind: 'weekdays', weekdays: [9, 'x'] }, time: '25:99', remind: true, pausedFrom: '2027-03-01', pausedUntil: '2027-02-01' },
+          { id: 'b', title: 'B', rhythm: { kind: 'perWeek', times: 40 } },
+          { id: 'c', title: 'C', rhythm: { kind: 'interval', every: 1 } },
+          { id: 'd', title: ' ' },
+        ],
+        marks: { a: ['2027-01-04', '2027-01-04', 'soon'], ghost: ['2027-01-04'], b: [] },
+        journal: [{ id: 'j', date: '2027-01-04', mood: 9, energy: 0 }, { id: 'k', date: 'never' }],
+        sleep: [{ date: '2027-01-04', bed: '22:00', wake: '06:00', quality: 7, napMinutes: 5000 }, { date: '2027-01-04', bed: '23:00', wake: '07:00' }, { date: '2027-01-05', bed: 'late', wake: '07:00' }],
+        notes: [{ id: 'n', title: '', text: '' }],
+      },
+    }).life;
+    expect(cleaned.habits.map((h) => [h.id, h.rhythm, h.time, h.remind, h.pausedFrom, h.pausedUntil])).toEqual([
+      ['a', { kind: 'daily' }, null, false, '2027-03-01', null],
+      ['b', { kind: 'perWeek', times: 7 }, null, false, null, null],
+      ['c', { kind: 'interval', every: 2 }, null, false, null, null],
+    ]);
+    expect(cleaned.marks).toEqual({ a: ['2027-01-04'] });
+    expect(cleaned.journal).toEqual([{ id: 'j', date: '2027-01-04', mood: null, energy: null, stress: '', good: '', gratitude: '', text: '' }]);
+    expect(cleaned.sleep).toEqual([{ date: '2027-01-04', bed: '22:00', wake: '06:00', quality: null, napMinutes: 720, note: '' }]);
+    expect(cleaned.notes).toEqual([]);
+    expect(cleaned.showStats).toBe(true);
   });
 });

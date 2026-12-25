@@ -824,3 +824,23 @@ details summary { cursor: pointer; }
 .compare tbody th { width: 9.5rem; color: var(--muted); font-weight: 550; }
 .compare .source-line { margin: 0; }
 .compare { table-layout: fixed; }
+
+/* Stage 4: habits, wellbeing, sleep */
+.inline-check { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
+.inline-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.rows .clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.habit-grid { display: flex; flex-direction: column; gap: 4px; align-self: flex-start; }
+.habit-week { display: grid; grid-template-columns: repeat(7, 1.5rem); gap: 4px; }
+.habit-day { display: block; width: 1.5rem; height: 1.5rem; padding: 0; border: 1.5px solid var(--line); border-radius: 6px; background: var(--surface); }
+button.habit-day { cursor: pointer; }
+button.habit-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.habit-day.done { border-color: var(--accent); background: var(--accent); }
+.habit-day.off, .habit-day.ahead { border-style: dashed; background: none; opacity: 0.55; }
+.habit-day.paused { background: var(--sunken); border-color: var(--sunken); }
+.habit-list li { align-items: flex-start; }
+.sleep-chart { width: 100%; max-width: 24rem; height: auto; }
+.sleep-bar { fill: var(--accent); }
+.sleep-bar.low { fill: color-mix(in oklch, var(--accent) 45%, var(--sunken)); }
+.sleep-target { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.habit-week.head span { font-size: 0.6875rem; color: var(--muted); text-align: center; text-transform: lowercase; }
+.study-block > .button.small { align-self: flex-start; }

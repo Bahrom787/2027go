@@ -4,9 +4,10 @@ import { planYear } from '../domain/schedule';
 import { isHoliday, occursOn } from '../domain/events';
 import { fromMinutes, toMinutes } from '../domain/time';
 import { type AdmissionList, withoutUniversity } from '../domain/admission';
+import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { Admission, AppData, CatalogSubject, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import type { Admission, AppData, CatalogSubject, Habit, JournalEntry, LifeNote, SleepEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -33,6 +34,16 @@ export type Action =
   /** Puts the still open occurrences of a repeating task, from a date on, in the trash. */
   | { type: 'series/delete'; seriesId: string; from: ISODate; at: string }
   | StudySave
+  | { type: 'life/save'; list: 'habits'; item: Habit }
+  | { type: 'life/save'; list: 'journal'; item: JournalEntry }
+  | { type: 'life/save'; list: 'notes'; item: LifeNote }
+  | { type: 'life/delete'; list: 'habits' | 'journal' | 'notes'; id: string }
+  /** Marks a habit as done on a day, or takes the mark back. */
+  | { type: 'habit/toggle'; id: string; date: ISODate }
+  /** One entry per night: saving a night again replaces it. */
+  | { type: 'sleep/save'; entry: SleepEntry }
+  | { type: 'sleep/delete'; date: ISODate }
+  | { type: 'life/stats'; show: boolean }
   | AdmissionSave
   | { type: 'adm/delete'; list: AdmissionList; id: string }
   /** Adds a university with everything known about it, for example from the built-in catalogue. */
@@ -119,6 +130,25 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
           t.seriesId === action.seriesId && t.date >= action.from && t.deletedAt === null && t.status !== 'done' ? { ...t, deletedAt: action.at } : t,
         ),
       };
+    case 'life/save': {
+      const items = data.life[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      const next = exists ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item];
+      return { ...data, life: { ...data.life, [action.list]: next } };
+    }
+    case 'life/delete': {
+      if (action.list === 'habits') return { ...data, life: withoutHabit(data.life, action.id) };
+      const kept = (data.life[action.list] as { id: string }[]).filter((x) => x.id !== action.id);
+      return { ...data, life: { ...data.life, [action.list]: kept } };
+    }
+    case 'habit/toggle':
+      return data.life.habits.some((h) => h.id === action.id) ? { ...data, life: { ...data.life, marks: toggleMark(data.life.marks, action.id, action.date) } } : data;
+    case 'sleep/save':
+      return { ...data, life: { ...data.life, sleep: [...data.life.sleep.filter((e) => e.date !== action.entry.date), action.entry].sort((a, b) => a.date.localeCompare(b.date)) } };
+    case 'sleep/delete':
+      return { ...data, life: { ...data.life, sleep: data.life.sleep.filter((e) => e.date !== action.date) } };
+    case 'life/stats':
+      return { ...data, life: { ...data.life, showStats: action.show } };
     case 'adm/save': {
       const items = data.admission[action.list] as { id: string }[];
       const exists = items.some((x) => x.id === action.item.id);

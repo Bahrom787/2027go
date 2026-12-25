@@ -1,9 +1,9 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyLife, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Attachment, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Attachment, HabitRhythm, Level, Life, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -11,7 +11,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 7;
+export const DATA_VERSION = 8;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -323,6 +323,58 @@ export function admissionFrom(raw: unknown): Admission {
   };
 }
 
+const level = (v: unknown): Level | null => (v === 1 || v === 2 || v === 3 || v === 4 || v === 5 ? v : null);
+
+function rhythmFrom(raw: unknown): HabitRhythm {
+  const r = isRec(raw) ? raw : {};
+  if (r.kind === 'weekdays') {
+    const weekdays = [...new Set(list(r.weekdays).filter((d): d is Weekday => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+    return weekdays.length > 0 ? { kind: 'weekdays', weekdays } : { kind: 'daily' };
+  }
+  if (r.kind === 'perWeek') return { kind: 'perWeek', times: clamp(r.times, 1, 7, 3) };
+  if (r.kind === 'interval') return { kind: 'interval', every: clamp(r.every, 2, 60, 2) };
+  return { kind: 'daily' };
+}
+
+/** Habits, the journal, the sleep log and notes. Private records: read as carefully as everything else, never dropped silently for being long. */
+export function lifeFrom(raw: unknown): Life {
+  const r = isRec(raw) ? raw : {};
+  const records = (v: unknown) => {
+    const seen = new Set<string>();
+    return list(v).filter(isRec).filter((x) => str(x.id) !== '' && !seen.has(str(x.id)) && seen.add(str(x.id)));
+  };
+  const habits = records(r.habits)
+    .filter((x) => str(x.title).trim())
+    .map((x) => {
+      const pausedFrom = isValidISO(x.pausedFrom) ? x.pausedFrom : null;
+      const pausedUntil = pausedFrom && isValidISO(x.pausedUntil) && x.pausedUntil >= pausedFrom ? x.pausedUntil : null;
+      return {
+        id: str(x.id), title: str(x.title).trim(), note: str(x.note), rhythm: rhythmFrom(x.rhythm), time: isTime(x.time) ? x.time : null, remind: x.remind === true && isTime(x.time),
+        from: anyDate(x.from, YEAR_START), pausedFrom, pausedUntil, archived: x.archived === true,
+        stages: records(x.stages).filter((s) => isValidISO(s.from) && str(s.text).trim()).map((s) => ({ id: str(s.id), from: s.from as ISODate, text: str(s.text).trim() })),
+      };
+    });
+  const marks: Life['marks'] = {};
+  if (isRec(r.marks)) for (const habit of habits) marks[habit.id] = [...new Set(list(r.marks[habit.id]).filter(isValidISO))].sort();
+  const nights = new Set<string>();
+  return {
+    habits,
+    marks: Object.fromEntries(Object.entries(marks).filter(([, days]) => days.length > 0)),
+    journal: records(r.journal)
+      .filter((x) => isValidISO(x.date))
+      .map((x) => ({ id: str(x.id), date: x.date as ISODate, mood: level(x.mood), energy: level(x.energy), stress: str(x.stress), good: str(x.good), gratitude: str(x.gratitude), text: str(x.text) })),
+    sleep: list(r.sleep)
+      .filter(isRec)
+      .filter((x) => isValidISO(x.date) && isTime(x.bed) && isTime(x.wake) && !nights.has(x.date as string) && nights.add(x.date as string))
+      .map((x) => ({ date: x.date as ISODate, bed: x.bed as string, wake: x.wake as string, quality: level(x.quality), napMinutes: clamp(x.napMinutes, 0, 720, 0), note: str(x.note) }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    notes: records(r.notes)
+      .filter((x) => str(x.title).trim() || str(x.text).trim())
+      .map((x) => ({ id: str(x.id), title: str(x.title).trim(), text: str(x.text), updatedAt: anyDate(x.updatedAt, YEAR_START) })),
+    showStats: r.showStats !== false,
+  };
+}
+
 function profileFrom(raw: unknown): Profile | null {
   if (!isRec(raw) || !isTime(raw.wakeTime)) return null;
   const hours = typeof raw.sleepTargetHours === 'number' && Number.isFinite(raw.sleepTargetHours) ? raw.sleepTargetHours : 8;
@@ -368,6 +420,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 5 → 6: topics may have subtopics; practice assignments and the editable list of school subjects appear
  *   (defaults come from the sanitising pass).
  * - 6 → 7: the admission centre appears, empty.
+ * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -389,6 +442,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 4) data = { ...data, version: 5, study: emptyStudy() };
   if (data.version === 5) data = { ...data, version: 6 };
   if (data.version === 6) data = { ...data, version: 7, admission: emptyAdmission() };
+  if (data.version === 7) data = { ...data, version: 8, life: emptyLife() };
   return data;
 }
 
@@ -407,9 +461,10 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 7,
+    version: 8,
     study: studyFrom(raw.study),
     admission: admissionFrom(raw.admission),
+    life: lifeFrom(raw.life),
     profile: profileFrom(raw.profile),
     onboarded: raw.onboarded === true,
     goals,
