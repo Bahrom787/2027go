@@ -64,4 +64,29 @@ describe('reducer', () => {
     expect(data.events.map((e) => [e.id, e.title, e.date])).toEqual([['a', 'Уборка', '2027-01-09'], ['b', 'Прогулка', '2027-01-09']]);
     expect(reduce(data, { type: 'template/delete', id: 'tpl' }, '2027-01-01').templates).toEqual([]);
   });
+
+  it('creates a repeating task as separate tasks and trashes only its future open repeats', () => {
+    const dates = ['2027-01-04', '2027-01-11', '2027-01-18'];
+    let data = reduce(dataWith([]), { type: 'tasks/add', tasks: dates.map((date, i) => task({ id: `r${i}`, title: 'Полить цветы', date, seriesId: 's1' })) }, '2027-01-01');
+    data = reduce(data, { type: 'task/status', id: 'r1', status: 'done' }, '2027-01-11');
+    data = reduce(data, { type: 'series/delete', seriesId: 's1', from: '2027-01-11', at: AT }, '2027-01-11');
+    expect(data.tasks.map((t) => [t.id, t.deletedAt !== null])).toEqual([['r0', false], ['r1', false], ['r2', true]]);
+  });
+
+  it('keeps study records, reviews them on the interval ladder and removes a subject with everything under it', () => {
+    let data = reduce(dataWith([goal({ section: 'subj' })]), { type: 'study/save', list: 'subjects', item: { id: 'subj', title: 'Физика' } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'topics', item: { id: 't', section: 'subj', title: 'Оптика', status: 'new', note: '' } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'topics', item: { id: 't', section: 'subj', title: 'Оптика', status: 'mastered', note: '' } }, '2027-01-04');
+    data = reduce(data, { type: 'study/save', list: 'cards', item: { id: 'c', section: 'subj', front: 'Линза', back: 'Преломляет свет', box: 0, due: '2027-01-04' } }, '2027-01-04');
+    expect(data.study.topics).toEqual([{ id: 't', section: 'subj', title: 'Оптика', status: 'mastered', note: '' }]);
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: true }, '2027-01-04');
+    expect(data.study.cards[0]).toMatchObject({ box: 1, due: '2027-01-05' });
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: true }, '2027-01-05');
+    expect(data.study.cards[0]).toMatchObject({ box: 2, due: '2027-01-07' });
+    data = reduce(data, { type: 'study/review', list: 'cards', id: 'c', remembered: false }, '2027-01-20');
+    expect(data.study.cards[0]).toMatchObject({ box: 0, due: '2027-01-21' });
+    data = reduce(data, { type: 'study/delete', list: 'subjects', id: 'subj' }, '2027-01-21');
+    expect(data.study).toMatchObject({ subjects: [], topics: [], cards: [] });
+    expect(data.goals[0]!.section).toBeNull();
+  });
 });
