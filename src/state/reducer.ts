@@ -8,7 +8,7 @@ import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
 import { stateChange, withChange } from '../domain/goals';
-import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review } from '../domain/types';
+import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -26,7 +26,15 @@ export type Action =
   | { type: 'goal/metric'; goalId: string; metric: Metric }
   | { type: 'goal/metricDelete'; goalId: string; id: string }
   /** Records today's value of an indicator; a second value on the same day replaces the first. */
-  | { type: 'goal/measure'; goalId: string; metricId: string; value: number }
+  | { type: 'goal/measure'; goalId: string; metricId: string; value: number; date?: ISODate }
+  /** Removes the value recorded on a day, so a mistake can be taken back. */
+  | { type: 'goal/measureDelete'; goalId: string; metricId: string; date: ISODate }
+  | { type: 'dev/save'; list: 'projects'; item: DevProject }
+  | { type: 'dev/save'; list: 'skills'; item: Skill }
+  | { type: 'dev/save'; list: 'grants'; item: Grant }
+  | { type: 'dev/add'; list: 'skills'; items: Skill[] }
+  | { type: 'dev/delete'; list: 'projects' | 'skills' | 'grants'; id: string }
+  | { type: 'dev/github'; patch: Partial<Dev['github']> }
   | { type: 'review/save'; review: Review }
   | { type: 'review/delete'; id: string }
   /** Saves the profile (null = skipped) and ends onboarding; goals picked there are added and planned. */
@@ -154,11 +162,36 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
           if (g.id !== action.goalId) return g;
           const metric = g.metrics.find((m) => m.id === action.metricId);
           if (!metric) return g;
-          const log = [...metric.log.filter((e) => e.date !== today), { date: today, value: action.value }].sort((a, b) => a.date.localeCompare(b.date));
+          // A value may be entered or corrected for a past day, never for a day that has not come.
+          const date = action.date && action.date <= today ? action.date : today;
+          const log = [...metric.log.filter((e) => e.date !== date), { date, value: action.value }].sort((a, b) => a.date.localeCompare(b.date));
           const metrics = g.metrics.map((m) => (m.id === metric.id ? { ...m, log } : m));
-          return withChange({ ...g, metrics }, { at: today, kind: 'metric', text: `${metric.name}: ${action.value}${metric.unit ? ` ${metric.unit}` : ''}` });
+          return withChange({ ...g, metrics }, { at: today, kind: 'metric', text: `${metric.name}: ${action.value}${metric.unit ? ` ${metric.unit}` : ''}${date === today ? '' : ` (${date})`}` });
         }),
       };
+    case 'goal/measureDelete':
+      return {
+        ...data,
+        goals: data.goals.map((g) => (g.id === action.goalId ? { ...g, metrics: g.metrics.map((m) => (m.id === action.metricId ? { ...m, log: m.log.filter((e) => e.date !== action.date) } : m)) } : g)),
+      };
+    case 'dev/save': {
+      const items = data.dev[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      return { ...data, dev: { ...data.dev, [action.list]: exists ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item] } };
+    }
+    case 'dev/add': {
+      // Starter topics are added once: a topic already on the map under the same area is left as it is.
+      const have = new Set(data.dev.skills.map((s) => `${s.area}|${s.title}`));
+      return { ...data, dev: { ...data.dev, skills: [...data.dev.skills, ...action.items.filter((s) => !have.has(`${s.area}|${s.title}`))] } };
+    }
+    case 'dev/delete': {
+      const dev = { ...data.dev, [action.list]: (data.dev[action.list] as { id: string }[]).filter((x) => x.id !== action.id) };
+      // Tasks of a removed project are kept as tasks of no project: nothing the person planned or did is lost.
+      const tasks = action.list === 'projects' ? data.tasks.map((t) => (t.projectId === action.id ? { ...t, projectId: null } : t)) : data.tasks;
+      return { ...data, dev, tasks };
+    }
+    case 'dev/github':
+      return { ...data, dev: { ...data.dev, github: { ...data.dev.github, ...action.patch } } };
     case 'review/save': {
       const exists = data.reviews.some((r) => r.id === action.review.id);
       return { ...data, reviews: exists ? data.reviews.map((r) => (r.id === action.review.id ? action.review : r)) : [...data.reviews, action.review] };

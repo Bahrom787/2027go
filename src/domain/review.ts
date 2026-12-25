@@ -3,7 +3,8 @@ import { capacityOn, isRestDay, modeOn } from './day';
 import { summarize, type Progress } from './progress';
 import { dayLoad } from './schedule';
 import { isScheduled } from './tasks';
-import type { AppData, Goal, ISODate, Metric, Milestone, MockResult, Review } from './types';
+import { projectMinutes } from './dev';
+import type { AppData, DevProject, Goal, ISODate, Metric, Milestone, MockResult, Review } from './types';
 import { sleepMinutes } from './wellbeing';
 
 export type ReviewKind = Review['kind'];
@@ -45,6 +46,8 @@ export interface ReviewFacts {
   milestones: { goal: Goal; milestone: Milestone }[];
   /** Indicators with a value recorded in the period: where they stood before it and where they stand at its end. */
   metrics: { goal: Goal; metric: Metric; from: number; to: number }[];
+  /** Projects worked on in the period: minutes from done tasks and journal entries, and stages finished. */
+  projects: { project: DevProject; minutes: number; stages: string[] }[];
   mocks: MockResult[];
   practicesDone: number;
   sleep: { nights: number; averageMinutes: number } | null;
@@ -90,6 +93,9 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
     goals,
     milestones: data.goals.flatMap((goal) => goal.milestones.filter((m) => m.done && m.doneAt !== null && inside(m.doneAt)).map((milestone) => ({ goal, milestone }))),
     metrics,
+    projects: data.dev.projects
+      .map((project) => ({ project, minutes: projectMinutes(project, data.tasks, period.start, period.end), stages: project.stages.filter((s) => s.state === 'done' && s.doneAt !== null && inside(s.doneAt)).map((s) => s.title) }))
+      .filter((x) => x.minutes > 0 || x.stages.length > 0),
     mocks: data.study.results.filter((r) => inside(r.date)).sort((a, b) => a.date.localeCompare(b.date)),
     practicesDone: data.study.practice.filter((p) => p.correct !== null && inside(p.date)).length,
     sleep: nights.length > 0 ? { nights: nights.length, averageMinutes: Math.round(nights.reduce((sum, e) => sum + sleepMinutes(e), 0) / nights.length) } : null,
@@ -108,6 +114,6 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
         }
       : null,
   };
-  const hasData = facts.plan.sessions + facts.released + facts.milestones.length + facts.metrics.length + facts.mocks.length + facts.practicesDone + nights.length + sessions.length > 0;
+  const hasData = facts.plan.sessions + facts.released + facts.milestones.length + facts.metrics.length + facts.projects.length + facts.mocks.length + facts.practicesDone + nights.length + sessions.length > 0;
   return { ...facts, hasData };
 }
