@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
-import { newId, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { GOAL_EXTRAS, newId, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { planYear } from '../domain/schedule';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import type { Goal, GoalCategory, Priority, Slot, Weekday } from '../domain/types';
@@ -54,6 +54,7 @@ export function GoalForm({ goal, preset, onClose }: Props) {
       slot,
       section: goal?.section ?? preset?.section ?? null,
       createdAt: goal?.createdAt ?? new Date().toISOString(),
+      ...(goal ? { state: goal.state, milestones: goal.milestones, metrics: goal.metrics, history: goal.history } : GOAL_EXTRAS),
     };
   }, [goal, preset, title, note, category, hue, perSession, minutesOk, datesOk, weekdays, startDate, endDate, priority, slot]);
 

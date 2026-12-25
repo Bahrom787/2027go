@@ -1,5 +1,5 @@
 import { YEAR_END, YEAR_START } from './dates';
-import { DEFAULT_SETTINGS, emptyAdmission, emptyKarate, emptyLife, emptySpirit, emptyStudy, TASK_EXTRAS } from './defaults';
+import { DEFAULT_SETTINGS, GOAL_EXTRAS, emptyAdmission, emptyKarate, emptyLife, emptySpirit, emptyStudy, TASK_EXTRAS } from './defaults';
 import type { AppData, Goal, ScheduleEvent, Task } from './types';
 
 export function goal(overrides: Partial<Goal> = {}): Goal {
@@ -17,6 +17,7 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
     slot: 'day',
     section: null,
     createdAt: '2026-12-01T00:00:00.000Z',
+    ...GOAL_EXTRAS,
     ...overrides,
   };
 }
@@ -37,5 +38,5 @@ export function event(overrides: Partial<ScheduleEvent> = {}): ScheduleEvent {
 }
 
 export function dataWith(goals: Goal[], settings: Partial<AppData['settings']> = {}): AppData {
-  return { version: 10, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { version: 11, reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import surahData from '../content/quran/surahs.json';
+import { loadOfficialArabic, SURAHS } from '../content/quran';
 import { clampToYear, isValidISO, minuteOfDay, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
 import { HIJRI_DAYS, hijriDaysBetween, hijriSupported, toHijri } from '../domain/hijri';
 import { METHOD_IDS, MOMENTS, nextPrayer, PLACES, PRAYERS } from '../domain/prayer';
-import { ayahRef, findAyahs, findSurahs, parseQuranText, type QuranText, type Surah } from '../domain/quran';
+import { ayahRef, checkOfficialText, findAyahs, findSurahs, parseQuranText, type QuranText, type Surah } from '../domain/quran';
 import { prayerTimesOn } from '../domain/spirit';
 import { fromMinutes } from '../domain/time';
 import { dayLoad } from '../domain/schedule';
@@ -12,6 +12,7 @@ import type { ImportedText, LifeNote, Spirit, SpiritGoal, SpiritMaterial } from 
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
+import { textFileId } from '../storage/texts';
 import { Field, Segmented } from './controls';
 import { Icon } from './Icon';
 import { Block } from './StudyBits';
@@ -21,9 +22,8 @@ const MODES: readonly Mode[] = ['prayers', 'calendar', 'quran', 'study', 'notes'
 const KINDS: readonly SpiritMaterial['kind'][] = ['book', 'lecture', 'article', 'course', 'other'];
 const STATES: readonly SpiritMaterial['state'][] = ['planned', 'current', 'done'];
 const sessionId = (materialId: string) => `spirit-${materialId}-`;
-const SURAHS = surahData.surahs as unknown as Surah[];
 const PAGE = 40;
-const fileId = (id: string) => `quran:${id}`;
+const fileId = textFileId;
 const zones: string[] = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
 
 function Prayers() {
@@ -207,6 +207,18 @@ function Quran() {
   const { spirit } = data;
   const [texts, setTexts] = useState<Record<string, QuranText>>({});
   const [checked, setChecked] = useState(false);
+  // The embedded Tanzil text, when the build carries the official file and it passes the check.
+  const [official, setOfficial] = useState<QuranText | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadOfficialArabic().then((raw) => {
+      const result = raw === null ? null : checkOfficialText(raw, SURAHS);
+      if (live && result?.ok) setOfficial(result.text);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -266,7 +278,8 @@ function Quran() {
   const surah = open === null ? null : SURAHS[open - 1]!;
   const name = (s: Surah) => (i18n.locale === 'ru' ? s.ru : s.en);
   const found = findSurahs(SURAHS, query);
-  const hits = query.trim().length >= 2 ? spirit.texts.flatMap((item) => (texts[item.id] ? findAyahs(texts[item.id]!, query, 30).map((h) => ({ ...h, from: item.name })) : [])).slice(0, 60) : [];
+  const sources = [...(official && !arabic ? [{ name: t('qur.official'), text: official }] : []), ...spirit.texts.flatMap((item) => (texts[item.id] ? [{ name: item.name, text: texts[item.id]! }] : []))];
+  const hits = query.trim().length >= 2 ? sources.flatMap((source) => findAyahs(source.text, query, 30).map((h) => ({ ...h, from: source.name }))).slice(0, 60) : [];
   const go = (sura: number, aya = 1) => {
     setOpen(sura);
     setShown(Math.max(PAGE, Math.ceil(aya / PAGE) * PAGE));
@@ -275,7 +288,7 @@ function Quran() {
   const bookmarked = (sura: number, aya: number) => spirit.bookmarks.find((b) => b.sura === sura && b.aya === aya);
 
   if (surah) {
-    const ar = arabic ? texts[arabic.id] : undefined;
+    const ar = arabic ? texts[arabic.id] : (official ?? undefined);
     return (
       <article className="panel study-block article">
         <div className="actions">
@@ -291,7 +304,7 @@ function Quran() {
           <p className="ja" lang="ar" dir="rtl">{surah.ar}</p>
           <p className="muted">{[name(surah)[1], t('qur.ayahs', { n: surah.ayahs }), t(surah.meccan ? 'qur.meccan' : 'qur.medinan')].join(' · ')}</p>
         </div>
-        {!ar && translations.length === 0 && <p className="hint">{t('qur.noText')}</p>}
+        {!ar && translations.every((item) => !texts[item.id]) && <p className="hint">{t('qur.noText')}</p>}
         <ol className="ayahs">
           {Array.from({ length: Math.min(shown, surah.ayahs) }, (_, i) => i + 1).map((aya) => {
             const mark = bookmarked(surah.n, aya);
@@ -341,7 +354,10 @@ function Quran() {
           <p className="hint">{t('qur.gentle')}</p>
         </Block>
         <Block title={t('qur.texts')}>
-          {spirit.texts.length === 0 ? <p className="muted">{t('qur.textsEmpty')}</p> : (
+          {official && (
+            <p className="notice">{t(arabic ? 'qur.officialReplaced' : 'qur.officialOn')}</p>
+          )}
+          {spirit.texts.length === 0 ? <p className="muted">{t(official ? 'qur.textsOwnEmpty' : 'qur.textsEmpty')}</p> : (
             <ul className="rows">
               {spirit.texts.map((item) => (
                 <li key={item.id}>
@@ -376,7 +392,7 @@ function Quran() {
             <ul className="rows">
               {hits.map((h) => (
                 <li key={`${h.from}${h.sura}:${h.aya}`}>
-                  <button type="button" className="row-open grow" aria-label={t('qur.openRef', { ref: ayahRef(h.sura, h.aya) })} onClick={() => go(h.sura, h.aya)}>
+                  <button type="button" className="row-open grow" onClick={() => go(h.sura, h.aya)}>
                     <strong>{ayahRef(h.sura, h.aya)} · {name(SURAHS[h.sura - 1]!)[0]}</strong>
                     <span className="clip" dir="auto">{h.text}</span>
                     <span className="muted">{h.from}</span>
@@ -390,7 +406,7 @@ function Quran() {
           <ul className="rows surahs">
             {found.map((s) => (
               <li key={s.n}>
-                <button type="button" className="row-open grow" aria-label={t('qur.openSurah', { n: s.n, name: name(s)[0] })} onClick={() => go(s.n)}>
+                <button type="button" className="row-open grow" onClick={() => go(s.n)}>
                   <strong>{s.n}. {name(s)[0]}</strong>
                   <span className="muted">{[name(s)[1], t('qur.ayahs', { n: s.ayahs }), t(s.meccan ? 'qur.meccan' : 'qur.medinan')].join(' · ')}</span>
                 </button>

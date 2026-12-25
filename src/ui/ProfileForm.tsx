@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
-import { newId } from '../domain/defaults';
+import { GOAL_EXTRAS, newId } from '../domain/defaults';
 import { capacityOn, freeOn, sleepConflictOn, type DayData } from '../domain/day';
 import { fromMinutes, isTime, toMinutes } from '../domain/time';
 import { GOAL_TEMPLATES } from '../domain/templates';
 import type { EventCategory, Goal, Period, Profile, ScheduleEvent, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
-import { EVENT_CATEGORIES, importData } from '../storage/storage';
+import { EVENT_CATEGORIES, importBackup } from '../storage/storage';
+import { restoreTexts } from '../storage/texts';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Icon } from './Icon';
 
@@ -115,6 +116,7 @@ export function ProfileForm({ mode, onDone }: Props) {
       slot: tpl.slot,
       section: null,
       createdAt: new Date().toISOString(),
+      ...GOAL_EXTRAS,
     }));
     dispatch({ type: 'profile/save', profile: draft, goals, events: commitments.map(toEvent) });
     onDone?.();
@@ -123,7 +125,8 @@ export function ProfileForm({ mode, onDone }: Props) {
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const imported = importData(await file.text());
+      const { data: imported, texts } = importBackup(await file.text());
+      await restoreTexts(imported, texts, data.spirit.texts);
       dispatch({ type: 'data/replace', data: { ...imported, onboarded: true } });
     } catch {
       setError(t('settings.importBad'));

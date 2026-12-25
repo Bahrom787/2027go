@@ -154,7 +154,7 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
             {(id) => (
               <select id={id} value={goalId} onChange={(e) => setGoalId(e.target.value)}>
                 <option value="">{t('task.noGoal')}</option>
-                {data.goals.map((goal) => (
+                {data.goals.filter((goal) => goal.state === 'active' || goal.id === goalId).map((goal) => (
                   <option key={goal.id} value={goal.id}>
                     {goal.title}
                   </option>

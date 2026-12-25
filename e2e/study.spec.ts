@@ -155,7 +155,7 @@ test('a topic keeps a summary, subtopics and assignments; assignment results sho
   const topics = block(app, 'Темы');
   await topics.getByRole('textbox', { name: 'Новая тема' }).fill('Quadratics');
   await topics.getByRole('button', { name: 'Добавить', exact: true }).click();
-  await topics.getByRole('button', { name: 'Открыть тему: Quadratics' }).click();
+  await topics.getByRole('button', { name: /^Quadratics/ }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByLabel('Конспект').fill('Дискриминант: b² − 4ac. Вершина: x = −b / 2a.');
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).first().click();
@@ -191,7 +191,7 @@ test('a topic keeps a summary, subtopics and assignments; assignment results sho
   await saved(app);
   await app.reload();
   await pick(app, 'SAT');
-  await block(app, 'Темы').getByRole('button', { name: 'Открыть тему: Quadratics' }).click();
+  await block(app, 'Темы').getByRole('button', { name: /^Quadratics/ }).click();
   await expect(app.getByRole('dialog').getByLabel('Конспект')).toHaveValue('Дискриминант: b² − 4ac. Вершина: x = −b / 2a.');
   await app.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).last().click();
 

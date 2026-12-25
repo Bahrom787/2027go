@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Spirit } from '../src/domain/types';
 import { expect, expectNoSidewaysScroll, openCalendar, openView, saved as waitSaved, test } from './support';
@@ -152,7 +152,7 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
   await expect(block(app, 'Чтение')).toContainText('Откройте суру');
   await list.getByRole('searchbox').fill('фатиха');
   await expect(list.locator('.surahs > li')).toHaveCount(1);
-  await list.getByRole('button', { name: 'Открыть суру 1: Аль-Фатиха' }).click();
+  await list.getByRole('button', { name: /^1\. Аль-Фатиха/ }).click();
 
   // Without a text the surah still has its ayahs to mark.
   const surah = app.locator('article.article');
@@ -183,9 +183,9 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
 
   // Search looks through the texts too: Arabic is found without vowel marks.
   await list.getByRole('searchbox').fill('نص 2:255');
-  await expect(list.getByRole('button', { name: 'Открыть аят 2:255' })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^2:255 · / })).toBeVisible();
   await list.getByRole('searchbox').fill('перевод аята 36:1');
-  await list.getByRole('button', { name: 'Открыть аят 36:1' }).first().click();
+  await list.getByRole('button', { name: /^36:1 · / }).first().click();
   await expect(surah.getByRole('heading', { level: 2 })).toHaveText('Йа, син');
   await expect(surah.locator('.ayah-ar').first()).toHaveText('نَصٌّ 36:1');
   await expect(surah.locator('.ayah-ar').first()).toHaveAttribute('dir', 'rtl');
@@ -239,12 +239,68 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
   await pick(app, 'Духовное');
   await pick(app, 'Коран');
   await expect(texts.locator('.rows > li')).toContainText('файла нет на этом устройстве');
-  await expect(texts).toContainText('не входят в файл резервной копии');
+  await expect(texts).toContainText('входят в файл резервной копии');
+});
+
+test('added texts travel in the backup file and come back, word for word, after everything is erased', async ({ app }, testInfo) => {
+  await openSpirit(app, 'Коран');
+  const texts = block(app, 'Тексты');
+  const arabic = sampleText('نَصٌّ');
+  await texts.getByLabel('Добавить арабский текст').setInputFiles({ name: 'quran-sample.txt', mimeType: 'text/plain', buffer: arabic });
+  await expect(texts.getByRole('status')).toContainText('Текст «quran-sample» добавлен');
+  await texts.getByLabel('Добавить перевод').setInputFiles({ name: 'perevod.txt', mimeType: 'text/plain', buffer: sampleText('Перевод аята') });
+  await expect(texts.locator('.rows > li')).toHaveCount(2);
+  await block(app, '114 сур').getByRole('button', { name: /^1\. Аль-Фатиха/ }).click();
+  await app.locator('article.article').getByRole('button', { name: 'Запомнить место чтения: 1:4', exact: true }).click();
+
+  await waitSaved(app);
+  await openView(app, 'Настройки');
+  const download = app.waitForEvent('download');
+  await app.getByRole('button', { name: 'Сохранить копию в файл' }).click();
+  const file = testInfo.outputPath('backup.json');
+  await (await download).saveAs(file);
+  const backup = JSON.parse(readFileSync(file, 'utf8')) as { data: { spirit: Spirit }; texts: Record<string, string> };
+  const arabicId = backup.data.spirit.texts.find((x) => x.kind === 'arabic')!.id;
+  // The file holds the text exactly as it was added.
+  expect(backup.texts[arabicId]).toBe(arabic.toString('utf8'));
+  expect(Object.keys(backup.texts)).toHaveLength(2);
+
+  await app.getByRole('button', { name: 'Стереть все данные' }).click();
+  await app.getByRole('button', { name: 'Да, стереть всё' }).click();
+  await expect(app.getByRole('heading', { level: 1, name: 'Настроим 2027 под вас' })).toBeVisible();
+  await app.locator('input[type=file]').setInputFiles(file);
+
+  await openView(app, 'Личное');
+  await pick(app, 'Духовное');
+  await pick(app, 'Коран');
+  await expect(texts.locator('.rows > li')).toHaveCount(2);
+  await expect(texts).not.toContainText('файла нет на этом устройстве');
+  await block(app, 'Чтение').getByRole('button', { name: 'Продолжить чтение' }).click();
+  const surah = app.locator('article.article');
+  await expect(surah.locator('.ayahs > li.here')).toContainText('1:4');
+  await expect(surah.locator('.ayahs > li.here .ayah-ar')).toHaveText('نَصٌّ 1:4');
+  await expect(surah.locator('.ayahs > li.here')).toContainText('Перевод аята 1:4');
+  await surah.locator('summary', { hasText: 'Источник и лицензия текста' }).click();
+  await expect(surah.locator('.notice-text')).toContainText('# License: test');
+
+  // Restoring over existing data asks first and says that the texts come along; a damaged text is refused.
+  const damaged = { ...backup, texts: { ...backup.texts, [arabicId]: 'not a text' } };
+  const bad = testInfo.outputPath('damaged.json');
+  writeFileSync(bad, JSON.stringify(damaged));
+  await openView(app, 'Настройки');
+  await app.locator('input[type=file][accept*="json"]').first().setInputFiles(bad);
+  await expect(app.locator('.confirm')).toContainText('добавленные тексты Корана: 2 из 2');
+  await app.getByRole('button', { name: 'Заменить текущие данные' }).click();
+  await expect(app.getByRole('status').filter({ hasText: 'не прошли проверку' })).toBeVisible();
+  // The refused text is marked in the list; the translation is still there.
+  await openView(app, 'Личное');
+  await pick(app, 'Коран');
+  await expect(texts.locator('.rows > li').filter({ hasText: 'quran-sample' })).toContainText('Арабский текст');
 });
 
 test('notes and bookmarks are private records without scores; the section can be hidden', async ({ app }) => {
   await openSpirit(app, 'Коран');
-  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 36: Йа, син' }).click();
+  await block(app, '114 сур').getByRole('button', { name: /^36\. Йа, син/ }).click();
   await app.locator('article.article').getByRole('button', { name: 'Добавить в закладки: 36:1', exact: true }).click();
   await pick(app, 'Заметки и закладки');
   const marks = block(app, 'Закладки');
@@ -272,7 +328,7 @@ test('notes and bookmarks are private records without scores; the section can be
   await notes.getByRole('button', { name: 'Убрать: Лишняя заметка' }).click();
   await expect(notes.locator('.rows > li')).toHaveCount(1);
   await pick(app, 'Коран');
-  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 36: Йа, син' }).click();
+  await block(app, '114 сур').getByRole('button', { name: /^36\. Йа, син/ }).click();
   const page36 = app.locator('article.article');
   await page36.getByRole('button', { name: 'Добавить в закладки: 36:2', exact: true }).click();
   await page36.getByRole('button', { name: 'Убрать из закладок: 36:2', exact: true }).click();
@@ -382,7 +438,7 @@ test('the spiritual centre fits every width from 320 to 3840 px', async ({ app }
       await expectNoSidewaysScroll(app);
     }
     await pick(app, 'Коран');
-    await block(app, '114 сур').getByRole('button', { name: /Открыть суру 2:/ }).click();
+    await block(app, '114 сур').getByRole('button', { name: /^2\. / }).click();
     await expectNoSidewaysScroll(app);
     await app.locator('article.article').getByRole('button', { name: 'К списку сур' }).click();
     await openView(app, 'Главная');

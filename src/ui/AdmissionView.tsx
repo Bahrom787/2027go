@@ -1,11 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
-  type AdmissionList, canConfirm, COMPARE_MAX, COMPARE_ROWS, type CompareRow, deadlineTaskId, DOC_KINDS, isStale, PROGRAM_FIELDS, programsOf, progressOf, TRACKER_TEMPLATE, upcomingAdmission, wordCount,
+  type AdmissionList, canConfirm, COMPARE_MAX, COMPARE_ROWS, type CompareRow, deadlineTaskId, DOC_KINDS, isStale, PROGRAM_FIELDS, programsOf, progressOf, TRACKER_TEMPLATE, wordCount,
 } from '../domain/admission';
 import { ADMISSION_CHECKED, ADMISSION_YEAR, SEED_KEYS, seedName, seedUniversity } from '../domain/admissionData';
 import { clampToYear, diffDays, isValidISO } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
-import type { Admission, AdmissionItem, ItemStatus, Letter, Program, ProgramField, Sourced, University, Verified } from '../domain/types';
+import type { Admission, AdmissionItem, ItemStatus, Letter, Program, ProgramField, Sourced, Verified } from '../domain/types';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { Field, ProgressBar, Segmented } from './controls';
@@ -669,52 +669,5 @@ export function AdmissionView() {
       )}
       {dialog()}
     </>
-  );
-}
-
-/** The nearest deadlines and how far each application has come, for the home screen. */
-export function AdmissionTile({ onOpen }: { onOpen: () => void }) {
-  const { data, today, i18n } = useStore();
-  const { t } = i18n;
-  const { admission } = data;
-  const next = upcomingAdmission(admission, today).slice(0, 3);
-  return (
-    <div className="tile-inner">
-      <header>
-        <h2 id="tile-admission">{t('widget.admission')}</h2>
-        <button type="button" className="link" onClick={onOpen}>
-          {t('adm.open')}
-        </button>
-      </header>
-      {admission.universities.length === 0 ? (
-        <p className="muted">{t('adm.tileEmpty')}</p>
-      ) : (
-        <>
-          {next.length === 0 ? (
-            <p className="muted">{t('adm.tileNoDeadlines')}</p>
-          ) : (
-            <ul className="agenda-list">
-              {next.map(({ deadline, university, days }) => (
-                <li key={deadline.id}>
-                  <span className="agenda-time">{i18n.date(deadline.date, { day: 'numeric', month: 'short' })}</span>
-                  <span>
-                    {university.name}: {deadline.title}
-                    <span className="muted"> · {days === 0 ? t('adm.todayIs') : t('adm.daysLeft', { n: days })}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {admission.universities.map((u: University) => {
-            const p = progressOf(admission, u.id);
-            return (
-              <p key={u.id} className="muted">
-                {u.name}: {p.total > 0 ? t('adm.progress', { done: p.done, total: p.total }) : t('adm.progressNone')}
-              </p>
-            );
-          })}
-        </>
-      )}
-    </div>
   );
 }

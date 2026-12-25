@@ -91,7 +91,8 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
     (weekLoad.get(weekStart(date)) ?? 0) + goal.minutesPerSession <= weekLimit;
 
   // Pass 1: put every session on the day its weekly pattern asks for.
-  const goals = [...input.goals].sort(byPriority);
+  // Paused, reached and archived goals get no sessions: their time goes back to the person.
+  const goals = input.goals.filter((g) => g.state === 'active').sort(byPriority);
   const overflow: { goal: Goal; date: ISODate }[] = [];
   for (const date of yearDays()) {
     if (date < from) continue;

@@ -18,7 +18,7 @@ test('encyclopedia: sections of both styles, search, an article with its sources
   await search.getByRole('searchbox').fill('хейан шодан');
   const results = block(app, 'Статьи');
   await expect(results.locator('.rows > li').first()).toContainText('Хэйан Сёдан');
-  await results.getByRole('button', { name: 'Открыть статью: Хэйан Сёдан' }).click();
+  await results.getByRole('button', { name: /^Хэйан Сёдан/ }).first().click();
 
   const article = app.locator('article.article');
   await expect(article.getByRole('heading', { level: 2 })).toHaveText('Хэйан Сёдан');

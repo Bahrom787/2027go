@@ -35,7 +35,7 @@ async function openCalendar(user: ReturnType<typeof userEvent.setup>, mode: 'Д�
 async function addGoal(title: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Цели' }));
-  await user.click(screen.getByRole('button', { name: 'Новая цель' }));
+  await user.click(await screen.findByRole('button', { name: 'Новая цель' }));
   const dialog = screen.getByRole('dialog');
   await user.type(within(dialog).getByLabelText('Название'), title);
   await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
@@ -67,7 +67,7 @@ describe('the app', () => {
     await user.click(screen.getByRole('button', { name: 'Готово, составить план' }));
 
     await user.click(screen.getByRole('button', { name: 'Цели' }));
-    expect(screen.getByRole('heading', { name: 'Математика' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Математика' })).toBeTruthy();
     // Thursday has no free time left after the commitment, so its sessions moved to the weekend.
     await openCalendar(user, 'Год');
     expect(screen.getByRole('button', { name: '7 января: свободно' })).toBeTruthy();
@@ -79,7 +79,7 @@ describe('the app', () => {
     await start();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Цели' }));
-    await user.click(screen.getByRole('button', { name: 'Новая цель' }));
+    await user.click(await screen.findByRole('button', { name: 'Новая цель' }));
     const dialog = screen.getByRole('dialog');
     // Monday, Wednesday, Friday by 30 minutes, from today (4 January) to the end of the year.
     expect(within(dialog).getByText('Получится 156 занятий, всего 78 ч.')).toBeTruthy();
@@ -103,7 +103,7 @@ describe('the app', () => {
     await openCalendar(user, 'День');
     await user.click(screen.getAllByRole('checkbox', { name: 'Отметить выполненной: Английский' })[0]!);
     await user.click(screen.getByRole('button', { name: 'Цели' }));
-    expect(screen.getByText('1 из 156 занятий')).toBeTruthy();
+    expect(await screen.findByText('1 из 156 занятий')).toBeTruthy();
     expect(screen.getByText('Сделано 30 мин из 78 ч')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Прогресс цели «Английский»' }).getAttribute('aria-valuenow')).toBe('1');
   });
@@ -143,7 +143,7 @@ describe('the app', () => {
     const first = await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
-    await user.click(screen.getByRole('radio', { name: 'English' }));
+    await user.click(await screen.findByRole('radio', { name: 'English' }));
     expect(screen.getByRole('button', { name: 'Goals' })).toBeTruthy();
     first.unmount();
 
@@ -159,7 +159,7 @@ describe('the app', () => {
     await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Пн' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Пн' }));
     await openCalendar(user, 'Год');
     // Monday became a rest day: its session moved to Tuesday.
     expect(screen.getByRole('button', { name: '11 января: свободно' })).toBeTruthy();

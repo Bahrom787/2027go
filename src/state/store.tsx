@@ -11,6 +11,7 @@ import { reduce, type Action } from './reducer';
 
 export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'settings';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
+export type GoalsTab = 'goals' | 'reviews';
 export type LifeTab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate' | 'spirit';
 export type StudyTab = 'overview' | 'sat' | 'ielts' | 'subjects' | 'admission';
 export interface Route {
@@ -39,6 +40,12 @@ interface Store {
   setStudyTab: (tab: StudyTab) => void;
   lifeTab: LifeTab;
   setLifeTab: (tab: LifeTab) => void;
+  goalsTab: GoalsTab;
+  setGoalsTab: (tab: GoalsTab) => void;
+  /** The week or month the reviews page shows. */
+  reviewAt: { kind: 'week' | 'month'; date: ISODate } | null;
+  /** Opens the review of the week or month a date belongs to. */
+  openReview: (kind: 'week' | 'month', date: ISODate) => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -99,7 +106,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     // On start the stored schedule is left exactly as it was saved. Only a goal that has no
     // sessions at all (data from a configuration file or an old version) gets its year planned.
     (stored) =>
-      stored.goals.some((goal) => !stored.tasks.some((task) => task.goalId === goal.id))
+      stored.goals.some((goal) => goal.state === 'active' && !stored.tasks.some((task) => task.goalId === goal.id))
         ? reduce(stored, { type: 'data/replace', data: stored }, todayRef.current)
         : stored,
   );
@@ -124,12 +131,19 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   }, []);
   const [studyTab, setStudyTab] = useState<StudyTab>('overview');
   const [lifeTab, setLifeTab] = useState<LifeTab>('habits');
+  const [goalsTab, setGoalsTab] = useState<GoalsTab>('goals');
+  const [reviewAt, setReviewAt] = useState<{ kind: 'week' | 'month'; date: ISODate } | null>(null);
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
     const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
     setRoute(next);
     const hash = `#/${next.view}/${next.date}/${next.mode}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
     window.scrollTo(0, 0);
+  };
+  const openReview = (kind: 'week' | 'month', date: ISODate) => {
+    setReviewAt({ kind, date });
+    setGoalsTab('reviews');
+    go('goals');
   };
 
   const { settings } = data;
@@ -165,6 +179,6 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab };
+  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

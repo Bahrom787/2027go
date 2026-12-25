@@ -8,6 +8,9 @@ export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], slee
 
 export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
 
+/** What every goal starts with besides its schedule. */
+export const GOAL_EXTRAS = { state: 'active' as const, milestones: [], metrics: [], history: [] };
+
 export const emptySpirit = (): Spirit => ({
   place: null, method: 'mwl', custom: { fajr: 18, isha: 17 }, asr: 'standard', adjust: { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, hijriShift: 0,
   remind: { on: false, before: 10, prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true } }, inCalendar: true, last: null, bookmarks: [], notes: [], goals: [], materials: [], texts: [],
@@ -33,6 +36,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'admission', visible: true, size: 2 },
   { id: 'habits', visible: true, size: 2 },
   { id: 'prayers', visible: true, size: 2 },
+  { id: 'review', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -60,7 +64,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 10, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 11, reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

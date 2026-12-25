@@ -9,7 +9,8 @@ import { fromICS, toICS } from '../domain/ics';
 import { isTime } from '../domain/time';
 import { files } from '../storage/db';
 import { download } from './download';
-import { exportData, importData } from '../storage/storage';
+import { exportData, importBackup } from '../storage/storage';
+import { collectTexts, restoreTexts } from '../storage/texts';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
@@ -35,6 +36,7 @@ export function SettingsView() {
   const [editProfile, setEditProfile] = useState(false);
   const zones = [...new Set(['Asia/Tashkent', settings.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, ...Intl.supportedValuesOf('timeZone')])].filter(isTimeZone);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
+  const [pendingTexts, setPendingTexts] = useState<Record<string, string>>({});
   const [confirmErase, setConfirmErase] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -67,7 +69,7 @@ export function SettingsView() {
     dispatch({ type: 'holidays/set', holidays: next.filter((h) => inYear(h.from) && inYear(h.to) && h.from <= h.to) });
   };
 
-  const saveCopy = () => download(exportData(data), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
+  const saveCopy = async () => download(exportData(data, new Date(), await collectTexts(data)), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
   const saveICS = () => download(toICS(data, settings.timeZone), 'text/calendar', '2027-calendar.ics');
   const readICS = async (file: File | undefined) => {
     if (!file) return;
@@ -93,7 +95,9 @@ export function SettingsView() {
     if (!file) return;
     setMessage(null);
     try {
-      setPendingImport(importData(await file.text()));
+      const backup = importBackup(await file.text());
+      setPendingTexts(backup.texts);
+      setPendingImport(backup.data);
     } catch {
       setPendingImport(null);
       setMessage({ text: t('settings.importBad'), tone: 'error' });
@@ -315,7 +319,7 @@ export function SettingsView() {
         <h2>{t('settings.data')}</h2>
         <p>{t('settings.privacy')}</p>
         <div className="actions">
-          <button type="button" className="button" onClick={saveCopy}>
+          <button type="button" className="button" onClick={() => void saveCopy()}>
             {t('settings.export')}
           </button>
           <button type="button" className="button" onClick={() => fileInput.current?.click()}>
@@ -345,6 +349,7 @@ export function SettingsView() {
         {pendingImport && (
           <div className="confirm" role="alert">
             <p>{t('settings.importConfirm')}</p>
+            {pendingImport.spirit.texts.length > 0 && <p>{t('settings.importTexts', { n: Object.keys(pendingTexts).length, total: pendingImport.spirit.texts.length })}</p>}
             <div className="actions">
               <button type="button" className="button" onClick={() => setPendingImport(null)}>
                 {t('common.cancel')}
@@ -352,14 +357,16 @@ export function SettingsView() {
               <button
                 type="button"
                 className="button primary"
-                onClick={() => {
+                onClick={async () => {
+                  // Texts go back first, so the data never lists a text whose file is still on its way.
+                  const { refused } = await restoreTexts(pendingImport, pendingTexts, data.spirit.texts);
                   dispatch({ type: 'data/replace', data: pendingImport });
                   setLimit(String(pendingImport.settings.dailyLimitMinutes));
                   setReserve(String(pendingImport.settings.reserveMinutes));
                   setWeekly(String(pendingImport.settings.weeklyLimitMinutes));
                   setHolidays(pendingImport.holidays);
                   setPendingImport(null);
-                  setMessage({ text: t('settings.importOk'), tone: 'ok' });
+                  setMessage(refused > 0 ? { text: t('settings.importTextsRefused', { n: refused }), tone: 'error' } : { text: t('settings.importOk'), tone: 'ok' });
                 }}
               >
                 {t('settings.importYes')}

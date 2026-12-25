@@ -44,7 +44,7 @@ npm run dev
 
 3. Откройте в браузере адрес, который покажет команда.
 
-Самая свежая версия до слияния лежит в ветке этапа: после `cd 2027go` выполните `git checkout stage-4c-spiritual`.
+Самая свежая версия до слияния лежит в ветке этапа: после `cd 2027go` выполните `git checkout tz1-goals-reviews`.
 
 ### Команды
 
@@ -75,7 +75,7 @@ docs          техническое задание, матрица требов
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
 - [Источники встроенных материалов](docs/CONTENT_SOURCES.md)
-- [Аудит этапов 1–4](docs/AUDIT_STAGES_1_4.md)
+- [Аудит этапов 1–4](docs/AUDIT_STAGES_1_4.md), [аудит после PR №9](docs/AUDIT_PR9.md)
 - [Дорожная карта](ROADMAP.md)
 - [Фактический прогресс](PROGRESS.md)
 - [История изменений](CHANGELOG.md)

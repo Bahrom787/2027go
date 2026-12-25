@@ -4,7 +4,7 @@ import { seedUniversity } from '../domain/admissionData';
 import { emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
-import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
+import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY, importBackup } from './storage';
 
 function sample() {
   const base = { ...dataWith([goal()], { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 }), events: [event()] };
@@ -59,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(10);
+    expect(v2.version).toBe(11);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -70,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 10, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 11, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -91,7 +91,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'prayers', 'study', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'prayers', 'review', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -180,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 10 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 11 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -337,10 +337,10 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...rest, version: 9, settings: { ...rest.settings, widgets: rest.settings.widgets.filter((w) => w.id !== 'prayers') } }));
     const upgraded = sanitize(old);
     expect(upgraded.spirit).toEqual(emptySpirit());
-    expect(upgraded.version).toBe(10);
+    expect(upgraded.version).toBe(11);
     // Everything the person already had stays as it was; the new tile is added at the end.
     expect({ ...upgraded, settings: { ...upgraded.settings, widgets: [] } }).toEqual({ ...now, settings: { ...now.settings, widgets: [] } });
-    expect(upgraded.settings.widgets.at(-1)?.id).toBe('prayers');
+    expect(upgraded.settings.widgets.map((w) => w.id)).toContain('prayers');
   });
 
   it('keeps spiritual settings, the reading place, bookmarks and notes through save and load and drops what it does not know', async () => {
@@ -375,6 +375,67 @@ describe('storage', () => {
     expect(cleaned.texts).toEqual([{ id: 't', kind: 'translation', name: 'x', addedAt: '2027-01-01' }]);
     // The model has no place for scores or series of days, and none can be brought in from a file.
     expect(Object.keys(cleaned).sort()).toEqual(Object.keys(emptySpirit()).sort());
+  });
+
+  it('upgrades version 10 data: every goal stays active with its schedule untouched, and gains empty stages, indicators and history', () => {
+    const now = sample();
+    expect(now.goals.length).toBeGreaterThan(0);
+    const old = JSON.parse(JSON.stringify({ ...now, version: 10 })) as Record<string, unknown>;
+    delete old.reviews;
+    old.goals = (old.goals as Record<string, unknown>[]).map(({ state, milestones, metrics, history, ...rest }) => rest);
+    old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'review') };
+    const upgraded = sanitize(old);
+    expect(upgraded.version).toBe(11);
+    expect(upgraded.reviews).toEqual([]);
+    expect(upgraded.goals).toEqual(now.goals);
+    expect(upgraded.goals.every((g) => g.state === 'active' && g.milestones.length === 0 && g.metrics.length === 0 && g.history.length === 0)).toBe(true);
+    // Not a single task or setting changes; only the new tile is added.
+    expect(upgraded.tasks).toEqual(now.tasks);
+    expect({ ...upgraded.settings, widgets: [] }).toEqual({ ...now.settings, widgets: [] });
+    expect(upgraded.settings.widgets.at(-1)?.id).toBe('review');
+  });
+
+  it('keeps stages, indicators, goal states and reviews through save and load, and drops what makes no sense', async () => {
+    const now = sample();
+    now.goals[0] = {
+      ...now.goals[0]!, state: 'paused',
+      milestones: [{ id: 'm1', title: 'Пробный экзамен', due: '2027-03-01', weight: 3, done: true, doneAt: '2027-02-20', steps: [{ id: 's1', text: 'Записаться', done: true }] }],
+      metrics: [{ id: 'k1', name: 'Балл', unit: 'баллов', start: 1100, target: 1400, log: [{ date: '2027-01-10', value: 1150 }, { date: '2027-02-10', value: 1230 }] }],
+      history: [{ at: '2027-01-04', kind: 'created', text: '' }, { at: '2027-02-20', kind: 'milestone', text: 'Пробный экзамен' }],
+    };
+    now.reviews = [{ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: 'Выспался', hard: '', next: 'Меньше задач в среду', savedAt: '2027-01-10' }, { id: 'm-2027-01', kind: 'month', start: '2027-01-01', good: '', hard: 'Устал', next: '', savedAt: '2027-02-01' }];
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+    const cleaned = sanitize({
+      ...now,
+      goals: [{
+        ...now.goals[0], state: 'failed',
+        milestones: [{ id: 'a', title: ' ' }, { id: 'b', title: 'Этап', due: '2028-01-01', weight: 99, done: false, doneAt: '2027-02-02', steps: [{ id: 'x', text: '' }] }, { id: 'b', title: 'Повтор' }],
+        metrics: [{ id: 'k', name: 'Балл', start: 'x', target: 5 }, { id: 'l', name: 'Слова', unit: 7, start: 0, target: 100, log: [{ date: 'вчера', value: 1 }, { date: '2027-02-02', value: 'много' }, { date: '2027-03-01', value: 40 }, { date: '2027-02-01', value: 20 }] }],
+        history: [{ at: 'never', kind: 'paused' }, { at: '2027-01-04', kind: 'punished', text: 5 }],
+      }],
+      reviews: [{ kind: 'week', start: '2027-01-05', good: 'x' }, { kind: 'month', start: '2027-01-15' }, { kind: 'week', start: '2027-01-04', good: 1, score: 9 }, { kind: 'week', start: '2027-01-04', good: 'дубль' }],
+    });
+    expect(cleaned.goals[0]).toMatchObject({ state: 'active', milestones: [{ id: 'b', title: 'Этап', due: null, weight: 5, done: false, doneAt: null, steps: [] }], metrics: [{ id: 'l', name: 'Слова', unit: '', log: [{ date: '2027-02-01', value: 20 }, { date: '2027-03-01', value: 40 }] }], history: [{ at: '2027-01-04', kind: 'edited', text: '' }] });
+    // A review belongs to a real week or month and carries only the person's words: no score can be brought in.
+    expect(cleaned.reviews).toEqual([{ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: '', hard: '', next: '', savedAt: '2027-01-04' }]);
+  });
+
+  it('carries added Quran texts in the backup file, word for word, and takes back only the texts the data lists', () => {
+    const now = sample();
+    now.spirit = { ...emptySpirit(), texts: [{ id: 'a', kind: 'arabic', name: 'quran-uthmani', addedAt: '2027-01-04' }, { id: 'b', kind: 'translation', name: 'ru', addedAt: '2027-01-04' }] };
+    const arabic = '1|1|بِسْمِ ٱللَّهِ\r\n# License block';
+    const file = exportData(now, new Date('2027-01-04T05:00:00Z'), { a: arabic, b: 'перевод' });
+    const back = importBackup(file);
+    expect(back.data).toEqual(now);
+    expect(back.texts).toEqual({ a: arabic, b: 'перевод' });
+    // A file without texts stays as before; unknown ids and non-text values are dropped.
+    expect(JSON.parse(exportData(now)).texts).toBeUndefined();
+    expect(importBackup(exportData(now)).texts).toEqual({});
+    const odd = JSON.parse(file);
+    odd.texts = { a: 42, b: 'ok', stranger: 'x' };
+    expect(importBackup(JSON.stringify(odd)).texts).toEqual({ b: 'ok' });
+    expect(importData(file)).toEqual(now);
   });
 
   it('keeps karate records and hidden sections through save and load and drops what it does not know', async () => {
