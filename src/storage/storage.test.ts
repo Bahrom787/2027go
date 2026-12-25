@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
-import { emptyAdmission, emptyKarate, emptyLife } from '../domain/defaults';
+import { emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
@@ -59,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(9);
+    expect(v2.version).toBe(10);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -70,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 9, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 10, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -91,7 +91,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'study', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'prayers', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -180,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 9 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 10 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -327,6 +327,49 @@ describe('storage', () => {
     const { hiddenSections, ...settings } = now.settings;
     expect(hiddenSections).toEqual([]);
     expect(sanitize(JSON.parse(JSON.stringify({ ...rest, settings, version: 8 })))).toEqual(now);
+  });
+
+  it('upgrades version 9 data: the spiritual centre appears with no place, reminders off and nothing imported', () => {
+    const now = sample();
+    const { spirit, ...rest } = now;
+    expect(spirit).toEqual(emptySpirit());
+    expect(spirit).toMatchObject({ place: null, remind: { on: false }, texts: [], bookmarks: [], notes: [], last: null });
+    const old = JSON.parse(JSON.stringify({ ...rest, version: 9, settings: { ...rest.settings, widgets: rest.settings.widgets.filter((w) => w.id !== 'prayers') } }));
+    const upgraded = sanitize(old);
+    expect(upgraded.spirit).toEqual(emptySpirit());
+    expect(upgraded.version).toBe(10);
+    // Everything the person already had stays as it was; the new tile is added at the end.
+    expect({ ...upgraded, settings: { ...upgraded.settings, widgets: [] } }).toEqual({ ...now, settings: { ...now.settings, widgets: [] } });
+    expect(upgraded.settings.widgets.at(-1)?.id).toBe('prayers');
+  });
+
+  it('keeps spiritual settings, the reading place, bookmarks and notes through save and load and drops what it does not know', async () => {
+    const now = sample();
+    now.spirit = {
+      ...emptySpirit(), place: { name: 'Ташкент', lat: 41.2995, lon: 69.2401 }, method: 'custom', custom: { fajr: 15, isha: 15 }, asr: 'hanafi',
+      adjust: { fajr: 2, dhuhr: 0, asr: 0, maghrib: -1, isha: 0 }, hijriShift: 1,
+      remind: { on: true, before: 15, prayers: { fajr: false, dhuhr: true, asr: true, maghrib: true, isha: true } }, inCalendar: false,
+      last: { sura: 2, aya: 255, at: '2027-01-04' },
+      bookmarks: [{ id: 'b', sura: 36, aya: 1, note: 'Вечером', createdAt: '2027-01-04' }],
+      notes: [{ id: 'n', title: 'Мысли', text: 'Текст', updatedAt: '2027-01-04' }],
+      texts: [{ id: 't', kind: 'arabic', name: 'quran-uthmani', addedAt: '2027-01-04' }],
+    };
+    await writeStored(now);
+    expect((await readStored()).data).toEqual(now);
+    const cleaned = sanitize({
+      ...now,
+      spirit: {
+        place: { name: 'x', lat: 120, lon: 10 }, method: 'moon', custom: { fajr: 90, isha: 'x' }, asr: 'other', adjust: { fajr: 500, isha: -7.4 }, hijriShift: 9,
+        remind: { on: 'yes', before: 999, prayers: { fajr: false } }, last: { sura: 115, aya: 1 },
+        bookmarks: [{ id: 'b', sura: 0, aya: 1 }, { id: 'c', sura: 2, aya: 3 }, { id: 'c', sura: 2, aya: 4 }], notes: [{ id: 'n', title: ' ', text: ' ' }], texts: [{ id: 't', kind: 'video', name: 'x' }, { id: 'u', name: ' ' }],
+        score: 100, streak: 7,
+      },
+    }).spirit;
+    expect(cleaned).toMatchObject({ place: null, method: 'mwl', custom: { fajr: 18, isha: 17 }, asr: 'standard', adjust: { fajr: 0, dhuhr: 0, isha: -7 }, hijriShift: 0, remind: { on: false, before: 10, prayers: { fajr: false, dhuhr: true } }, last: null, notes: [] });
+    expect(cleaned.bookmarks.map((x) => [x.id, x.aya])).toEqual([['c', 3]]);
+    expect(cleaned.texts).toEqual([{ id: 't', kind: 'translation', name: 'x', addedAt: '2027-01-01' }]);
+    // The model has no place for scores or series of days, and none can be brought in from a file.
+    expect(Object.keys(cleaned).sort()).toEqual(Object.keys(emptySpirit()).sort());
   });
 
   it('keeps karate records and hidden sections through save and load and drops what it does not know', async () => {

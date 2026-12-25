@@ -164,6 +164,24 @@ describe('reducer', () => {
     expect(data.life.marks).toEqual({});
   });
 
+  it('keeps spiritual settings, the reading place, bookmarks, notes and one Arabic text at a time', () => {
+    let data = reduce(dataWith([]), { type: 'spirit/set', patch: { place: { name: 'Ташкент', lat: 41.3, lon: 69.24 }, asr: 'hanafi' } }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/set', patch: { last: { sura: 1, aya: 5, at: '2027-01-04' } } }, '2027-01-04');
+    expect(data.spirit).toMatchObject({ place: { name: 'Ташкент' }, asr: 'hanafi', method: 'mwl', last: { sura: 1, aya: 5 } });
+    const mark = { id: 'b', sura: 36, aya: 1, note: '', createdAt: '2027-01-04' };
+    data = reduce(data, { type: 'spirit/save', list: 'bookmarks', item: mark }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/save', list: 'bookmarks', item: { ...mark, note: 'Вечером' } }, '2027-01-04');
+    expect(data.spirit.bookmarks).toEqual([{ ...mark, note: 'Вечером' }]);
+    data = reduce(data, { type: 'spirit/save', list: 'texts', item: { id: 'a1', kind: 'arabic', name: 'first', addedAt: '2027-01-04' } }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/save', list: 'texts', item: { id: 't1', kind: 'translation', name: 'ru', addedAt: '2027-01-04' } }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/save', list: 'texts', item: { id: 'a2', kind: 'arabic', name: 'second', addedAt: '2027-01-04' } }, '2027-01-04');
+    expect(data.spirit.texts.map((x) => x.id)).toEqual(['t1', 'a2']);
+    data = reduce(data, { type: 'spirit/delete', list: 'bookmarks', id: 'b' }, '2027-01-04');
+    expect(data.spirit.bookmarks).toEqual([]);
+    // Nothing else in the plan is touched by these records.
+    expect(data.tasks).toEqual([]);
+  });
+
   it('keeps the karate diary, favourites and notes on articles', () => {
     let data = reduce(dataWith([]), { type: 'karate/favorite', key: 'kata/heian-shodan' }, '2027-01-04');
     data = reduce(data, { type: 'karate/favorite', key: 'term:yoi' }, '2027-01-04');

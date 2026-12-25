@@ -2,12 +2,14 @@ import { blocksOn, layoutDay, routineOf, type DayData } from './day';
 import { habitsOn } from './habits';
 import { isOpen } from './tasks';
 import { toMinutes } from './time';
-import type { ISODate, Life, NotifySettings, Task } from './types';
+import { PRAYERS, prayerTimes, utcOffsetOn } from './prayer';
+import { prayerInput } from './spirit';
+import type { ISODate, Life, NotifySettings, Spirit, Task } from './types';
 
 export interface Reminder {
   /** Unique per day, so a reminder is shown once. */
   key: string;
-  kind: 'task' | 'event' | 'windDown' | 'habit';
+  kind: 'task' | 'event' | 'windDown' | 'habit' | 'prayer';
   title: string;
   /** Minute of the day the reminder is due. */
   at: number;
@@ -24,8 +26,16 @@ export function inQuietHours(minute: number, from: string, to: string): boolean 
 }
 
 /** Every reminder of a day, earliest first. Titles of tasks come from `titleOf`. */
-export function remindersOn(data: DayData & { life?: Life }, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
+export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit }, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
   const list: Reminder[] = [];
+  // Prayer reminders are the person's own choice: off until switched on, and each prayer can be left out.
+  if (data.spirit?.remind.on && data.spirit.place && !data.settings.hiddenSections.includes('life.spirit')) {
+    const times = prayerTimes(date, prayerInput(data.spirit, utcOffsetOn(date, data.settings.timeZone)));
+    for (const prayer of PRAYERS) {
+      const at = times[prayer];
+      if (at !== null && data.spirit.remind.prayers[prayer]) list.push({ key: `${date}|p|${prayer}`, kind: 'prayer', title: prayer, at: at - data.spirit.remind.before, start: at });
+    }
+  }
   // A habit reminds at its own time, once, and only while it is still open for the day.
   if (notify.tasks && data.life) {
     for (const { habit, done } of habitsOn(data.life, date)) {

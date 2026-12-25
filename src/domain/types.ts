@@ -168,7 +168,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -557,8 +557,48 @@ export interface Karate {
   awards: Award[];
 }
 
+export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+
+/** A place kept for a later return: a surah and an ayah, with a note of the person's own. */
+export interface QuranBookmark {
+  id: string;
+  sura: number;
+  aya: number;
+  note: string;
+  createdAt: ISODate;
+}
+
+/** A text of the Quran the person brought in themselves: the Arabic text or a translation they may lawfully use. */
+export interface ImportedText {
+  id: string;
+  kind: 'arabic' | 'translation';
+  name: string;
+  addedAt: ISODate;
+}
+
+export interface Spirit {
+  /** Where prayer times are worked out for; null until the person says. */
+  place: { name: string; lat: number; lon: number } | null;
+  method: 'mwl' | 'isna' | 'egypt' | 'makkah' | 'karachi' | 'custom';
+  /** Angles for the method of one's own. */
+  custom: { fajr: number; isha: number };
+  asr: 'standard' | 'hanafi';
+  /** Minutes added to each time by hand, to match the local mosque. */
+  adjust: Record<PrayerName, number>;
+  /** Days the calendar is shifted by, when the local board starts a month on another day. */
+  hijriShift: number;
+  remind: { on: boolean; before: number; prayers: Record<PrayerName, boolean> };
+  /** Show prayer times in the calendar day. */
+  inCalendar: boolean;
+  /** Where the reading stopped. */
+  last: { sura: number; aya: number; at: ISODate } | null;
+  bookmarks: QuranBookmark[];
+  notes: LifeNote[];
+  texts: ImportedText[];
+}
+
 export interface AppData {
-  version: 9;
+  version: 10;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -574,6 +614,7 @@ export interface AppData {
   admission: Admission;
   life: Life;
   karate: Karate;
+  spirit: Spirit;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;
