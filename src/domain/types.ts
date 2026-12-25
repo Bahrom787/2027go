@@ -576,6 +576,25 @@ export interface ImportedText {
   addedAt: ISODate;
 }
 
+/** An aim the person sets for themselves. It is theirs to call reached; nothing counts or grades it. */
+export interface SpiritGoal {
+  id: string;
+  text: string;
+  note: string;
+  reached: boolean;
+}
+
+/** A book, lecture or course the person keeps to study: where it is and how far they are. */
+export interface SpiritMaterial {
+  id: string;
+  title: string;
+  kind: 'book' | 'lecture' | 'article' | 'course' | 'other';
+  /** A link or a place: a shelf, a library, a teacher. */
+  where: string;
+  note: string;
+  state: 'planned' | 'current' | 'done';
+}
+
 export interface Spirit {
   /** Where prayer times are worked out for; null until the person says. */
   place: { name: string; lat: number; lon: number } | null;
@@ -594,6 +613,8 @@ export interface Spirit {
   last: { sura: number; aya: number; at: ISODate } | null;
   bookmarks: QuranBookmark[];
   notes: LifeNote[];
+  goals: SpiritGoal[];
+  materials: SpiritMaterial[];
   texts: ImportedText[];
 }
 

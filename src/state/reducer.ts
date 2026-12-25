@@ -7,7 +7,7 @@ import { type AdmissionList, withoutUniversity } from '../domain/admission';
 import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -39,7 +39,9 @@ export type Action =
   | { type: 'spirit/save'; list: 'bookmarks'; item: QuranBookmark }
   | { type: 'spirit/save'; list: 'notes'; item: LifeNote }
   | { type: 'spirit/save'; list: 'texts'; item: ImportedText }
-  | { type: 'spirit/delete'; list: 'bookmarks' | 'notes' | 'texts'; id: string }
+  | { type: 'spirit/save'; list: 'goals'; item: SpiritGoal }
+  | { type: 'spirit/save'; list: 'materials'; item: SpiritMaterial }
+  | { type: 'spirit/delete'; list: 'bookmarks' | 'notes' | 'texts' | 'goals' | 'materials'; id: string }
   | { type: 'karate/save'; list: 'log'; item: TrainingEntry }
   | { type: 'karate/save'; list: 'advice'; item: CoachNote }
   | { type: 'karate/save'; list: 'gradings'; item: Grading }

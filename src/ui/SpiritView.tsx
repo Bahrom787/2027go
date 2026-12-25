@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import surahData from '../content/quran/surahs.json';
 import { clampToYear, isValidISO, minuteOfDay, YEAR_END, YEAR_START } from '../domain/dates';
-import { newId } from '../domain/defaults';
+import { newId, TASK_EXTRAS } from '../domain/defaults';
 import { HIJRI_DAYS, hijriDaysBetween, toHijri } from '../domain/hijri';
 import { METHOD_IDS, MOMENTS, nextPrayer, PLACES, PRAYERS, prayerTimes, utcOffsetOn } from '../domain/prayer';
 import { ayahRef, findAyahs, findSurahs, parseQuranText, type QuranText, type Surah } from '../domain/quran';
 import { prayerInput } from '../domain/spirit';
 import { fromMinutes } from '../domain/time';
-import type { ImportedText, LifeNote, Spirit } from '../domain/types';
+import { dayLoad } from '../domain/schedule';
+import type { ImportedText, LifeNote, Spirit, SpiritGoal, SpiritMaterial } from '../domain/types';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
@@ -15,8 +16,11 @@ import { Field, Segmented } from './controls';
 import { Icon } from './Icon';
 import { Block } from './StudyBits';
 
-type Mode = 'prayers' | 'calendar' | 'quran' | 'notes';
-const MODES: readonly Mode[] = ['prayers', 'calendar', 'quran', 'notes'];
+type Mode = 'prayers' | 'calendar' | 'quran' | 'study' | 'notes';
+const MODES: readonly Mode[] = ['prayers', 'calendar', 'quran', 'study', 'notes'];
+const KINDS: readonly SpiritMaterial['kind'][] = ['book', 'lecture', 'article', 'course', 'other'];
+const STATES: readonly SpiritMaterial['state'][] = ['planned', 'current', 'done'];
+const sessionId = (materialId: string) => `spirit-${materialId}-`;
 const SURAHS = surahData.surahs as unknown as Surah[];
 const PAGE = 40;
 const fileId = (id: string) => `quran:${id}`;
@@ -458,6 +462,154 @@ function Notes() {
   );
 }
 
+function Study() {
+  const { data, dispatch, today, i18n, limitFor } = useStore();
+  const { t } = i18n;
+  const { spirit } = data;
+  const day = clampToYear(today);
+  const blankGoal = (): SpiritGoal => ({ id: newId(), text: '', note: '', reached: false });
+  const blankMaterial = (): SpiritMaterial => ({ id: newId(), title: '', kind: 'book', where: '', note: '', state: 'planned' });
+  const [goal, setGoal] = useState<SpiritGoal>(blankGoal);
+  const [material, setMaterial] = useState<SpiritMaterial>(blankMaterial);
+  const [plan, setPlan] = useState<{ id: string; date: string; minutes: string; error: string } | null>(null);
+  const editingGoal = spirit.goals.some((g) => g.id === goal.id);
+  const editingMaterial = spirit.materials.some((m) => m.id === material.id);
+  const sessions = (id: string) => data.tasks.filter((x) => x.id.startsWith(sessionId(id)) && x.deletedAt === null && x.date >= day && x.status === 'planned').sort((a, b) => a.date.localeCompare(b.date));
+  const addSession = (m: SpiritMaterial) => {
+    if (!plan) return;
+    const minutes = Math.round(Number(plan.minutes));
+    if (!isValidISO(plan.date) || clampToYear(plan.date) !== plan.date || plan.date < day) return setPlan({ ...plan, error: t('spi.errDate') });
+    if (!(minutes >= 10 && minutes <= 180)) return setPlan({ ...plan, error: t('spi.errMinutes') });
+    // Study never pushes a day over its limit: sleep and rest stay as they are.
+    if (dayLoad(data.tasks, plan.date) + minutes > limitFor(plan.date)) return setPlan({ ...plan, error: t('spi.errFull') });
+    dispatch({
+      type: 'task/add',
+      task: { ...TASK_EXTRAS, id: `${sessionId(m.id)}${newId()}`, goalId: null, title: t('spi.session', { title: m.title }), date: plan.date, minutes, slot: 'day', time: null, status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null },
+    });
+    setPlan(null);
+  };
+  return (
+    <div className="study-grid">
+      <div className="stack">
+        <Block title={t(editingGoal ? 'spi.goalEdit' : 'spi.goalNew')}>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!goal.text.trim()) return;
+              dispatch({ type: 'spirit/save', list: 'goals', item: { ...goal, text: goal.text.trim() } });
+              setGoal(blankGoal());
+            }}
+          >
+            <Field label={t('spi.goalText')}>{(id) => <input id={id} value={goal.text} maxLength={200} onChange={(e) => setGoal({ ...goal, text: e.target.value })} />}</Field>
+            <Field label={t('spi.goalNote')}>{(id) => <textarea id={id} rows={2} maxLength={2000} value={goal.note} onChange={(e) => setGoal({ ...goal, note: e.target.value })} />}</Field>
+            <div className="actions">
+              <button type="submit" className="button primary">{t('spi.goalSave')}</button>
+              {editingGoal && <button type="button" className="button" onClick={() => setGoal(blankGoal())}>{t('common.cancel')}</button>}
+            </div>
+          </form>
+          <p className="hint">{t('spi.goalHint')}</p>
+        </Block>
+        <Block title={t('spi.goals')} meta={spirit.goals.length > 0 ? String(spirit.goals.length) : undefined}>
+          {spirit.goals.length === 0 ? <p className="muted">{t('spi.goalsEmpty')}</p> : (
+            <ul className="rows">
+              {spirit.goals.map((g) => (
+                <li key={g.id}>
+                  <div className="grow">
+                    <strong>{g.text}</strong>
+                    {g.note && <span className="clip">{g.note}</span>}
+                    <label className="inline-check">
+                      <input type="checkbox" checked={g.reached} aria-label={t('spi.goalReachedOf', { text: g.text })} onChange={(e) => dispatch({ type: 'spirit/save', list: 'goals', item: { ...g, reached: e.target.checked } })} />
+                      <span>{t('spi.goalReached')}</span>
+                    </label>
+                  </div>
+                  <button type="button" className="icon-button" aria-label={t('spi.editOf', { text: g.text })} onClick={() => setGoal(g)}><Icon name="edit" size={16} /></button>
+                  <button type="button" className="icon-button" aria-label={t('month.remove', { text: g.text })} onClick={() => dispatch({ type: 'spirit/delete', list: 'goals', id: g.id })}><Icon name="close" size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Block>
+      </div>
+      <div className="stack">
+        <Block title={t(editingMaterial ? 'spi.matEdit' : 'spi.matNew')}>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!material.title.trim()) return;
+              dispatch({ type: 'spirit/save', list: 'materials', item: { ...material, title: material.title.trim(), where: material.where.trim() } });
+              setMaterial(blankMaterial());
+            }}
+          >
+            <Field label={t('spi.matTitle')}>{(id) => <input id={id} value={material.title} maxLength={200} onChange={(e) => setMaterial({ ...material, title: e.target.value })} />}</Field>
+            <div className="row">
+              <Field label={t('spi.matKind')}>
+                {(id) => (
+                  <select id={id} value={material.kind} onChange={(e) => setMaterial({ ...material, kind: e.target.value as SpiritMaterial['kind'] })}>
+                    {KINDS.map((k) => <option key={k} value={k}>{t(`spi.kind.${k}`)}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field label={t('spi.matState')}>
+                {(id) => (
+                  <select id={id} value={material.state} onChange={(e) => setMaterial({ ...material, state: e.target.value as SpiritMaterial['state'] })}>
+                    {STATES.map((k) => <option key={k} value={k}>{t(`spi.state.${k}`)}</option>)}
+                  </select>
+                )}
+              </Field>
+            </div>
+            <Field label={t('spi.matWhere')} hint={t('spi.matWhereHint')}>{(id) => <input id={id} value={material.where} maxLength={500} onChange={(e) => setMaterial({ ...material, where: e.target.value })} />}</Field>
+            <Field label={t('spi.matNote')}>{(id) => <textarea id={id} rows={2} maxLength={2000} value={material.note} onChange={(e) => setMaterial({ ...material, note: e.target.value })} />}</Field>
+            <div className="actions">
+              <button type="submit" className="button primary">{t('spi.matSave')}</button>
+              {editingMaterial && <button type="button" className="button" onClick={() => setMaterial(blankMaterial())}>{t('common.cancel')}</button>}
+            </div>
+          </form>
+          <p className="hint">{t('spi.matHint')}</p>
+        </Block>
+        <Block title={t('spi.materials')} meta={spirit.materials.length > 0 ? String(spirit.materials.length) : undefined}>
+          {spirit.materials.length === 0 ? <p className="muted">{t('spi.materialsEmpty')}</p> : (
+            <ul className="rows">
+              {spirit.materials.map((m) => {
+                const planned = sessions(m.id);
+                return (
+                  <li key={m.id} className="material">
+                    <div className="grow">
+                      <strong>{m.title}</strong>
+                      <span className="muted">{t(`spi.kind.${m.kind}`)} · {t(`spi.state.${m.state}`)}</span>
+                      {m.where && (/^https:\/\/\S+$/.test(m.where) ? <a href={m.where} target="_blank" rel="noopener noreferrer">{m.where}</a> : <span>{m.where}</span>)}
+                      {m.note && <span className="clip">{m.note}</span>}
+                      {planned.length > 0 && <span className="muted">{t('spi.planned', { dates: planned.map((x) => i18n.date(x.date, { day: 'numeric', month: 'long' })).join(', ') })}</span>}
+                      {plan?.id === m.id ? (
+                        <div className="plan-form">
+                          <Field label={t('spi.planDate')}>{(id) => <input id={id} type="date" value={plan.date} onChange={(e) => setPlan({ ...plan, date: e.target.value, error: '' })} />}</Field>
+                          <Field label={t('spi.planMinutes')}>{(id) => <input id={id} type="number" min={10} max={180} step={5} value={plan.minutes} onChange={(e) => setPlan({ ...plan, minutes: e.target.value, error: '' })} />}</Field>
+                          {plan.error && <span className="error" role="alert">{plan.error}</span>}
+                          <div className="actions">
+                            <button type="button" className="button primary small" onClick={() => addSession(m)}>{t('spi.planAdd')}</button>
+                            <button type="button" className="button small" onClick={() => setPlan(null)}>{t('common.cancel')}</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="actions">
+                          <button type="button" className="button small" aria-label={t('spi.planOf', { title: m.title })} onClick={() => setPlan({ id: m.id, date: day, minutes: '30', error: '' })}>{t('spi.plan')}</button>
+                        </div>
+                      )}
+                    </div>
+                    <button type="button" className="icon-button" aria-label={t('spi.editOf', { text: m.title })} onClick={() => setMaterial(m)}><Icon name="edit" size={16} /></button>
+                    <button type="button" className="icon-button" aria-label={t('month.remove', { text: m.title })} onClick={() => dispatch({ type: 'spirit/delete', list: 'materials', id: m.id })}><Icon name="close" size={16} /></button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Block>
+      </div>
+    </div>
+  );
+}
+
 export function SpiritView() {
   const { i18n } = useStore();
   const { t } = i18n;
@@ -470,6 +622,7 @@ export function SpiritView() {
       {mode === 'prayers' && <Prayers />}
       {mode === 'calendar' && <HijriCalendar />}
       {mode === 'quran' && <Quran />}
+      {mode === 'study' && <Study />}
       {mode === 'notes' && <Notes />}
     </>
   );

@@ -352,6 +352,8 @@ describe('storage', () => {
       last: { sura: 2, aya: 255, at: '2027-01-04' },
       bookmarks: [{ id: 'b', sura: 36, aya: 1, note: 'Вечером', createdAt: '2027-01-04' }],
       notes: [{ id: 'n', title: 'Мысли', text: 'Текст', updatedAt: '2027-01-04' }],
+      goals: [{ id: 'g', text: 'Читать вдумчиво', note: '', reached: false }],
+      materials: [{ id: 'm', title: 'Книга', kind: 'book', where: 'Библиотека', note: '', state: 'current' }],
       texts: [{ id: 't', kind: 'arabic', name: 'quran-uthmani', addedAt: '2027-01-04' }],
     };
     await writeStored(now);
@@ -362,11 +364,14 @@ describe('storage', () => {
         place: { name: 'x', lat: 120, lon: 10 }, method: 'moon', custom: { fajr: 90, isha: 'x' }, asr: 'other', adjust: { fajr: 500, isha: -7.4 }, hijriShift: 9,
         remind: { on: 'yes', before: 999, prayers: { fajr: false } }, last: { sura: 115, aya: 1 },
         bookmarks: [{ id: 'b', sura: 0, aya: 1 }, { id: 'c', sura: 2, aya: 3 }, { id: 'c', sura: 2, aya: 4 }], notes: [{ id: 'n', title: ' ', text: ' ' }], texts: [{ id: 't', kind: 'video', name: 'x' }, { id: 'u', name: ' ' }],
+        goals: [{ id: 'g', text: ' ' }, { id: 'h', text: 'Терпение', reached: 'yes', percent: 80 }], materials: [{ id: 'm', title: 'Курс', kind: 'game', state: 'won' }, { id: 'k' }],
         score: 100, streak: 7,
       },
     }).spirit;
     expect(cleaned).toMatchObject({ place: null, method: 'mwl', custom: { fajr: 18, isha: 17 }, asr: 'standard', adjust: { fajr: 0, dhuhr: 0, isha: -7 }, hijriShift: 0, remind: { on: false, before: 10, prayers: { fajr: false, dhuhr: true } }, last: null, notes: [] });
     expect(cleaned.bookmarks.map((x) => [x.id, x.aya])).toEqual([['c', 3]]);
+    expect(cleaned.goals).toEqual([{ id: 'h', text: 'Терпение', note: '', reached: false }]);
+    expect(cleaned.materials).toEqual([{ id: 'm', title: 'Курс', kind: 'other', where: '', note: '', state: 'planned' }]);
     expect(cleaned.texts).toEqual([{ id: 't', kind: 'translation', name: 'x', addedAt: '2027-01-01' }]);
     // The model has no place for scores or series of days, and none can be brought in from a file.
     expect(Object.keys(cleaned).sort()).toEqual(Object.keys(emptySpirit()).sort());

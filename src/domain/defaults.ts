@@ -10,7 +10,7 @@ export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], a
 
 export const emptySpirit = (): Spirit => ({
   place: null, method: 'mwl', custom: { fajr: 18, isha: 17 }, asr: 'standard', adjust: { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, hijriShift: 0,
-  remind: { on: false, before: 10, prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true } }, inCalendar: true, last: null, bookmarks: [], notes: [], texts: [],
+  remind: { on: false, before: 10, prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true } }, inCalendar: true, last: null, bookmarks: [], notes: [], goals: [], materials: [], texts: [],
 });
 
 /** Routine assumed until the person fills the profile in. */

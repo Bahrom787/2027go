@@ -178,6 +178,14 @@ describe('reducer', () => {
     expect(data.spirit.texts.map((x) => x.id)).toEqual(['t1', 'a2']);
     data = reduce(data, { type: 'spirit/delete', list: 'bookmarks', id: 'b' }, '2027-01-04');
     expect(data.spirit.bookmarks).toEqual([]);
+    const aim = { id: 'g', text: 'Читать вдумчиво', note: '', reached: false };
+    data = reduce(data, { type: 'spirit/save', list: 'goals', item: aim }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/save', list: 'goals', item: { ...aim, reached: true } }, '2027-01-04');
+    data = reduce(data, { type: 'spirit/save', list: 'materials', item: { id: 'm', title: 'Книга', kind: 'book', where: '', note: '', state: 'planned' } }, '2027-01-04');
+    expect(data.spirit.goals).toEqual([{ ...aim, reached: true }]);
+    expect(data.spirit.materials).toHaveLength(1);
+    data = reduce(data, { type: 'spirit/delete', list: 'materials', id: 'm' }, '2027-01-04');
+    expect(data.spirit.materials).toEqual([]);
     // Nothing else in the plan is touched by these records.
     expect(data.tasks).toEqual([]);
   });

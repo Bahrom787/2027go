@@ -918,3 +918,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
   .prayer-line li strong { font-size: 0.8125rem; }
   .prayer-line li { padding-inline: 0.15rem; }
 }
+.rows li.material { align-items: flex-start; }
+.rows li.material a { overflow-wrap: anywhere; }
+.plan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem 0.75rem; padding: 0.6rem 0; }
+.plan-form .error, .plan-form .actions { grid-column: 1 / -1; }

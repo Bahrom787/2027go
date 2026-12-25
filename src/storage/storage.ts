@@ -431,6 +431,8 @@ export function spiritFrom(raw: unknown): Spirit {
     last: isRec(r.last) && inQuran(r.last) ? { sura: r.last.sura as number, aya: r.last.aya as number, at: anyDate(r.last.at, YEAR_START) } : null,
     bookmarks: records(r.bookmarks).filter(inQuran).map((x) => ({ id: str(x.id), sura: x.sura as number, aya: x.aya as number, note: str(x.note), createdAt: anyDate(x.createdAt, YEAR_START) })),
     notes: records(r.notes).filter((x) => str(x.title).trim() || str(x.text).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim(), text: str(x.text), updatedAt: anyDate(x.updatedAt, YEAR_START) })),
+    goals: records(r.goals).filter((x) => str(x.text).trim()).map((x) => ({ id: str(x.id), text: str(x.text).trim(), note: str(x.note), reached: x.reached === true })),
+    materials: records(r.materials).filter((x) => str(x.title).trim()).map((x) => ({ id: str(x.id), title: str(x.title).trim(), kind: oneOf(x.kind, ['book', 'lecture', 'article', 'course', 'other'] as const, 'other'), where: str(x.where).trim(), note: str(x.note), state: oneOf(x.state, ['planned', 'current', 'done'] as const, 'planned') })),
     texts: records(r.texts).filter((x) => str(x.name).trim()).map((x) => ({ id: str(x.id), kind: oneOf(x.kind, ['arabic', 'translation'] as const, 'translation'), name: str(x.name).trim(), addedAt: anyDate(x.addedAt, YEAR_START) })),
   };
 }

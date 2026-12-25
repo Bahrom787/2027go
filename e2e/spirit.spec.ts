@@ -242,7 +242,7 @@ test('notes and bookmarks are private records without scores; the section can be
   expect(data.spirit.notes[0]).toMatchObject({ title: 'Мысли после чтения' });
 
   // Nothing in the section counts, ranks or penalises religious practice.
-  for (const mode of ['Намазы', 'Календарь', 'Коран', 'Заметки и закладки']) {
+  for (const mode of ['Намазы', 'Календарь', 'Коран', 'Цели и материалы', 'Заметки и закладки']) {
     await pick(app, mode);
     await expect(app.locator('.study-view')).not.toContainText(/серия|штраф|рейтинг|очк|балл|уровень|пропущен|выполнено \d/i);
   }
@@ -257,6 +257,54 @@ test('notes and bookmarks are private records without scores; the section can be
   expect((await saved(app)).spirit.bookmarks).toHaveLength(1);
 });
 
+test('aims and study materials: private lists, and a study session goes into the schedule only when the day has room', async ({ app }) => {
+  await openSpirit(app, 'Цели и материалы');
+  const aimForm = block(app, 'Новая цель');
+  await aimForm.getByLabel('Чего хочется достичь').fill('Читать вдумчиво каждый вечер');
+  await aimForm.getByRole('button', { name: 'Сохранить цель' }).click();
+  const aims = block(app, 'Духовные цели');
+  await expect(aims.locator('.rows > li')).toContainText('Читать вдумчиво каждый вечер');
+  await aims.getByLabel('Считаю достигнутой: Читать вдумчиво каждый вечер').check();
+  await expect(aimForm).toContainText('не оценивает');
+
+  const form = block(app, 'Новый материал');
+  await form.getByLabel('Название').fill('Книга по сире');
+  await form.getByLabel('Вид').selectOption('book');
+  await form.getByLabel('Где найти').fill('Библиотека мечети');
+  await form.getByRole('button', { name: 'Сохранить материал' }).click();
+  const list = block(app, 'Материалы и план изучения');
+  await expect(list.locator('.rows > li')).toContainText('Книга · хочу изучить');
+  await expect(list.locator('.rows > li')).toContainText('Библиотека мечети');
+
+  // A session longer than the free time of the day is refused, with a plain reason.
+  await list.getByRole('button', { name: 'Запланировать занятие: Книга по сире' }).click();
+  await list.getByLabel('Минут').fill('5');
+  await list.getByRole('button', { name: 'Добавить в расписание' }).click();
+  await expect(list.getByRole('alert')).toContainText('от 10 до 180 минут');
+  await list.getByLabel('День').fill('2027-01-06');
+  await list.getByLabel('Минут').fill('40');
+  await list.getByRole('button', { name: 'Добавить в расписание' }).click();
+  await expect(list.locator('.rows > li')).toContainText('В расписании: 6 января');
+  for (let i = 0; i < 12; i++) {
+    await list.getByRole('button', { name: 'Запланировать занятие: Книга по сире' }).click();
+    await list.getByLabel('День').fill('2027-01-06');
+    await list.getByLabel('Минут').fill('180');
+    await list.getByRole('button', { name: 'Добавить в расписание' }).click();
+    if (await list.getByRole('alert').isVisible()) break;
+  }
+  await expect(list.getByRole('alert')).toContainText('не хватает свободного времени');
+  await list.getByRole('button', { name: 'Отмена' }).click();
+
+  const data = await saved(app);
+  expect(data.spirit.goals[0]).toMatchObject({ text: 'Читать вдумчиво каждый вечер', reached: true });
+  expect(data.spirit.materials[0]).toMatchObject({ title: 'Книга по сире', kind: 'book', where: 'Библиотека мечети', state: 'planned' });
+  await expectNoSidewaysScroll(app);
+
+  // The session is an ordinary task of that day in the calendar.
+  await app.goto('/#/calendar/2027-01-06/day');
+  await expect(app.getByText('Изучение: Книга по сире').first()).toBeVisible();
+});
+
 test('the spiritual centre fits every width from 320 to 3840 px', async ({ app }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'widths are set by hand');
   await openSpirit(app);
@@ -264,7 +312,7 @@ test('the spiritual centre fits every width from 320 to 3840 px', async ({ app }
   for (const width of [320, 390, 768, 1440, 3840]) {
     await app.setViewportSize({ width, height: 900 });
     await openView(app, 'Личное');
-    for (const mode of ['Намазы', 'Календарь', 'Коран', 'Заметки и закладки']) {
+    for (const mode of ['Намазы', 'Календарь', 'Коран', 'Цели и материалы', 'Заметки и закладки']) {
       await pick(app, mode);
       await expectNoSidewaysScroll(app);
     }
