@@ -1,13 +1,14 @@
 {
   "name": "2027go",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "2027 — личный планировщик года: автоматическое расписание, цели и прогресс. Данные хранятся только на устройстве.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "start": "npm run build && vite preview --port 2027 --strictPort",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",

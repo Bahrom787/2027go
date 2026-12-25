@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN } from '../domain/defaults';
 import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -11,6 +11,9 @@ import { files } from '../storage/db';
 import { download } from './download';
 import { exportData, importBackup } from '../storage/storage';
 import { collectTexts, restoreTexts } from '../storage/texts';
+import { clearGithub } from '../integrations/githubStore';
+import { askToPersist, noteBackup, storagePersisted, useBackupAge } from './backup';
+import { IntegrationSettings } from './IntegrationSettings';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
@@ -19,14 +22,15 @@ import { ProfileForm, WeekSummary } from './ProfileForm';
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 
 const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
-  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life'] },
+  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev'] },
   { title: 'nav.study', ids: ['study.sat', 'study.ielts', 'study.subjects', 'study.admission'] },
   { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit'] },
+  { title: 'nav.dev', ids: ['dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio'] },
 ];
-const sectionLabel = (id: string): Key => (id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
+const sectionLabel = (id: string): Key => (id.startsWith('dev.') ? `dev.tab.${id.slice(4)}` : id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
 
 export function SettingsView() {
-  const { data, dispatch, today, i18n } = useStore();
+  const { data, dispatch, today, now, i18n } = useStore();
   const { t } = i18n;
   const { settings } = data;
   const [limit, setLimit] = useState(String(settings.dailyLimitMinutes));
@@ -69,7 +73,16 @@ export function SettingsView() {
     dispatch({ type: 'holidays/set', holidays: next.filter((h) => inYear(h.from) && inYear(h.to) && h.from <= h.to) });
   };
 
-  const saveCopy = async () => download(exportData(data, new Date(), await collectTexts(data)), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
+  const backup = useBackupAge(now);
+  const [kept, setKept] = useState<boolean | null>(null);
+  useEffect(() => {
+    void storagePersisted().then(setKept);
+  }, []);
+  const saveCopy = async () => {
+    download(exportData(data, new Date(), await collectTexts(data)), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
+    await noteBackup(new Date());
+    backup.refresh();
+  };
   const saveICS = () => download(toICS(data, settings.timeZone), 'text/calendar', '2027-calendar.ics');
   const readICS = async (file: File | undefined) => {
     if (!file) return;
@@ -315,9 +328,22 @@ export function SettingsView() {
         </button>
       </section>
 
+      <IntegrationSettings />
+
       <section className="panel">
         <h2>{t('settings.data')}</h2>
         <p>{t('settings.privacy')}</p>
+        <ul className="facts">
+          <li><span className="muted">{t('bk.last')}</span><span>{!backup.ready ? '…' : backup.last ? t('bk.lastOn', { date: i18n.date(todayISO(new Date(backup.last), settings.timeZone), { day: 'numeric', month: 'long' }), n: backup.days ?? 0 }) : t('bk.never')}</span></li>
+          <li><span className="muted">{t('bk.kept')}</span><span>{kept === null ? t('bk.keptUnknown') : t(kept ? 'bk.keptYes' : 'bk.keptNo')}</span></li>
+        </ul>
+        {kept === false && (
+          <div className="actions">
+            <button type="button" className="button small" onClick={() => void askToPersist().then(setKept)}>{t('bk.keep')}</button>
+          </div>
+        )}
+        <p className="hint">{t('bk.hint')}</p>
+        <p className="hint">{t('bk.notInside')}</p>
         <div className="actions">
           <button type="button" className="button" onClick={() => void saveCopy()}>
             {t('settings.export')}
@@ -386,6 +412,7 @@ export function SettingsView() {
                 className="button danger"
                 onClick={() => {
                   void files.clear();
+                  void clearGithub();
                   dispatch({ type: 'data/erase' });
                   setLimit('180');
                   setReserve('180');

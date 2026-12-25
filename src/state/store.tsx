@@ -9,7 +9,8 @@ import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
-export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'settings';
+export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'settings';
+export type DevTab = 'projects' | 'skills' | 'grants' | 'portfolio';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
 export type GoalsTab = 'goals' | 'reviews';
 export type LifeTab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate' | 'spirit';
@@ -34,7 +35,7 @@ interface Store {
   /** Minutes of tasks a given day can take without overload. */
   limitFor: (date: ISODate) => number;
   /** Problems with loading or saving that the person must know about. */
-  storageNotice: 'recovered' | 'saveFailed' | null;
+  storageNotice: 'recovered' | 'saveFailed' | 'otherTab' | null;
   /** The open tab of the study section; kept here so the home screen can open a tab directly. */
   studyTab: StudyTab;
   setStudyTab: (tab: StudyTab) => void;
@@ -42,6 +43,11 @@ interface Store {
   setLifeTab: (tab: LifeTab) => void;
   goalsTab: GoalsTab;
   setGoalsTab: (tab: GoalsTab) => void;
+  devTab: DevTab;
+  setDevTab: (tab: DevTab) => void;
+  /** The project whose page is open in the developer centre; null for the list. */
+  devProject: string | null;
+  openProject: (id: string | null) => void;
   /** The week or month the reviews page shows. */
   reviewAt: { kind: 'week' | 'month'; date: ISODate } | null;
   /** Opens the review of the week or month a date belongs to. */
@@ -56,7 +62,7 @@ export function useStore(): Store {
   return store;
 }
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'settings'];
 const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {
@@ -114,11 +120,45 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
 
   // Writes are queued so they land in order; <html data-saved> tells when the last one is on disk.
   const queue = useRef(Promise.resolve());
+  // Two open tabs each hold their own copy of the data, and the one that saves last would silently undo
+  // the other. So a tab tells the others when it saves; a tab that hears this stops saving and asks to be reloaded.
+  const tab = useRef(`${Date.now()}-${Math.random()}`);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const firstWrite = useRef(true);
+  const outdated = useRef(false);
+  const [otherTab, setOtherTab] = useState(false);
   useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const bus = new BroadcastChannel('2027go');
+    channel.current = bus;
+    bus.onmessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'saved' || event.data.tab === tab.current) return;
+      outdated.current = true;
+      setOtherTab(true);
+    };
+    return () => {
+      channel.current = null;
+      bus.close();
+    };
+  }, []);
+  useEffect(() => {
+    if (outdated.current) return;
+    // Opening the app writes the data as it was read; only a change made here is news for other tabs.
+    const changed = !firstWrite.current;
+    firstWrite.current = false;
     document.documentElement.dataset.saved = 'false';
     queue.current = queue.current.then(async () => {
+      if (outdated.current) return;
       const ok = await writeStored(data);
       setSaveFailed(!ok);
+      if (ok && changed) {
+        // The channel is closed when the app is torn down; a save that lands after that has nobody to tell.
+        try {
+          channel.current?.postMessage({ type: 'saved', tab: tab.current });
+        } catch {
+          channel.current = null;
+        }
+      }
       document.documentElement.dataset.saved = 'true';
     });
   }, [data]);
@@ -132,6 +172,8 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const [studyTab, setStudyTab] = useState<StudyTab>('overview');
   const [lifeTab, setLifeTab] = useState<LifeTab>('habits');
   const [goalsTab, setGoalsTab] = useState<GoalsTab>('goals');
+  const [devTab, setDevTab] = useState<DevTab>('projects');
+  const [devProject, openProject] = useState<string | null>(null);
   const [reviewAt, setReviewAt] = useState<{ kind: 'week' | 'month'; date: ISODate } | null>(null);
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
     const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
@@ -178,7 +220,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const tasksByDate = useMemo(() => groupByDate(scheduled), [scheduled]);
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
-  const storageNotice = saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview };
+  const storageNotice = otherTab ? 'otherTab' : saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
+  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
