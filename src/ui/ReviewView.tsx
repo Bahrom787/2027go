@@ -131,6 +131,16 @@ export function ReviewView() {
           )}
         </Block>
 
+        {facts.projects.length > 0 && (
+          <Block title={t('rv.projects')}>
+            <ul className="facts">
+              {facts.projects.map(({ project, minutes, stages }) => (
+                <Fact key={project.id} name={project.name}>{[minutes > 0 ? i18n.duration(minutes) : '', ...stages.map((title) => t('rv.stageDone', { title }))].filter(Boolean).join(' · ')}</Fact>
+              ))}
+            </ul>
+          </Block>
+        )}
+
         <Block title={t('rv.life')}>
           <ul className="facts">
             <Fact name={t('rv.study')}>{facts.mocks.length + facts.practicesDone === 0 ? t('month.noData') : t('rv.studyN', { mocks: facts.mocks.length, practices: facts.practicesDone })}</Fact>

@@ -5,6 +5,7 @@ import { dayStats, yearPosition } from '../domain/progress';
 import type { Goal, Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
+import { devDates } from '../domain/dev';
 import { milestonesOn } from '../domain/goals';
 import { HabitList } from './HabitList';
 import { PrayerList } from './PrayerList';
@@ -24,6 +25,7 @@ export function DayView() {
   const [form, setForm] = useState<{ task: Task | null } | null>(null);
 
   const stages = milestonesOn(data.goals, route.date);
+  const devDay = data.settings.hiddenSections.includes('dev') ? [] : devDates(data.dev.projects, data.dev.grants, route.date, route.date);
   const goals = new Map(data.goals.map((g) => [g.id, g]));
   const limit = limitFor(date);
   const tasks = tasksByDate.get(date) ?? [];
@@ -118,6 +120,25 @@ export function DayView() {
         )}
         {isRest && <p className="hint">{t('day.rest')}</p>}
       </div>
+
+      {devDay.length > 0 && (
+        <section className="slot">
+          <h2>{t('day.dev')}</h2>
+          <ul className="rows">
+            {devDay.map((item) => (
+              <li key={`${item.kind}${item.title}`}>
+                <span className="grow">
+                  <strong>{item.title}</strong>
+                  <span className="muted">{item.kind === 'stage' ? t('dev.stageOf', { name: item.of }) : t(item.confirmed ? 'gr.deadlineOf' : 'gr.deadlineOfUnconfirmed')}</span>
+                </span>
+                <button type="button" className="button small" onClick={() => go('dev')}>
+                  {t('day.toDev')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {stages.length > 0 && (
         <section className="slot">

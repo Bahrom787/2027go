@@ -21,16 +21,19 @@ interface Props {
   date: ISODate;
   /** A new task starts in the inbox, without a day. */
   inbox?: boolean;
+  /** A new task starts as a task of this project. */
+  projectId?: string | null;
   onClose: () => void;
 }
 
-export function TaskForm({ task, date, inbox = false, onClose }: Props) {
+export function TaskForm({ task, date, inbox = false, projectId: startProject = null, onClose }: Props) {
   const { data, dispatch, i18n, limitFor } = useStore();
   const { t } = i18n;
   // The form edits a copy; attachments are saved at once and read from the live task.
   const live = task ? (data.tasks.find((x) => x.id === task.id) ?? task) : null;
   const [title, setTitle] = useState(task?.title ?? '');
   const [goalId, setGoalId] = useState(task?.goalId ?? '');
+  const [projectId, setProjectId] = useState(task ? (task.projectId ?? '') : (startProject ?? ''));
   const [noDay, setNoDay] = useState(task?.inbox ?? inbox);
   const [day, setDay] = useState(task?.date ?? date);
   const [minutes, setMinutes] = useState(String(task?.minutes ?? 30));
@@ -89,6 +92,7 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
       deadline: deadline || null,
       remindMinutes: remind === '' ? null : Number(remind),
       inbox: noDay,
+      projectId: projectId || null,
     };
     if (task) {
       if (status !== task.status) dispatch({ type: 'task/status', id: task.id, status });
@@ -158,6 +162,18 @@ export function TaskForm({ task, date, inbox = false, onClose }: Props) {
                   <option key={goal.id} value={goal.id}>
                     {goal.title}
                   </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
+        {data.dev.projects.length > 0 && (
+          <Field label={t('task.project')}>
+            {(id) => (
+              <select id={id} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">{t('task.noProject')}</option>
+                {data.dev.projects.filter((p) => p.state === 'active' || p.state === 'idea' || p.id === projectId).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
             )}
