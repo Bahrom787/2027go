@@ -279,7 +279,7 @@ export function TopicsBlock({ section }: { section: string }) {
         <ul className="rows topics">
           {tree.map((x) => (
             <li key={x.id} className={x.parent ? 'sub' : undefined}>
-              <button type="button" className="row-open grow" aria-label={t('st.topicOpen', { title: x.title })} onClick={() => setOpenId(x.id)}>
+              <button type="button" className="row-open grow" onClick={() => setOpenId(x.id)}>
                 <span>{x.title}</span>
                 {marks(x) && <span className="muted">{marks(x)}</span>}
               </button>

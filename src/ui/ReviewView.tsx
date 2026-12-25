@@ -184,7 +184,7 @@ export function ReviewView() {
               const p = periodOf(r.kind, r.start);
               return (
                 <li key={r.id}>
-                  <button type="button" className="row-open grow" aria-label={t('rv.openOf', { title: title(p) })} onClick={() => setPeriod(p)}>
+                  <button type="button" className="row-open grow" onClick={() => setPeriod(p)}>
                     <strong>{title(p)}</strong>
                     <span className="clip">{[r.good, r.hard, r.next].filter(Boolean).join(' · ')}</span>
                   </button>

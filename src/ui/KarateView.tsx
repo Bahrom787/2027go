@@ -221,11 +221,11 @@ function Article({ id, onOpen, onBack }: { id: string; onOpen: (key: string) => 
 }
 
 function ArticleRow({ article, onOpen }: { article: ArticleMeta; onOpen: (key: string) => void }) {
-  const { data, i18n } = useStore();
+  const { data } = useStore();
   const id = articleKey(article);
   return (
     <li>
-      <button type="button" className="row-open grow" aria-label={i18n.t('kar.openOf', { title: article.title })} onClick={() => onOpen(id)}>
+      <button type="button" className="row-open grow" onClick={() => onOpen(id)}>
         <strong>{article.title}{article.titleJa ? ` · ${article.titleJa}` : ''}</strong>
         <span className="muted">{article.summary}</span>
         <Tags article={article} />
@@ -391,7 +391,7 @@ function Timeline({ onOpen }: { onOpen: (key: string) => void }) {
               </span>
             </span>
             {e.link && meta.has(e.link) && (
-              <button type="button" className="button small" aria-label={t('kar.openOf', { title: meta.get(e.link)!.title })} onClick={() => onOpen(e.link!)}>
+              <button type="button" className="button small" aria-label={t('kar.readOf', { title: meta.get(e.link)!.title })} onClick={() => onOpen(e.link!)}>
                 {t('kar.read')}
               </button>
             )}
@@ -622,7 +622,7 @@ function Saved({ onOpen }: { onOpen: (key: string) => void }) {
   const list = (items: ArticleMeta[], empty: Key, extra?: (a: ArticleMeta) => ReactNode) =>
     items.length === 0 ? <p className="muted">{t(empty)}</p> : <ul className="rows">{items.map((a) => extra ? (
       <li key={articleKey(a)}>
-        <button type="button" className="row-open grow" aria-label={t('kar.openOf', { title: a.title })} onClick={() => onOpen(articleKey(a))}>
+        <button type="button" className="row-open grow" onClick={() => onOpen(articleKey(a))}>
           <strong>{a.title}</strong>
           {extra(a)}
         </button>

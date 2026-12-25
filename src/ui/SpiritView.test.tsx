@@ -34,7 +34,7 @@ describe('an embedded Tanzil text', () => {
     await user.click(await screen.findByRole('radio', { name: 'Коран' }));
     expect(await screen.findByText(/Встроен арабский текст проекта Tanzil \(Tanzil Project, tanzil\.net, лицензия Creative Commons Attribution 3\.0\)/)).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Открыть суру 1: Аль-Фатиха' }));
+    await user.click(screen.getByRole('button', { name: /^1\. Аль-Фатиха/ }));
     const page = screen.getByRole('article');
     expect(within(page).getByText('نص 1:1')).toBeTruthy();
     expect(within(page).queryByText(/Текст не добавлен/)).toBeNull();

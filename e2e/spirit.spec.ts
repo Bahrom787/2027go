@@ -152,7 +152,7 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
   await expect(block(app, 'Чтение')).toContainText('Откройте суру');
   await list.getByRole('searchbox').fill('фатиха');
   await expect(list.locator('.surahs > li')).toHaveCount(1);
-  await list.getByRole('button', { name: 'Открыть суру 1: Аль-Фатиха' }).click();
+  await list.getByRole('button', { name: /^1\. Аль-Фатиха/ }).click();
 
   // Without a text the surah still has its ayahs to mark.
   const surah = app.locator('article.article');
@@ -183,9 +183,9 @@ test('the Quran: 114 surahs, a reading place, bookmarks, imported texts, search 
 
   // Search looks through the texts too: Arabic is found without vowel marks.
   await list.getByRole('searchbox').fill('نص 2:255');
-  await expect(list.getByRole('button', { name: 'Открыть аят 2:255' })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^2:255 · / })).toBeVisible();
   await list.getByRole('searchbox').fill('перевод аята 36:1');
-  await list.getByRole('button', { name: 'Открыть аят 36:1' }).first().click();
+  await list.getByRole('button', { name: /^36:1 · / }).first().click();
   await expect(surah.getByRole('heading', { level: 2 })).toHaveText('Йа, син');
   await expect(surah.locator('.ayah-ar').first()).toHaveText('نَصٌّ 36:1');
   await expect(surah.locator('.ayah-ar').first()).toHaveAttribute('dir', 'rtl');
@@ -250,7 +250,7 @@ test('added texts travel in the backup file and come back, word for word, after 
   await expect(texts.getByRole('status')).toContainText('Текст «quran-sample» добавлен');
   await texts.getByLabel('Добавить перевод').setInputFiles({ name: 'perevod.txt', mimeType: 'text/plain', buffer: sampleText('Перевод аята') });
   await expect(texts.locator('.rows > li')).toHaveCount(2);
-  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 1: Аль-Фатиха' }).click();
+  await block(app, '114 сур').getByRole('button', { name: /^1\. Аль-Фатиха/ }).click();
   await app.locator('article.article').getByRole('button', { name: 'Запомнить место чтения: 1:4', exact: true }).click();
 
   await waitSaved(app);
@@ -300,7 +300,7 @@ test('added texts travel in the backup file and come back, word for word, after 
 
 test('notes and bookmarks are private records without scores; the section can be hidden', async ({ app }) => {
   await openSpirit(app, 'Коран');
-  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 36: Йа, син' }).click();
+  await block(app, '114 сур').getByRole('button', { name: /^36\. Йа, син/ }).click();
   await app.locator('article.article').getByRole('button', { name: 'Добавить в закладки: 36:1', exact: true }).click();
   await pick(app, 'Заметки и закладки');
   const marks = block(app, 'Закладки');
@@ -328,7 +328,7 @@ test('notes and bookmarks are private records without scores; the section can be
   await notes.getByRole('button', { name: 'Убрать: Лишняя заметка' }).click();
   await expect(notes.locator('.rows > li')).toHaveCount(1);
   await pick(app, 'Коран');
-  await block(app, '114 сур').getByRole('button', { name: 'Открыть суру 36: Йа, син' }).click();
+  await block(app, '114 сур').getByRole('button', { name: /^36\. Йа, син/ }).click();
   const page36 = app.locator('article.article');
   await page36.getByRole('button', { name: 'Добавить в закладки: 36:2', exact: true }).click();
   await page36.getByRole('button', { name: 'Убрать из закладок: 36:2', exact: true }).click();
@@ -438,7 +438,7 @@ test('the spiritual centre fits every width from 320 to 3840 px', async ({ app }
       await expectNoSidewaysScroll(app);
     }
     await pick(app, 'Коран');
-    await block(app, '114 сур').getByRole('button', { name: /Открыть суру 2:/ }).click();
+    await block(app, '114 сур').getByRole('button', { name: /^2\. / }).click();
     await expectNoSidewaysScroll(app);
     await app.locator('article.article').getByRole('button', { name: 'К списку сур' }).click();
     await openView(app, 'Главная');

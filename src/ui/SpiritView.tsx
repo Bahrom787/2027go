@@ -392,7 +392,7 @@ function Quran() {
             <ul className="rows">
               {hits.map((h) => (
                 <li key={`${h.from}${h.sura}:${h.aya}`}>
-                  <button type="button" className="row-open grow" aria-label={t('qur.openRef', { ref: ayahRef(h.sura, h.aya) })} onClick={() => go(h.sura, h.aya)}>
+                  <button type="button" className="row-open grow" onClick={() => go(h.sura, h.aya)}>
                     <strong>{ayahRef(h.sura, h.aya)} · {name(SURAHS[h.sura - 1]!)[0]}</strong>
                     <span className="clip" dir="auto">{h.text}</span>
                     <span className="muted">{h.from}</span>
@@ -406,7 +406,7 @@ function Quran() {
           <ul className="rows surahs">
             {found.map((s) => (
               <li key={s.n}>
-                <button type="button" className="row-open grow" aria-label={t('qur.openSurah', { n: s.n, name: name(s)[0] })} onClick={() => go(s.n)}>
+                <button type="button" className="row-open grow" onClick={() => go(s.n)}>
                   <strong>{s.n}. {name(s)[0]}</strong>
                   <span className="muted">{[name(s)[1], t('qur.ayahs', { n: s.ayahs }), t(s.meccan ? 'qur.meccan' : 'qur.medinan')].join(' · ')}</span>
                 </button>

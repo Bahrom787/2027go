@@ -264,14 +264,14 @@ test('week and month reviews: numbers from real records, "no data" where there i
   await openCalendar(app, 'Месяц');
   await app.getByRole('button', { name: 'Обзор месяца' }).click();
   await expect(own.getByLabel('Что было трудно')).toHaveValue('Много контрольных');
-  await history.getByRole('button', { name: 'Открыть обзор: 4 января — 10 января' }).click();
+  await history.getByRole('button', { name: /^4 января — 10 января/ }).click();
   await expect(own.getByLabel('Что получилось и что порадовало')).toHaveValue('Выспался и дочитал главу');
   await saved(app);
   await app.reload();
   await openView(app, 'Цели');
   await pick(app, /^Обзоры$/);
   await expect(history.locator('.rows > li')).toHaveCount(2);
-  await history.getByRole('button', { name: 'Открыть обзор: 4 января — 10 января' }).click();
+  await history.getByRole('button', { name: /^4 января — 10 января/ }).click();
   await own.getByRole('button', { name: 'Удалить обзор' }).click();
   await expect(history.locator('.rows > li')).toHaveCount(1);
   await expectNoSidewaysScroll(app);
