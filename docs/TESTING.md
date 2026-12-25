@@ -23,6 +23,8 @@ npm test        # только тесты
 | Миграции данных и базы IndexedDB | покрыто | `storage/storage.test.ts`, `e2e/planning.spec.ts` |
 | Сохранность ручных изменений | покрыто | `domain/part2.test.ts`, `e2e/part2.spec.ts` |
 | Напоминания, тихие часы | покрыто | `domain/part2.test.ts`, `e2e/part2.spec.ts` |
+| Учёба: повторение, баллы, слабые темы, план | покрыто | `domain/study.test.ts`, `e2e/study.spec.ts` |
+| Повторяющиеся задачи | покрыто | `domain/study.test.ts`, `state/reducer.test.ts`, `e2e/study.spec.ts` |
 | Копия, восстановление, повреждённые файлы | покрыто | `storage/storage.test.ts`, `e2e/app.spec.ts` |
 | Локализация | покрыто | `App.test.tsx`, `e2e/app.spec.ts` |
 | Нет скрытых сетевых запросов, нет звука | покрыто | `silence.test.ts`; каждый сценарий `e2e` падает при запросе наружу |
