@@ -8,6 +8,7 @@ import { dayStats, summarize, yearPosition } from '../domain/progress';
 import { dueToday } from '../domain/study';
 import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
+import { AdmissionTile } from './AdmissionView';
 import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
@@ -19,7 +20,7 @@ import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 export function HomeView() {
-  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor } = useStore();
+  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab } = useStore();
   const { t } = i18n;
   const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
   const [quick, setQuick] = useState('');
@@ -78,6 +79,7 @@ export function HomeView() {
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    admission: <AdmissionTile onOpen={() => { setStudyTab('admission'); go('study'); }} />,
     today: (
         <div className="tile-inner">
           <header>
@@ -265,7 +267,7 @@ export function HomeView() {
         <div className="tile-inner">
           <header>
             <h2 id="tile-study">{t('widget.study')}</h2>
-            <button type="button" className="link" onClick={() => go('study')}>
+            <button type="button" className="link" onClick={() => { setStudyTab('overview'); go('study'); }}>
               {t('home.study')}
             </button>
           </header>

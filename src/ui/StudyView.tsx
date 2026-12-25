@@ -4,7 +4,8 @@ import { newId } from '../domain/defaults';
 import { summarize } from '../domain/progress';
 import { dueToday, IELTS_MODULES, IELTS_SECTIONS, ieltsOverall, OFFICIAL, SAT_SECTIONS, satTotal, sectionStats, topicTree } from '../domain/study';
 import type { CatalogSubject, Essay, MockResult } from '../domain/types';
-import { useStore } from '../state/store';
+import { type StudyTab, useStore } from '../state/store';
+import { AdmissionView } from './AdmissionView';
 import { Field, Segmented } from './controls';
 import { GoalForm } from './GoalForm';
 import { Icon } from './Icon';
@@ -13,8 +14,7 @@ import { Block, Source } from './StudyBits';
 import { ReviewPlanner, StudyTransfer, SubjectCatalog } from './StudyTools';
 import { PracticeList, TopicsBlock, WeakList } from './StudyTopics';
 
-type Tab = 'overview' | 'sat' | 'ielts' | 'subjects';
-const TABS: readonly Tab[] = ['overview', 'sat', 'ielts', 'subjects'];
+const TABS: readonly StudyTab[] = ['overview', 'sat', 'ielts', 'subjects', 'admission'];
 /** A small line of results over time. Drawn only when there are at least two results. */
 function Trend({ values }: { values: number[] }) {
   const { i18n } = useStore();
@@ -417,9 +417,8 @@ function Essays() {
 }
 
 export function StudyView() {
-  const { data, dispatch, today, i18n } = useStore();
+  const { data, dispatch, today, i18n, studyTab: tab, setStudyTab: setTab } = useStore();
   const { t } = i18n;
-  const [tab, setTab] = useState<Tab>('overview');
   const [sat, setSat] = useState<(typeof SAT_SECTIONS)[number]>('sat-math');
   const [ielts, setIelts] = useState<(typeof IELTS_SECTIONS)[number]>('ielts-listening');
   const [subjectId, setSubjectId] = useState('');
@@ -630,6 +629,7 @@ export function StudyView() {
           )}
         </>
       )}
+      {tab === 'admission' && <AdmissionView />}
       {reviewing && <ReviewDialog onClose={() => setReviewing(false)} />}
     </section>
   );

@@ -804,3 +804,23 @@ details summary { cursor: pointer; }
 .modal-body h3 { margin-top: 0.5rem; }
 .study-block .actions { align-items: center; }
 .study-block .button { white-space: normal; max-width: 100%; text-align: left; }
+
+/* Stage 3: admission centre */
+.source-line { display: flex; flex-wrap: wrap; gap: 0.15rem 0.6rem; margin: 0.2rem 0 0; font-size: 0.8125rem; color: var(--muted); }
+.source-line a { color: var(--accent); overflow-wrap: anywhere; }
+.mark { padding: 0 0.45rem; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-weight: 550; }
+.mark.ok { background: var(--accent-soft); color: var(--ink); }
+.source-form { display: flex; flex-direction: column; gap: 0.85rem; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-s); min-width: 0; }
+.source-form legend { padding: 0 0.4rem; font-weight: 600; font-size: 0.9375rem; }
+.req-group h3, .study-block > h3 { margin: 0.4rem 0 0; font-size: 0.9375rem; }
+.rows .past strong { color: var(--muted); }
+.rows .grow > .button.small { align-self: flex-start; margin-top: 0.35rem; }
+.pick { display: flex; align-items: flex-start; gap: 0.6rem; width: 100%; cursor: pointer; }
+.pick input { margin-top: 0.3rem; }
+.compare-wrap { overflow-x: auto; max-width: 100%; }
+.compare { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.9375rem; }
+.compare th, .compare td { padding: 0.55rem 0.7rem; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.compare thead th { border-top: 0; font-family: var(--font); }
+.compare tbody th { width: 9.5rem; color: var(--muted); font-weight: 550; }
+.compare .source-line { margin: 0; }
+.compare { table-layout: fixed; }
