@@ -7,7 +7,7 @@ import { type AdmissionList, withoutUniversity } from '../domain/admission';
 import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
-import type { Admission, AppData, CatalogSubject, Habit, JournalEntry, LifeNote, SleepEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
+import type { Admission, AppData, Award, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -34,6 +34,15 @@ export type Action =
   /** Puts the still open occurrences of a repeating task, from a date on, in the trash. */
   | { type: 'series/delete'; seriesId: string; from: ISODate; at: string }
   | StudySave
+  | { type: 'karate/save'; list: 'log'; item: TrainingEntry }
+  | { type: 'karate/save'; list: 'advice'; item: CoachNote }
+  | { type: 'karate/save'; list: 'gradings'; item: Grading }
+  | { type: 'karate/save'; list: 'awards'; item: Award }
+  | { type: 'karate/delete'; list: 'log' | 'advice' | 'gradings' | 'awards'; id: string }
+  /** Saves an article or a term for later, or takes it off the list. */
+  | { type: 'karate/favorite'; key: string }
+  /** The person's own notes on an article; empty text removes them. */
+  | { type: 'karate/note'; key: string; text: string }
   | { type: 'life/save'; list: 'habits'; item: Habit }
   | { type: 'life/save'; list: 'journal'; item: JournalEntry }
   | { type: 'life/save'; list: 'notes'; item: LifeNote }
@@ -130,6 +139,22 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
           t.seriesId === action.seriesId && t.date >= action.from && t.deletedAt === null && t.status !== 'done' ? { ...t, deletedAt: action.at } : t,
         ),
       };
+    case 'karate/save': {
+      const items = data.karate[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      const next = exists ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item];
+      return { ...data, karate: { ...data.karate, [action.list]: next } };
+    }
+    case 'karate/delete':
+      return { ...data, karate: { ...data.karate, [action.list]: (data.karate[action.list] as { id: string }[]).filter((x) => x.id !== action.id) } };
+    case 'karate/favorite': {
+      const has = data.karate.favorites.includes(action.key);
+      return { ...data, karate: { ...data.karate, favorites: has ? data.karate.favorites.filter((k) => k !== action.key) : [...data.karate.favorites, action.key] } };
+    }
+    case 'karate/note': {
+      const { [action.key]: _old, ...rest } = data.karate.notes;
+      return { ...data, karate: { ...data.karate, notes: action.text.trim() ? { ...rest, [action.key]: action.text.trim() } : rest } };
+    }
     case 'life/save': {
       const items = data.life[action.list] as { id: string }[];
       const exists = items.some((x) => x.id === action.item.id);

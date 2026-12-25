@@ -4,7 +4,7 @@ import { TASK_EXTRAS } from './defaults';
 import { countsInPlan, isScheduled } from './tasks';
 import type { AppData, Goal, ISODate, Task, Unplaced } from './types';
 
-export type PlanInput = Pick<AppData, 'goals' | 'tasks' | 'unplaced' | 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'>;
+export type PlanInput = Pick<AppData, 'goals' | 'tasks' | 'unplaced' | 'profile' | 'events' | 'holidays' | 'dayModes' | 'settings'> & { life?: Pick<AppData['life'], 'habits'> };
 
 export interface PlanResult {
   tasks: Task[];

@@ -3,7 +3,7 @@ import { emptyLife } from './defaults';
 import { habitsOn, historyOf, isDueOn, isPaused, marksBetween, marksInWeek, stageOn, toggleMark, withoutHabit } from './habits';
 import type { Habit, Life } from './types';
 
-const habit = (overrides: Partial<Habit> = {}): Habit => ({ id: 'h', title: 'Чтение', note: '', rhythm: { kind: 'daily' }, time: null, remind: false, from: '2027-01-04', pausedFrom: null, pausedUntil: null, archived: false, stages: [], ...overrides });
+const habit = (overrides: Partial<Habit> = {}): Habit => ({ id: 'h', title: 'Чтение', note: '', rhythm: { kind: 'daily' }, time: null, remind: false, minutes: null, from: '2027-01-04', pausedFrom: null, pausedUntil: null, archived: false, stages: [], ...overrides });
 const life = (habits: Habit[], marks: Life['marks'] = {}): Life => ({ ...emptyLife(), habits, marks });
 // 4 January 2027 is a Monday.
 

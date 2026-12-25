@@ -201,6 +201,8 @@ export interface Settings {
   weeklyLimitMinutes: number;
   /** Days of the week kept free from generated sessions. */
   restWeekdays: Weekday[];
+  /** Sections and tabs the person chose not to see, by id: a view (`tasks`) or a tab (`life.sleep`). */
+  hiddenSections: string[];
   /** Minutes of each day kept free of goal sessions: meals, family, rest. */
   reserveMinutes: number;
   /** IANA time zone that decides which day is "today". */
@@ -450,6 +452,8 @@ export interface Habit {
   time: string | null;
   /** Remind at that time. */
   remind: boolean;
+  /** How long it takes, when the person says so; that time then counts in the day's load. */
+  minutes: number | null;
   /** The first day of the habit. */
   from: ISODate;
   /** A pause: the habit asks for nothing from this day to `pausedUntil` (or until resumed). */
@@ -502,8 +506,59 @@ export interface Life {
   showStats: boolean;
 }
 
+export type KarateStyle = 'shotokan' | 'kyokushin' | 'other';
+
+export interface TrainingEntry {
+  id: string;
+  date: ISODate;
+  style: KarateStyle;
+  minutes: number;
+  /** What the session was about. */
+  focus: string;
+  feeling: Level | null;
+  note: string;
+}
+
+/** Something the coach advised; `done` marks it as worked through. */
+export interface CoachNote {
+  id: string;
+  date: ISODate;
+  text: string;
+  done: boolean;
+}
+
+export interface Grading {
+  id: string;
+  date: ISODate;
+  style: KarateStyle;
+  /** The rank as the person's organisation names it, for example "7 кю". */
+  rank: string;
+  organization: string;
+  result: 'planned' | 'passed' | 'later';
+  note: string;
+}
+
+export interface Award {
+  id: string;
+  date: ISODate;
+  title: string;
+  event: string;
+  note: string;
+}
+
+export interface Karate {
+  /** Saved articles (`section/slug`) and terms (`term:id`). */
+  favorites: string[];
+  /** The person's own notes on articles, by article key. */
+  notes: Record<string, string>;
+  log: TrainingEntry[];
+  advice: CoachNote[];
+  gradings: Grading[];
+  awards: Award[];
+}
+
 export interface AppData {
-  version: 8;
+  version: 9;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -518,6 +573,7 @@ export interface AppData {
   study: Study;
   admission: Admission;
   life: Life;
+  karate: Karate;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

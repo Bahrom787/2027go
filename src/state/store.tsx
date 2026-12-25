@@ -132,9 +132,10 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const today = todayISO(new Date(now), settings.timeZone);
   todayRef.current = today;
   const { profile, events, holidays, dayModes } = data;
+  const habits = data.life.habits;
   const limitFor = useMemo(() => {
     // The cache lives as long as the inputs of capacityOn stay the same.
-    const dayData = { profile, events, holidays, dayModes, settings };
+    const dayData = { profile, events, holidays, dayModes, settings, life: { habits } };
     const cache = new Map<ISODate, number>();
     return (date: ISODate) => {
       const known = cache.get(date);
@@ -143,7 +144,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
       cache.set(date, value);
       return value;
     };
-  }, [profile, events, holidays, dayModes, settings]);
+  }, [profile, events, holidays, dayModes, settings, habits]);
   useEffect(() => {
     const root = document.documentElement;
     root.lang = settings.locale;

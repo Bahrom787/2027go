@@ -138,7 +138,7 @@ describe('reducer', () => {
   });
 
   it('keeps habits with their marks, one sleep entry per night, and the choice to hide summaries', () => {
-    const habit = { id: 'h', title: 'Чтение', note: '', rhythm: { kind: 'daily' as const }, time: null, remind: false, from: '2027-01-04', pausedFrom: null, pausedUntil: null, archived: false, stages: [] };
+    const habit = { id: 'h', title: 'Чтение', note: '', rhythm: { kind: 'daily' as const }, time: null, remind: false, minutes: null, from: '2027-01-04', pausedFrom: null, pausedUntil: null, archived: false, stages: [] };
     let data = reduce(dataWith([]), { type: 'life/save', list: 'habits', item: habit }, '2027-01-04');
     data = reduce(data, { type: 'habit/toggle', id: 'h', date: '2027-01-04' }, '2027-01-04');
     data = reduce(data, { type: 'habit/toggle', id: 'h', date: '2027-01-05' }, '2027-01-05');
@@ -162,5 +162,22 @@ describe('reducer', () => {
     data = reduce(data, { type: 'life/delete', list: 'habits', id: 'h' }, '2027-01-06');
     expect(data.life.habits).toEqual([]);
     expect(data.life.marks).toEqual({});
+  });
+
+  it('keeps the karate diary, favourites and notes on articles', () => {
+    let data = reduce(dataWith([]), { type: 'karate/favorite', key: 'kata/heian-shodan' }, '2027-01-04');
+    data = reduce(data, { type: 'karate/favorite', key: 'term:yoi' }, '2027-01-04');
+    data = reduce(data, { type: 'karate/favorite', key: 'kata/heian-shodan' }, '2027-01-04');
+    expect(data.karate.favorites).toEqual(['term:yoi']);
+    data = reduce(data, { type: 'karate/note', key: 'kata/heian-shodan', text: ' 21 движение ' }, '2027-01-04');
+    expect(data.karate.notes).toEqual({ 'kata/heian-shodan': '21 движение' });
+    data = reduce(data, { type: 'karate/note', key: 'kata/heian-shodan', text: '  ' }, '2027-01-04');
+    expect(data.karate.notes).toEqual({});
+    const advice = { id: 'a', date: '2027-01-04', text: 'Ниже стойка', done: false };
+    data = reduce(data, { type: 'karate/save', list: 'advice', item: advice }, '2027-01-04');
+    data = reduce(data, { type: 'karate/save', list: 'advice', item: { ...advice, done: true } }, '2027-01-04');
+    expect(data.karate.advice).toEqual([{ ...advice, done: true }]);
+    data = reduce(data, { type: 'karate/delete', list: 'advice', id: 'a' }, '2027-01-04');
+    expect(data.karate.advice).toEqual([]);
   });
 });
