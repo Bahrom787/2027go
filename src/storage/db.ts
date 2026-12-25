@@ -102,7 +102,7 @@ export async function writeStored(data: AppData): Promise<boolean> {
   }
 }
 
-/** Attachment files live beside the data, keyed by the attachment id. They are not part of backup files. */
+/** Files live beside the data, keyed by id: task attachments (not part of backup files) and added Quran texts (which are). */
 export const files = {
   put: (id: string, file: Blob) => run('readwrite', (store) => store.put(file, id), FILES).then(() => true, () => false),
   get: (id: string) => run<Blob | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined),

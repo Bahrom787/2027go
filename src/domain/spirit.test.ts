@@ -3,7 +3,8 @@ import surahData from '../content/quran/surahs.json';
 import { emptySpirit } from './defaults';
 import { hijriDaysBetween, hijriSupported, toHijri } from './hijri';
 import { METHODS, nextPrayer, prayerTimes, utcOffsetOn } from './prayer';
-import { AYAH_TOTAL, bare, findAyahs, findSurahs, parseQuranText, type Surah } from './quran';
+import { loadOfficialArabic } from '../content/quran';
+import { AYAH_TOTAL, bare, checkOfficialText, findAyahs, findSurahs, parseQuranText, type Surah } from './quran';
 import { remindersOn } from './reminders';
 import { prayerTimesOn } from './spirit';
 import { dataWith } from './testkit';
@@ -134,6 +135,22 @@ describe('the Quran: catalogue and imported texts', () => {
     expect(parseQuranText(withGap, surahs)).toEqual({ ok: false, reason: 'format', line: 4 });
     // Windows line ends and a byte order mark do not get in the way.
     expect(parseQuranText(`\uFEFF${file().replace(/\n/g, '\r\n')}`, surahs).ok).toBe(true);
+  });
+
+  it('shows an embedded text only when it is complete and still carries the Tanzil licence block', () => {
+    const lines = surahs.flatMap((s) => Array.from({ length: s.ayahs }, (_, i) => `${s.n}|${i + 1}|نص ${s.n}:${i + 1}`)).join('\n');
+    const block = ['# PLEASE DO NOT REMOVE OR CHANGE THIS COPYRIGHT BLOCK', '#  Tanzil Quran Text (Uthmani, Version 1.1)', '#  Copyright (C) 2007-2021 Tanzil Project', '#  License: Creative Commons Attribution 3.0', '#  the source (Tanzil Project) and a link to tanzil.net must be given'].join('\n');
+    expect(checkOfficialText(`${lines}\n\n${block}`, surahs).ok).toBe(true);
+    expect(checkOfficialText(lines, surahs)).toEqual({ ok: false, reason: 'notice' });
+    expect(checkOfficialText(`${lines}\n# License: unknown`, surahs)).toEqual({ ok: false, reason: 'notice' });
+    expect(checkOfficialText(`${lines.split('\n').slice(5).join('\n')}\n${block}`, surahs).ok).toBe(false);
+  });
+
+  it('the build carries either no embedded text or one that passes the check', async () => {
+    const raw = await loadOfficialArabic();
+    // Until the owner of the project puts the official file in place there is nothing to check.
+    if (raw !== null) expect(checkOfficialText(raw, surahs).ok).toBe(true);
+    expect(Object.keys(import.meta.glob('../content/quran/tanzil/*.txt')).length).toBeLessThanOrEqual(1);
   });
 
   it('finds surahs by number and name, and ayahs by a word typed without vowel marks', () => {

@@ -563,8 +563,13 @@ export function parseStored(text: string | null): LoadResult & { unreadable: str
   }
 }
 
-export function exportData(data: AppData, now: Date = new Date()): string {
-  return JSON.stringify({ app: EXPORT_MARK, formatVersion: DATA_VERSION, exportedAt: now.toISOString(), data }, null, 2);
+/**
+ * A backup file. `texts` are the Quran texts the person added, by the id of their record, exactly as they
+ * were added: they live outside the data on the device, so they travel in the file beside it.
+ */
+export function exportData(data: AppData, now: Date = new Date(), texts: Record<string, string> = {}): string {
+  const extra = Object.keys(texts).length > 0 ? { texts } : {};
+  return JSON.stringify({ app: EXPORT_MARK, formatVersion: DATA_VERSION, exportedAt: now.toISOString(), data, ...extra }, null, 2);
 }
 
 /** A file with the study centre alone, for moving progress between devices without the rest of the planner. */
@@ -585,7 +590,15 @@ export function importStudy(text: string): Study {
 
 /** Reads a backup or configuration file of any supported format version. Throws when the file is not one. */
 export function importData(text: string): AppData {
+  return importBackup(text).data;
+}
+
+/** Reads a backup with the texts it carries. Only texts that the data lists are taken, and only as plain strings. */
+export function importBackup(text: string): { data: AppData; texts: Record<string, string> } {
   const parsed: unknown = JSON.parse(text);
   if (!isRec(parsed) || parsed.app !== EXPORT_MARK) throw new Error('not-a-backup');
-  return sanitize(parsed.data);
+  const data = sanitize(parsed.data);
+  const texts: Record<string, string> = {};
+  if (isRec(parsed.texts)) for (const item of data.spirit.texts) if (typeof parsed.texts[item.id] === 'string') texts[item.id] = parsed.texts[item.id] as string;
+  return { data, texts };
 }

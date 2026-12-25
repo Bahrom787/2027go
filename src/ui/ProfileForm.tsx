@@ -6,7 +6,8 @@ import { fromMinutes, isTime, toMinutes } from '../domain/time';
 import { GOAL_TEMPLATES } from '../domain/templates';
 import type { EventCategory, Goal, Period, Profile, ScheduleEvent, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
-import { EVENT_CATEGORIES, importData } from '../storage/storage';
+import { EVENT_CATEGORIES, importBackup } from '../storage/storage';
+import { restoreTexts } from '../storage/texts';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Icon } from './Icon';
 
@@ -123,7 +124,8 @@ export function ProfileForm({ mode, onDone }: Props) {
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const imported = importData(await file.text());
+      const { data: imported, texts } = importBackup(await file.text());
+      await restoreTexts(imported, texts, data.spirit.texts);
       dispatch({ type: 'data/replace', data: { ...imported, onboarded: true } });
     } catch {
       setError(t('settings.importBad'));

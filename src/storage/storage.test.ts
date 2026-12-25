@@ -4,7 +4,7 @@ import { seedUniversity } from '../domain/admissionData';
 import { emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
-import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY } from './storage';
+import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY, importBackup } from './storage';
 
 function sample() {
   const base = { ...dataWith([goal()], { locale: 'en', accent: 'plum', dailyLimitMinutes: 120 }), events: [event()] };
@@ -375,6 +375,23 @@ describe('storage', () => {
     expect(cleaned.texts).toEqual([{ id: 't', kind: 'translation', name: 'x', addedAt: '2027-01-01' }]);
     // The model has no place for scores or series of days, and none can be brought in from a file.
     expect(Object.keys(cleaned).sort()).toEqual(Object.keys(emptySpirit()).sort());
+  });
+
+  it('carries added Quran texts in the backup file, word for word, and takes back only the texts the data lists', () => {
+    const now = sample();
+    now.spirit = { ...emptySpirit(), texts: [{ id: 'a', kind: 'arabic', name: 'quran-uthmani', addedAt: '2027-01-04' }, { id: 'b', kind: 'translation', name: 'ru', addedAt: '2027-01-04' }] };
+    const arabic = '1|1|بِسْمِ ٱللَّهِ\r\n# License block';
+    const file = exportData(now, new Date('2027-01-04T05:00:00Z'), { a: arabic, b: 'перевод' });
+    const back = importBackup(file);
+    expect(back.data).toEqual(now);
+    expect(back.texts).toEqual({ a: arabic, b: 'перевод' });
+    // A file without texts stays as before; unknown ids and non-text values are dropped.
+    expect(JSON.parse(exportData(now)).texts).toBeUndefined();
+    expect(importBackup(exportData(now)).texts).toEqual({});
+    const odd = JSON.parse(file);
+    odd.texts = { a: 42, b: 'ok', stranger: 'x' };
+    expect(importBackup(JSON.stringify(odd)).texts).toEqual({ b: 'ok' });
+    expect(importData(file)).toEqual(now);
   });
 
   it('keeps karate records and hidden sections through save and load and drops what it does not know', async () => {

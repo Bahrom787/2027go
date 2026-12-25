@@ -52,6 +52,18 @@ export function parseQuranText(raw: string, surahs: Surah[], kind: 'arabic' | 't
   return { ok: true, text: { ayahs, notice: notice.join('\n') } };
 }
 
+/**
+ * Checks a file that is to be shown as the embedded Tanzil text: it must be complete and must still carry
+ * the block that names the project, the licence and the site. A copy without that block is not shown.
+ */
+export function checkOfficialText(raw: string, surahs: Surah[]): ParseResult | { ok: false; reason: 'notice' } {
+  const parsed = parseQuranText(raw, surahs, 'arabic');
+  if (!parsed.ok) return parsed;
+  const notice = parsed.text.notice;
+  const kept = /Tanzil/.test(notice) && /Creative Commons Attribution 3\.0/.test(notice) && /tanzil\.net/.test(notice);
+  return kept ? parsed : { ok: false, reason: 'notice' };
+}
+
 /** Arabic without the marks of vowels and elongation, so that a word can be found typed plainly. */
 export const bare = (text: string) => text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627');
 
