@@ -1,8 +1,10 @@
-import type { Admission, AppData, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Admission, AppData, Life, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
 export const emptyAdmission = (): Admission => ({ universities: [], programs: [], requirements: [], deadlines: [], scholarships: [], items: [], letters: [] });
+
+export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], sleep: [], notes: [], showStats: true });
 
 /** Routine assumed until the person fills the profile in. */
 export const DEFAULT_ROUTINE: Profile = { wakeTime: '07:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: '' };
@@ -22,6 +24,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'month', visible: true, size: 2 },
   { id: 'study', visible: true, size: 2 },
   { id: 'admission', visible: true, size: 2 },
+  { id: 'habits', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -48,7 +51,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 7, study: emptyStudy(), admission: emptyAdmission(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 8, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

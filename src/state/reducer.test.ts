@@ -136,4 +136,31 @@ describe('reducer', () => {
     data = reduce(data, { type: 'adm/delete', list: 'universities', id: item.universityId }, '2027-01-04');
     expect(data.admission).toEqual(emptyAdmission());
   });
+
+  it('keeps habits with their marks, one sleep entry per night, and the choice to hide summaries', () => {
+    const habit = { id: 'h', title: 'Чтение', note: '', rhythm: { kind: 'daily' as const }, time: null, remind: false, from: '2027-01-04', pausedFrom: null, pausedUntil: null, archived: false, stages: [] };
+    let data = reduce(dataWith([]), { type: 'life/save', list: 'habits', item: habit }, '2027-01-04');
+    data = reduce(data, { type: 'habit/toggle', id: 'h', date: '2027-01-04' }, '2027-01-04');
+    data = reduce(data, { type: 'habit/toggle', id: 'h', date: '2027-01-05' }, '2027-01-05');
+    data = reduce(data, { type: 'habit/toggle', id: 'h', date: '2027-01-04' }, '2027-01-05');
+    data = reduce(data, { type: 'habit/toggle', id: 'ghost', date: '2027-01-04' }, '2027-01-05');
+    expect(data.life.marks).toEqual({ h: ['2027-01-05'] });
+    // Pausing is an ordinary save: the marks made before stay.
+    data = reduce(data, { type: 'life/save', list: 'habits', item: { ...habit, pausedFrom: '2027-01-06' } }, '2027-01-06');
+    expect(data.life.marks.h).toEqual(['2027-01-05']);
+
+    const night = { date: '2027-01-05', bed: '22:30', wake: '06:30', quality: null, napMinutes: 0, note: '' };
+    data = reduce(data, { type: 'sleep/save', entry: night }, '2027-01-05');
+    data = reduce(data, { type: 'sleep/save', entry: { ...night, bed: '23:00' } }, '2027-01-05');
+    data = reduce(data, { type: 'sleep/save', entry: { ...night, date: '2027-01-04' } }, '2027-01-05');
+    expect(data.life.sleep.map((e) => [e.date, e.bed])).toEqual([['2027-01-04', '22:30'], ['2027-01-05', '23:00']]);
+    data = reduce(data, { type: 'sleep/delete', date: '2027-01-04' }, '2027-01-05');
+    expect(data.life.sleep).toHaveLength(1);
+
+    data = reduce(data, { type: 'life/stats', show: false }, '2027-01-05');
+    expect(data.life.showStats).toBe(false);
+    data = reduce(data, { type: 'life/delete', list: 'habits', id: 'h' }, '2027-01-06');
+    expect(data.life.habits).toEqual([]);
+    expect(data.life.marks).toEqual({});
+  });
 });

@@ -9,7 +9,7 @@ import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
-export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'settings';
+export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'settings';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
 export type StudyTab = 'overview' | 'sat' | 'ielts' | 'subjects' | 'admission';
 export interface Route {
@@ -46,7 +46,7 @@ export function useStore(): Store {
   return store;
 }
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'settings'];
 const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {

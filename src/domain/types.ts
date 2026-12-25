@@ -168,7 +168,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -425,8 +425,85 @@ export interface Admission {
   letters: Letter[];
 }
 
+/** How often a habit is meant to happen. */
+export type HabitRhythm =
+  | { kind: 'daily' }
+  | { kind: 'weekdays'; weekdays: Weekday[] }
+  /** A number of times a week, on any days. */
+  | { kind: 'perWeek'; times: number }
+  /** Every N days, counted from the habit's first day. */
+  | { kind: 'interval'; every: number };
+
+/** A step of growing into a habit: from this day on, this is what counts. */
+export interface HabitStage {
+  id: string;
+  from: ISODate;
+  text: string;
+}
+
+export interface Habit {
+  id: string;
+  title: string;
+  note: string;
+  rhythm: HabitRhythm;
+  /** Time of day it is usually done at; null when any time will do. */
+  time: string | null;
+  /** Remind at that time. */
+  remind: boolean;
+  /** The first day of the habit. */
+  from: ISODate;
+  /** A pause: the habit asks for nothing from this day to `pausedUntil` (or until resumed). */
+  pausedFrom: ISODate | null;
+  pausedUntil: ISODate | null;
+  archived: boolean;
+  stages: HabitStage[];
+}
+
+export type Level = 1 | 2 | 3 | 4 | 5;
+
+/** A private entry about how the day felt. Every field is optional and nothing is scored. */
+export interface JournalEntry {
+  id: string;
+  date: ISODate;
+  mood: Level | null;
+  energy: Level | null;
+  stress: string;
+  good: string;
+  gratitude: string;
+  text: string;
+}
+
+/** One night, kept under the date of waking up. */
+export interface SleepEntry {
+  date: ISODate;
+  bed: string;
+  wake: string;
+  quality: Level | null;
+  /** Rest during the day, in minutes. */
+  napMinutes: number;
+  note: string;
+}
+
+export interface LifeNote {
+  id: string;
+  title: string;
+  text: string;
+  updatedAt: ISODate;
+}
+
+export interface Life {
+  habits: Habit[];
+  /** Days each habit was marked as done, by habit id. */
+  marks: Record<string, ISODate[]>;
+  journal: JournalEntry[];
+  sleep: SleepEntry[];
+  notes: LifeNote[];
+  /** The person may switch every summary and chart of this section off. */
+  showStats: boolean;
+}
+
 export interface AppData {
-  version: 7;
+  version: 8;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -440,6 +517,7 @@ export interface AppData {
   templates: DayTemplate[];
   study: Study;
   admission: Admission;
+  life: Life;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;
