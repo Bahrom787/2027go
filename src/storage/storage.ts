@@ -1,17 +1,17 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyData, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, AppData, Attachment, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
-  Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
+  Accent, Admission, AppData, Attachment, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 6;
+export const DATA_VERSION = 7;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -270,6 +270,59 @@ export function studyFrom(raw: unknown): Study {
   };
 }
 
+const webAddress = (v: unknown) => (/^https?:\/\//.test(str(v)) ? str(v) : '');
+
+/** Admission records. A fact stays "confirmed" only while it names its source, the day it was read and the year. */
+export function admissionFrom(raw: unknown): Admission {
+  const r = isRec(raw) ? raw : {};
+  const records = (v: unknown) => {
+    const seen = new Set<string>();
+    return list(v).filter(isRec).filter((x) => str(x.id) !== '' && !seen.has(str(x.id)) && seen.add(str(x.id)));
+  };
+  const universities = records(r.universities)
+    .filter((x) => str(x.name).trim())
+    .map((x) => ({ id: str(x.id), name: str(x.name).trim(), site: webAddress(x.site), country: str(x.country), city: str(x.city), note: str(x.note) }));
+  const known = new Set(universities.map((u) => u.id));
+  const owned = (v: unknown) => records(v).filter((x) => known.has(str(x.universityId)));
+  const sourced = (x: Rec): Sourced => {
+    const source = webAddress(x.source);
+    const checked = isValidISO(x.checked) ? x.checked : null;
+    const year = typeof x.year === 'number' && Number.isInteger(x.year) && x.year >= 2000 && x.year <= 2100 ? x.year : null;
+    return { source, checked, year, status: x.status === 'confirmed' && source !== '' && checked !== null && year !== null ? 'confirmed' : 'unconfirmed' };
+  };
+  return {
+    universities,
+    programs: owned(r.programs)
+      .filter((x) => str(x.title).trim())
+      .map((x) => ({
+        id: str(x.id), universityId: str(x.universityId), title: str(x.title).trim(), unit: str(x.unit),
+        field: oneOf(x.field, ['cs', 'ai', 'se', 'ce', 'robotics', 'eng', 'other'] as const, 'other'),
+        language: oneOf(x.language, ['zh', 'en', 'zh-en', 'other'] as const, 'other'),
+        years: typeof x.years === 'number' && x.years > 0 && x.years <= 12 ? x.years : null,
+        tuition: str(x.tuition), hsk: str(x.hsk), english: str(x.english), csca: str(x.csca), sat: str(x.sat), deadline: str(x.deadline), note: str(x.note), ...sourced(x),
+      })),
+    requirements: owned(r.requirements)
+      .filter((x) => str(x.text).trim())
+      .map((x) => ({ id: str(x.id), universityId: str(x.universityId), kind: oneOf(x.kind, ['eligibility', 'exams', 'english', 'hsk', 'csca', 'sat', 'tuition', 'procedure', 'other'] as const, 'other'), text: str(x.text).trim(), ...sourced(x) })),
+    deadlines: owned(r.deadlines)
+      .filter((x) => str(x.title).trim() && isValidISO(x.date))
+      .map((x) => ({ id: str(x.id), universityId: str(x.universityId), title: str(x.title).trim(), date: x.date as ISODate, note: str(x.note), ...sourced(x) })),
+    scholarships: owned(r.scholarships)
+      .filter((x) => str(x.title).trim())
+      .map((x) => ({ id: str(x.id), universityId: str(x.universityId), kind: oneOf(x.kind, ['scholarship', 'grant'] as const, 'scholarship'), title: str(x.title).trim(), text: str(x.text), ...sourced(x) })),
+    items: owned(r.items)
+      .filter((x) => str(x.title).trim())
+      .map((x) => ({
+        id: str(x.id), universityId: str(x.universityId), group: oneOf(x.group, ['document', 'step'] as const, 'document'),
+        kind: oneOf(x.kind, ['passport', 'diploma', 'translation', 'certificate', 'letter', 'recommendation', 'portfolio', 'application', 'other'] as const, 'other'),
+        title: str(x.title).trim(), state: oneOf(x.state, ['todo', 'progress', 'ready', 'sent'] as const, 'todo'), note: str(x.note), ...sourced(x),
+      })),
+    letters: owned(r.letters)
+      .filter((x) => str(x.title).trim())
+      .map((x) => ({ id: str(x.id), universityId: str(x.universityId), title: str(x.title).trim(), text: str(x.text), targetWords: typeof x.targetWords === 'number' && x.targetWords > 0 && x.targetWords <= 100000 ? Math.round(x.targetWords) : null, updatedAt: anyDate(x.updatedAt, YEAR_START) })),
+  };
+}
+
 function profileFrom(raw: unknown): Profile | null {
   if (!isRec(raw) || !isTime(raw.wakeTime)) return null;
   const hours = typeof raw.sleepTargetHours === 'number' && Number.isFinite(raw.sleepTargetHours) ? raw.sleepTargetHours : 8;
@@ -314,6 +367,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 4 → 5: the study centre appears, empty; goals may be linked to a study section; tasks may belong to a series.
  * - 5 → 6: topics may have subtopics; practice assignments and the editable list of school subjects appear
  *   (defaults come from the sanitising pass).
+ * - 6 → 7: the admission centre appears, empty.
  */
 export function migrate(raw: Rec): Rec {
   let data = raw;
@@ -334,6 +388,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 3) data = { ...data, version: 4, templates: [] };
   if (data.version === 4) data = { ...data, version: 5, study: emptyStudy() };
   if (data.version === 5) data = { ...data, version: 6 };
+  if (data.version === 6) data = { ...data, version: 7, admission: emptyAdmission() };
   return data;
 }
 
@@ -352,8 +407,9 @@ export function sanitize(input: unknown): AppData {
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
   return {
-    version: 6,
+    version: 7,
     study: studyFrom(raw.study),
+    admission: admissionFrom(raw.admission),
     profile: profileFrom(raw.profile),
     onboarded: raw.onboarded === true,
     goals,

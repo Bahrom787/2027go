@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyStudy } from '../domain/defaults';
+import { seedUniversity } from '../domain/admissionData';
+import { emptyAdmission, emptyStudy } from '../domain/defaults';
 import { dataWith, event, goal, task } from '../domain/testkit';
 import { reduce } from './reducer';
 
@@ -118,5 +119,21 @@ describe('reducer', () => {
     expect(data.tasks.map((t) => t.id)).toEqual(['own', 'review:2027-01-05']);
     data = reduce(data, { type: 'study/plan-reviews', tasks: [] }, '2027-01-04');
     expect(data.tasks.map((t) => t.id)).toEqual(['own']);
+  });
+
+  it('adds a university from the catalogue, edits its records and removes it with everything', () => {
+    let n = 0;
+    const records = seedUniversity('tsinghua', 'ru', () => `t${++n}`);
+    let data = reduce(dataWith([]), { type: 'adm/add', records }, '2027-01-04');
+    expect(data.admission.universities.map((u) => u.name)).toEqual(['Tsinghua University']);
+    const item = data.admission.items[0]!;
+    data = reduce(data, { type: 'adm/save', list: 'items', item: { ...item, state: 'ready' } }, '2027-01-04');
+    expect(data.admission.items[0]!.state).toBe('ready');
+    expect(data.admission.items).toHaveLength(records.items.length);
+    data = reduce(data, { type: 'adm/save', list: 'letters', item: { id: 'l', universityId: item.universityId, title: 'Черновик', text: '', targetWords: null, updatedAt: '2027-01-04' } }, '2027-01-04');
+    data = reduce(data, { type: 'adm/delete', list: 'deadlines', id: data.admission.deadlines[0]!.id }, '2027-01-04');
+    expect(data.admission.deadlines).toEqual([]);
+    data = reduce(data, { type: 'adm/delete', list: 'universities', id: item.universityId }, '2027-01-04');
+    expect(data.admission).toEqual(emptyAdmission());
   });
 });

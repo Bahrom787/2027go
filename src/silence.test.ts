@@ -42,7 +42,7 @@ describe('silence and privacy guard', () => {
 
   it('holds web addresses only as source references the person may open with a click', () => {
     // Official sources of exam rules are kept with the data they back. Nothing loads them automatically.
-    const references = [join('src', 'domain', 'study.ts')];
+    const references = [join('src', 'domain', 'study.ts'), join('src', 'domain', 'admissionData.ts')];
     const address = /https?:\/\/(?!www\.w3\.org)/;
     expect(offenders(address, outsideIntegrations).filter((file) => !references.some((ref) => file.endsWith(ref)))).toEqual([]);
   });
