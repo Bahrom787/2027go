@@ -1,7 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within, configure } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+
+// Screens of other sections load on demand; on a cold test run their first load can take longer than a second.
+configure({ asyncUtilTimeout: 5000 });
 
 // Stands in for the official file: the same format and licence block, with made-up words instead of the text.
 vi.mock('../content/quran', async (original) => {

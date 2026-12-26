@@ -266,3 +266,45 @@ test('the editor and the home screen fit every width from 320 px to 4K', async (
     await expectNoSidewaysScroll(app);
   }
 });
+
+test('breadcrumbs name the section and the open tab; a task has a context menu by right click, keyboard or long press', async ({ app }, info) => {
+  await start(app);
+  await openView(app, 'Инструменты');
+  await pick(app, /^Дневник$/);
+  const crumbs = app.getByRole('navigation', { name: 'Где вы находитесь' });
+  await expect(crumbs).toContainText('Главная');
+  await expect(crumbs).toContainText('Инструменты');
+  await expect(crumbs.locator('[aria-current="page"]')).toHaveText('Дневник');
+  await crumbs.getByRole('link', { name: 'Главная' }).click();
+  await expect(app.locator('main[data-screen="home"]')).toBeVisible();
+  await expect(crumbs).toHaveCount(0);
+
+  await app.getByPlaceholder('Что нужно сделать').fill('Сдать реферат');
+  await app.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await openView(app, 'Задачи');
+  await expect(app.getByRole('navigation', { name: 'Где вы находитесь' }).locator('[aria-current="page"]')).toHaveText('Задачи');
+  const card = app.locator('.task-card-main', { hasText: 'Сдать реферат' });
+  const menu = app.getByRole('menu', { name: 'Действия с задачей «Сдать реферат»' });
+  if (info.project.name === 'phone') {
+    const box = (await card.boundingBox())!;
+    await card.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: box.x + 20, clientY: box.y + 10, isPrimary: true });
+    await expect(menu).toBeVisible({ timeout: 3000 });
+  } else {
+    await card.click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await app.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await card.press('Shift+F10');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await app.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Отметить выполненной' })).toBeFocused();
+  }
+  await expect(menu.getByRole('menuitem')).toHaveText(['Открыть и изменить', 'Отметить выполненной', 'Перенести на следующий день', 'В корзину']);
+  await menu.getByRole('menuitem', { name: 'Отметить выполненной' }).click();
+  await expect(app.getByRole('combobox', { name: /Сдать реферат/ })).toHaveValue('done');
+  await card.click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'В архив' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Вернуть в план' })).toBeVisible();
+});

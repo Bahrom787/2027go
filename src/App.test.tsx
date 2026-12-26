@@ -1,8 +1,11 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within, configure } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { readStored } from './storage/db';
+
+// Screens of other sections load on demand; on a cold test run their first load can take longer than a second.
+configure({ asyncUtilTimeout: 5000 });
 
 // Monday, 4 January 2027.
 const NOW = new Date(2027, 0, 4, 10, 0);

@@ -9,6 +9,7 @@ import { useStore } from '../state/store';
 import { files } from '../storage/db';
 import { Segmented } from './controls';
 import { useMore } from './More';
+import { ContextMenu, type MenuItem, useContextMenu } from './ContextMenu';
 import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { STATUSES, TaskForm } from './TaskForm';
@@ -92,6 +93,18 @@ export function TasksView() {
     }
     setSelected([]);
   };
+  const context = useContextMenu<Task>();
+  const menuFor = (task: Task): MenuItem[] => {
+    const next = addDays(task.inbox ? day : task.date, 1);
+    return [
+      { label: t('ctx.open'), run: () => setForm({ task }) },
+      task.status === 'done' ? { label: t('ctx.reopen'), run: () => dispatch({ type: 'task/status', id: task.id, status: 'planned' }) } : { label: t('ctx.done'), run: () => dispatch({ type: 'task/status', id: task.id, status: 'done' }) },
+      ...(isInYear(next) && !task.archived ? [{ label: t('ctx.tomorrow'), run: () => dispatch({ type: 'tasks/move', ids: [task.id], date: next }) }] : []),
+      // Only a finished or cancelled task goes to the archive, as with the buttons of the list.
+      ...(task.archived ? [{ label: t('tasks.unarchive'), run: () => dispatch({ type: 'tasks/archive', ids: [task.id], archived: false }) }] : task.status === 'done' || task.status === 'skipped' ? [{ label: t('ctx.archive'), run: () => dispatch({ type: 'tasks/archive', ids: [task.id], archived: true }) }] : []),
+      { label: t('ctx.trash'), run: () => trash([task.id]), danger: true },
+    ];
+  };
   const purge = (ids: string[]) => {
     for (const task of data.tasks) if (ids.includes(task.id)) for (const a of task.attachments) void files.remove(a.id);
     dispatch({ type: 'tasks/purge', ids });
@@ -122,7 +135,7 @@ export function TasksView() {
             onChange={(e) => setSelected((list) => (e.target.checked ? [...list, task.id] : list.filter((id) => id !== task.id)))}
           />
         )}
-        <button type="button" className="task-card-main" onClick={() => setForm({ task })}>
+        <button type="button" className="task-card-main" aria-keyshortcuts="Shift+F10" onClick={() => setForm({ task })} {...(view === 'trash' ? {} : context.opener(task))}>
           <strong>{name}</strong>
           <span className="task-meta">
             <span>{task.inbox ? t('tasks.noDay') : short(task.date)}</span>
@@ -278,6 +291,7 @@ export function TasksView() {
           {portion.more}
         </>
       )}
+      {context.menu && <ContextMenu label={t('ctx.label', { title: title(context.menu.of) })} items={menuFor(context.menu.of)} at={context.menu.at} onClose={context.close} />}
       {form && <TaskForm task={form.task} date={form.task?.date ?? (view === 'today' ? day : route.date)} inbox={view === 'inbox'} onClose={() => setForm(null)} />}
     </section>
   );

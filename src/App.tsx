@@ -24,6 +24,7 @@ const CalendarView = lazy(() => import('./ui/CalendarView').then((m) => ({ defau
 const TasksView = lazy(() => import('./ui/TasksView').then((m) => ({ default: m.TasksView })));
 const ProfileForm = lazy(() => import('./ui/ProfileForm').then((m) => ({ default: m.ProfileForm })));
 const ToolsView = lazy(() => import('./ui/ToolsView').then((m) => ({ default: m.ToolsView })));
+const Breadcrumbs = lazy(() => import('./ui/Breadcrumbs'));
 const CommandPalette = lazy(() => import('./ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
@@ -170,6 +171,11 @@ function Shell() {
         </ul>
       </nav>
       <main className="main" id="main" tabIndex={-1} data-screen={screen}>
+        {screen !== 'home' && (
+          <Suspense fallback={null}>
+            <Breadcrumbs />
+          </Suspense>
+        )}
         {storageNotice && (
           <div className="notice error storage-notice" role="alert">
             <span>{t(`notice.${storageNotice}`)}</span>
