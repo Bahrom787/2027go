@@ -139,6 +139,9 @@ h2 { font-size: 1.0625rem; font-weight: 650; line-height: 1.3; }
   gap: 2rem;
   padding: 2rem 1rem;
   border-right: 1px solid var(--line);
+  /* On a low or large-type screen the sections still reach: the sidebar scrolls instead of cutting the last ones off. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .nav ul { display: flex; flex-direction: column; gap: 0.25rem; }
 .nav button {
@@ -446,6 +449,7 @@ button.cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
     border-right: 0;
     border-top: 1px solid var(--line);
     background: var(--bg);
+    overflow: visible;
   }
   .brand { display: none; }
   .nav ul { flex-direction: row; }
