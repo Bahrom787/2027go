@@ -142,6 +142,27 @@ describe('three-way merge', () => {
     expect(merged.data.kb.notes[0]!.body).toBe('Мой текст');
   });
 
+  it('a device that changed nothing takes the other device\'s state as it is, and the other way round', () => {
+    const changed = base();
+    changed.tasks = [{ id: 'b', title: 'Чтение, глава 3', date: '2027-01-05' }, { id: 'z', title: 'Новая', date: '2027-01-08' }];
+    changed.settings.hidden = ['dev'];
+    changed.kb.notes = [];
+    expect(mergeData(base(), base(), changed)).toMatchObject({ data: changed, conflicts: [] });
+    expect(mergeData(base(), changed, base())).toMatchObject({ data: changed, conflicts: [] });
+    // Merging again after both sides agree changes nothing.
+    expect(mergeData(changed, changed, changed)).toEqual({ data: changed, conflicts: [], taken: 0, kept: 0 });
+  });
+
+  it('the same change made on both devices is not a conflict', () => {
+    const mine = base();
+    mine.tasks[0]!.title = 'Алгебра, глава 2';
+    mine.tasks = mine.tasks.filter((t) => t.id !== 'b');
+    const theirs = structuredClone(mine);
+    const result = mergeData(base(), mine, theirs);
+    expect(result.conflicts).toEqual([]);
+    expect(result.data).toEqual(mine);
+  });
+
   it('is symmetric where there is no conflict', () => {
     const mine = base();
     mine.tasks.push({ id: 'c', title: 'Каратэ', date: '2027-01-06' });
