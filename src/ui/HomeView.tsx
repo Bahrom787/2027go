@@ -1,5 +1,5 @@
 import { currentReading, dueCards, readPercent } from '../domain/kb';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { fatigueSignal } from '../domain/tools';
 import { local } from '../storage/db';
 import { missedTasks } from '../domain/adaptive';
@@ -22,12 +22,75 @@ import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
 import { DayCell } from './DayCell';
-import { taskTitle } from './DayView';
+import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { useDropDrag } from './useDropDrag';
-import { CarryOverDialog, PlansChanged } from './PlansChanged';
+const PlansChanged = lazy(() => import('./PlansChanged').then((m) => ({ default: m.PlansChanged })));
+const CarryOverDialog = lazy(() => import('./PlansChanged').then((m) => ({ default: m.CarryOverDialog })));
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
+/** Quick capture on the home screen: a thought written here lands in "Thoughts" of the tools. */
+function ThoughtsTile() {
+  const { data, dispatch, today, i18n, openTools } = useStore();
+  const { t } = i18n;
+  const [text, setText] = useState('');
+  const [done, setDone] = useState(false);
+  return (
+    <div className="tile-inner">
+      <h2>{t('widget.thoughts')}</h2>
+      <form
+        className="quick"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          dispatch({ type: 'tools/save', list: 'dump', item: { id: newId(), text: text.trim(), createdAt: clampToYear(today) } });
+          setText('');
+          setDone(true);
+        }}
+      >
+        <input type="text" className="grow" aria-label={t('home.thought')} placeholder={t('home.thought')} maxLength={2000} value={text} onChange={(e) => { setText(e.target.value); setDone(false); }} />
+        <button type="submit" className="button" disabled={!text.trim()}>{t('home.thoughtAdd')}</button>
+      </form>
+      {done && <p className="muted" role="status">{t('home.thoughtSaved')}</p>}
+      <button type="button" className="link" onClick={() => openTools('dump')}>{t('home.thoughts', { n: data.tools.dump.length })}</button>
+    </div>
+  );
+}
+
+/** Layouts of the home screen saved under a name: apply one, keep several, delete what is not needed. */
+function Layouts() {
+  const { data, dispatch, i18n } = useStore();
+  const { t } = i18n;
+  const [name, setName] = useState('');
+  const look = data.settings.look;
+  const save = () => {
+    if (!name.trim() || look.layouts.length >= 10) return;
+    dispatch({ type: 'settings/update', patch: { look: { ...look, layouts: [...look.layouts, { id: newId(), name: name.trim().slice(0, 60), widgets: data.settings.widgets.map((w) => ({ ...w })) }] } } });
+    setName('');
+  };
+  return (
+    <details className="stack sub-form layouts">
+      <summary>{t('home.layouts')}{look.layouts.length > 0 ? ` (${look.layouts.length})` : ''}</summary>
+      <form className="quick" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <input type="text" className="grow" aria-label={t('home.layoutName')} placeholder={t('home.layoutName')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="button" disabled={!name.trim() || look.layouts.length >= 10}>{t('home.layoutSave')}</button>
+      </form>
+      {look.layouts.length > 0 && (
+        <ul className="rows">
+          {look.layouts.map((l) => (
+            <li key={l.id} className="tool-row">
+              <span className="grow">{l.name}</span>
+              <button type="button" className="button small" aria-label={`${t('home.layoutApply')}: ${l.name}`} onClick={() => dispatch({ type: 'settings/update', patch: { widgets: l.widgets.map((w) => ({ ...w })) } })}>{t('home.layoutApply')}</button>
+              <button type="button" className="button small" aria-label={`${t('home.layoutDelete')}: ${l.name}`} onClick={() => dispatch({ type: 'settings/update', patch: { look: { ...look, layouts: look.layouts.filter((x) => x.id !== l.id) } } })}>{t('home.layoutDelete')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">{t('home.layoutsHint')}</p>
+    </details>
+  );
+}
+
 /**
  * Smart Recovery: when today's own records point to tiredness — a low energy mark in the journal or a short night —
  * the home screen offers, once a day, to look at a lighter day. It only opens the preview; nothing changes until the
@@ -122,6 +185,7 @@ export function HomeView() {
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0 || backupDue;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    thoughts: <ThoughtsTile />,
     // The tile appears once there is something to continue or to review; an empty library gets no tile.
     knowledge: hiddenKb || (!reading && data.kb.cards.length === 0) ? null : (
         <div className="tile-inner">
@@ -507,6 +571,7 @@ export function HomeView() {
               {t('home.reset')}
             </button>
           </div>
+          <Layouts />
         </section>
       )}
 
@@ -531,9 +596,11 @@ export function HomeView() {
           ))}
       </div>
 
-      {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}
-      {dialog === 'light' && <PlansChanged date={day} initial="low" onClose={() => setDialog(null)} />}
-      {dialog === 'carry' && <CarryOverDialog onClose={() => setDialog(null)} />}
+      <Suspense fallback={null}>
+        {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}
+        {dialog === 'light' && <PlansChanged date={day} initial="low" onClose={() => setDialog(null)} />}
+        {dialog === 'carry' && <CarryOverDialog onClose={() => setDialog(null)} />}
+      </Suspense>
     </section>
   );
 }

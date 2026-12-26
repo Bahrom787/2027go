@@ -114,8 +114,39 @@ export async function readStored(): Promise<LoadResult> {
   return { data: result.data, recovered: result.recovered };
 }
 
+/** Replaces the text of the copy made before the last update (the protection re-encrypts private texts in it). */
+export const writeSnapshot = (snapshot: Snapshot) => run('readwrite', (store) => store.put(snapshot, SNAPSHOT)).then(() => true, () => false);
+
+/** Copies kept in the browser's small old store: the record from before IndexedDB and a record that could not be read. */
+export const LEGACY_COPIES = [LEGACY_BACKUP_KEY, UNREADABLE_KEY, STORAGE_KEY] as const;
+export const legacyCopy = {
+  get: (key: string) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string) => legacy.set(key, value),
+};
+
 /** The copy of the data made before the last update that changed its format, if there was one. */
 export const readSnapshot = () => run<Snapshot | undefined>('readonly', (store) => store.get(SNAPSHOT)).then((s) => (s && typeof s.text === 'string' && typeof s.version === 'number' ? s : null), () => null);
+
+let saving: Promise<unknown> = Promise.resolve();
+
+/** Remembers a save that is under way, so that switching to a new version can wait for it. */
+export function trackSave(save: Promise<unknown>): void {
+  saving = save.catch(() => undefined);
+}
+
+/**
+ * Resolves once every save started so far has landed, or after `limit` ms at most. Switching to a new
+ * version reloads the page, and a reload in the middle of a write would lose the last change.
+ */
+export function whenSaved(limit = 5000): Promise<void> {
+  return Promise.race([saving.then(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, limit))]);
+}
 
 /** Returns false when the data could not be stored anywhere. */
 export async function writeStored(data: AppData): Promise<boolean> {

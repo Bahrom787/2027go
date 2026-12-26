@@ -1,16 +1,13 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import type { Key } from '../i18n';
-import { applyUpdate, canPromptInstall, checkForUpdate, isInstalled, platform, promptInstall, pwaState, subscribe } from '../pwa/pwa';
+import { applyUpdate, checkForUpdate, isInstalled, platform, promptInstall, pwaState } from '../pwa/pwa';
 import { useStore } from '../state/store';
+import { usePwa } from './hooks';
+
+export { usePwa } from './hooks';
 
 declare const __APP_VERSION__: string;
 
-/** Reads the state of installation and of the copy of the app kept on the device. */
-export function usePwa() {
-  const state = useSyncExternalStore(subscribe, pwaState, () => 'off' as const);
-  const promptable = useSyncExternalStore(subscribe, canPromptInstall, () => false);
-  return { state, promptable };
-}
 
 /** The app itself: its version, work without a network, installation and updates. */
 export function AppPanel() {

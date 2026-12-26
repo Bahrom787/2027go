@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { AskAi } from './AskAi';
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type FormEvent } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';

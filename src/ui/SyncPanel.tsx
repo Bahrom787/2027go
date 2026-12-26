@@ -4,7 +4,7 @@ import type { AppData } from '../domain/types';
 import type { Key } from '../i18n';
 import type { RevisionInfo } from '../integrations/syncApi';
 import { useStore } from '../state/store';
-import { eraseRemote, joinSync, listSnapshots, listVersions, readSnapshot, readVersion, resolveSync, restoreState, SNAPSHOTS_KEPT, startSync, stopSync, syncNow, type SyncProblem } from '../storage/syncEngine';
+import { eraseRemote, forgetOldVersions, joinSync, listSnapshots, listVersions, readSnapshot, readVersion, resolveSync, restoreState, SNAPSHOTS_KEPT, startSync, stopSync, syncNow, type SyncProblem } from '../storage/syncEngine';
 import { PASSPHRASE_MIN, showVaultId } from '../storage/syncCrypto';
 import { Field } from './controls';
 import { useSyncHost, useSyncStatus } from './useSync';
@@ -64,7 +64,7 @@ export function SyncPanel() {
   const [versions, setVersions] = useState<RevisionInfo[] | null>(null);
   const [snapshots, setSnapshots] = useState<string[] | null>(null);
   const [preview, setPreview] = useState<{ label: string; data: AppData } | null>(null);
-  const [confirm, setConfirm] = useState<'stop' | 'erase' | null>(null);
+  const [confirm, setConfirm] = useState<'stop' | 'erase' | 'prune' | null>(null);
   useEffect(() => setChoices(status.conflicts.map(() => 'mine')), [status.conflicts]);
   const when = (iso: string | number) => new Intl.DateTimeFormat(i18n.locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: data.settings.timeZone }).format(new Date(iso));
   const say = (problem: SyncProblem | null, ok: Key) => setSaid(problem ? { text: t(problemKey(problem)), tone: 'error' } : { text: t(ok), tone: 'ok' });
@@ -177,6 +177,7 @@ export function SyncPanel() {
                 </ul>
               )}
               <p className="hint">{t('sync.versionsHint')}</p>
+              {versions.length > 1 && <button type="button" className="button small wrap" disabled={busy} onClick={() => setConfirm('prune')}>{t('sync.prune')}</button>}
             </div>
           )}
           {snapshots && (
@@ -208,10 +209,10 @@ export function SyncPanel() {
           )}
           {confirm && (
             <div className="confirm" role="alert">
-              <p>{t(confirm === 'stop' ? 'sync.stopConfirm' : 'sync.eraseConfirm')}</p>
+              <p>{t(confirm === 'stop' ? 'sync.stopConfirm' : confirm === 'prune' ? 'sync.pruneConfirm' : 'sync.eraseConfirm')}</p>
               <div className="actions">
                 <button type="button" className="button" onClick={() => setConfirm(null)}>{t('common.cancel')}</button>
-                <button type="button" className="button danger wrap" onClick={() => { const what = confirm; setConfirm(null); setVersions(null); setShowCode(false); void (what === 'stop' ? stopSync().then(() => say(null, 'sync.stopped')) : eraseRemote(host).then((problem) => say(problem, 'sync.erased'))); }}>{t(confirm === 'stop' ? 'sync.stopYes' : 'sync.eraseYes')}</button>
+                <button type="button" className="button danger wrap" onClick={() => { const what = confirm; setConfirm(null); setVersions(null); setShowCode(false); void (what === 'stop' ? stopSync().then(() => say(null, 'sync.stopped')) : what === 'prune' ? forgetOldVersions(host).then((problem) => say(problem, 'sync.pruned')) : eraseRemote(host).then((problem) => say(problem, 'sync.erased'))); }}>{t(confirm === 'stop' ? 'sync.stopYes' : confirm === 'prune' ? 'sync.pruneYes' : 'sync.eraseYes')}</button>
               </div>
             </div>
           )}

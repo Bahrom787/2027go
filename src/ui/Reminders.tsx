@@ -3,7 +3,7 @@ import { isInYear, minuteOfDay } from '../domain/dates';
 import { dueReminders, remindersOn, type Reminder } from '../domain/reminders';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
-import { taskTitle } from './DayView';
+import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 
 const SHOWN_KEY = '2027go:reminders-shown';

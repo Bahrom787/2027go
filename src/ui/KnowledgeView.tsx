@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react';
 import { newId } from '../domain/defaults';
 import { categoriesOf, KB_LIMITS, MATERIAL_STATES, parseTags, readPercent, searchKb, searchSections, type Hit, type Section } from '../domain/kb';
@@ -6,6 +8,7 @@ import type { Key } from '../i18n';
 import { useStore, type KbTab } from '../state/store';
 import { loadSections, pastedArticle, readMaterial, removeMaterial, storeMaterial, type Imported } from '../storage/materials';
 import { Field, ProgressBar, Segmented } from './controls';
+import { useMore } from './More';
 import { Icon } from './Icon';
 import { PlanSession } from './PlanSession';
 import { Block } from './StudyBits';
@@ -182,6 +185,7 @@ function Library({ onRead }: { onRead: (id: string, part?: number) => void }) {
   const shown = materials
     .filter((m) => (state === 'all' || m.state === state) && (category === '' || m.category === category) && (tag === '' || m.tags.includes(tag)))
     .sort((a, b) => order(a) - order(b) || (b.openedAt ?? '').localeCompare(a.openedAt ?? '') || a.title.localeCompare(b.title));
+  const portion = useMore(shown);
   const categories = [...new Set(materials.map((m) => m.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const tags = [...new Set(materials.flatMap((m) => m.tags))].sort((a, b) => a.localeCompare(b));
   return (
@@ -220,8 +224,9 @@ function Library({ onRead }: { onRead: (id: string, part?: number) => void }) {
       )}
       {materials.length > 0 && shown.length === 0 && <p className="muted">{t('kb.filter.none')}</p>}
       <ul className="goals">
-        {shown.map((m) => <MaterialCard key={m.id} material={m} onRead={() => onRead(m.id)} />)}
+        {portion.shown.map((m) => <MaterialCard key={m.id} material={m} onRead={() => onRead(m.id)} />)}
       </ul>
+      {portion.more}
     </div>
   );
 }

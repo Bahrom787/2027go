@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clampToYear } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -25,7 +27,7 @@ interface Item {
  */
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const store = useStore();
-  const { data, dispatch, today, i18n, go, openTools, openReview, setLifeTab, setGoalsTab, openKb, setKbTab, openProject, setAiOpen } = store;
+  const { data, dispatch, today, i18n, go, openTools, openReview, setLifeTab, setGoalsTab, openKb, setKbTab, openProject, setAiOpen, undo, redo, canUndo, canRedo } = store;
   const { t } = i18n;
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -71,6 +73,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       ...(['light', 'dark', 'system'] as const).map((theme) => ({ id: `theme-${theme}`, label: t('cp.theme', { theme: t(`settings.theme.${theme}`) }), hint: t('settings.title'), run: () => dispatch({ type: 'settings/update', patch: { theme } }) })),
       { id: 'locale', label: data.settings.locale === 'ru' ? 'English interface' : 'Русский интерфейс', hint: t('settings.language'), run: () => dispatch({ type: 'settings/update', patch: { locale: data.settings.locale === 'ru' ? 'en' : 'ru' } }) },
       ...(data.ai.enabled ? [{ id: 'ai', label: t('ai.open'), hint: t('cp.assistant'), run: () => setAiOpen(true) }] : []),
+      ...(canUndo ? [{ id: 'undo', label: t('undo.command'), hint: 'Ctrl+Z', run: () => void undo() }] : []),
+      ...(canRedo ? [{ id: 'redo', label: t('undo.commandRedo'), hint: 'Ctrl+Shift+Z', run: () => void redo() }] : []),
     ];
     if (!text) return commands;
     const words = fold(text).split(' ');

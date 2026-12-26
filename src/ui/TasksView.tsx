@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useState, type FormEvent } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO, monthOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
@@ -6,7 +8,9 @@ import type { Task, TaskStatus } from '../domain/types';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
 import { Segmented } from './controls';
-import { taskTitle } from './DayView';
+import { useMore } from './More';
+import { ContextMenu, type MenuItem, useContextMenu } from './ContextMenu';
+import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { STATUSES, TaskForm } from './TaskForm';
 import { useDropDrag } from './useDropDrag';
@@ -64,6 +68,7 @@ export function TasksView() {
     .filter((task) => inView(task) && (!needle || `${title(task)} ${task.note}`.toLocaleLowerCase(i18n.locale).includes(needle)) && (!tag || task.tags.includes(tag)))
     .filter((task) => view === 'kanban' || status === 'all' || task.status === status)
     .sort(order);
+  const portion = useMore(tasks, 80);
   const allTags = [...new Set(data.tasks.filter(isLive).flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b, i18n.locale));
   const chosen = selected.filter((id) => tasks.some((task) => task.id === id));
   const short = (date: string) => i18n.date(date, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -87,6 +92,18 @@ export function TasksView() {
       else dispatch({ type: 'task/delete', id, at });
     }
     setSelected([]);
+  };
+  const context = useContextMenu<Task>();
+  const menuFor = (task: Task): MenuItem[] => {
+    const next = addDays(task.inbox ? day : task.date, 1);
+    return [
+      { label: t('ctx.open'), run: () => setForm({ task }) },
+      task.status === 'done' ? { label: t('ctx.reopen'), run: () => dispatch({ type: 'task/status', id: task.id, status: 'planned' }) } : { label: t('ctx.done'), run: () => dispatch({ type: 'task/status', id: task.id, status: 'done' }) },
+      ...(isInYear(next) && !task.archived ? [{ label: t('ctx.tomorrow'), run: () => dispatch({ type: 'tasks/move', ids: [task.id], date: next }) }] : []),
+      // Only a finished or cancelled task goes to the archive, as with the buttons of the list.
+      ...(task.archived ? [{ label: t('tasks.unarchive'), run: () => dispatch({ type: 'tasks/archive', ids: [task.id], archived: false }) }] : task.status === 'done' || task.status === 'skipped' ? [{ label: t('ctx.archive'), run: () => dispatch({ type: 'tasks/archive', ids: [task.id], archived: true }) }] : []),
+      { label: t('ctx.trash'), run: () => trash([task.id]), danger: true },
+    ];
   };
   const purge = (ids: string[]) => {
     for (const task of data.tasks) if (ids.includes(task.id)) for (const a of task.attachments) void files.remove(a.id);
@@ -118,7 +135,7 @@ export function TasksView() {
             onChange={(e) => setSelected((list) => (e.target.checked ? [...list, task.id] : list.filter((id) => id !== task.id)))}
           />
         )}
-        <button type="button" className="task-card-main" onClick={() => setForm({ task })}>
+        <button type="button" className="task-card-main" aria-keyshortcuts="Shift+F10" onClick={() => setForm({ task })} {...(view === 'trash' ? {} : context.opener(task))}>
           <strong>{name}</strong>
           <span className="task-meta">
             <span>{task.inbox ? t('tasks.noDay') : short(task.date)}</span>
@@ -269,8 +286,12 @@ export function TasksView() {
           })}
         </div>
       ) : (
-        <ul className="task-list">{tasks.map((task) => card(task, false))}</ul>
+        <>
+          <ul className="task-list">{portion.shown.map((task) => card(task, false))}</ul>
+          {portion.more}
+        </>
       )}
+      {context.menu && <ContextMenu label={t('ctx.label', { title: title(context.menu.of) })} items={menuFor(context.menu.of)} at={context.menu.at} onClose={context.close} />}
       {form && <TaskForm task={form.task} date={form.task?.date ?? (view === 'today' ? day : route.date)} inbox={view === 'inbox'} onClose={() => setForm(null)} />}
     </section>
   );

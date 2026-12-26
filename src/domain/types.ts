@@ -8,8 +8,8 @@ export type Slot = 'morning' | 'day' | 'evening';
 export type Priority = 1 | 2 | 3;
 export type TaskStatus = 'planned' | 'in_progress' | 'done' | 'moved' | 'paused' | 'skipped';
 export type Locale = 'ru' | 'en';
-export type ThemeMode = 'system' | 'light' | 'dark';
-export type Accent = 'ultramarine' | 'emerald' | 'plum' | 'amber' | 'rose' | 'graphite';
+export type ThemeMode = 'system' | 'light' | 'dark' | 'oled';
+export type Accent = 'ultramarine' | 'emerald' | 'plum' | 'amber' | 'rose' | 'graphite' | 'custom';
 export type Density = 'comfortable' | 'compact';
 export type TextSize = 'small' | 'medium' | 'large';
 
@@ -208,7 +208,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'knowledge' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'knowledge' | 'map' | 'thoughts';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -227,6 +227,43 @@ export interface NotifySettings {
   /** No reminders between these times. */
   quietFrom: string;
   quietTo: string;
+}
+
+/** Sections of the menu, in the person's order. */
+export type NavView = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'kb' | 'tools' | 'settings';
+
+/** A layout of the home screen the person saved under a name. */
+export interface SavedLayout {
+  id: string;
+  name: string;
+  widgets: WidgetConfig[];
+}
+
+/** Stage 10: how the app looks. Every value has a safe default; nothing here changes records. */
+export interface Look {
+  /** Tint of backgrounds and panels. `custom` takes `tintHue`. */
+  scheme: 'neutral' | 'cool' | 'warm' | 'forest' | 'custom';
+  tintHue: number;
+  /** Hue of the custom accent (accent `custom`). Lightness and chroma stay fixed so text keeps its contrast. */
+  accentHue: number;
+  background: 'plain' | 'soft' | 'organic';
+  /** 0–80: how much of the background shows through panels. 0 is solid. */
+  glass: number;
+  /** 0–24 px of blur behind see-through panels. */
+  blur: number;
+  /** 50–150 % of the standard rounding. */
+  radius: number;
+  font: 'onest' | 'system' | 'serif' | 'rounded';
+  heading: 'unbounded' | 'onest' | 'system' | 'serif';
+  /** No blur, no gradients, no animations: for a slow device or a calm screen. */
+  light: boolean;
+  /** On a wide screen the menu can show icons only. */
+  sidebar: 'full' | 'compact';
+  /** Order of the sections in the menu. */
+  navOrder: NavView[];
+  /** The four sections a phone shows in its bottom bar; the rest go under "More". */
+  primary: NavView[];
+  layouts: SavedLayout[];
 }
 
 export interface Settings {
@@ -248,6 +285,7 @@ export interface Settings {
   /** IANA time zone that decides which day is "today". */
   timeZone: string;
   reduceMotion: boolean;
+  look: Look;
   widgets: WidgetConfig[];
   /** Blocks of the analytics page, in the person's order. */
   analytics: AnalyticsWidget[];
@@ -1066,8 +1104,23 @@ export interface Tools {
   shopping: ShoppingList[];
 }
 
+/**
+ * Password protection of private texts (stage 10). The texts of the diary, the wellbeing journal, letters to the
+ * future and personal notes are stored encrypted (AES-256-GCM, key from the password with PBKDF2-SHA-256). Dates,
+ * marks of mood and energy, titles of notes and the fact that an entry exists are not encrypted. The password and
+ * the key are never stored: `check` is a known text encrypted with the key, to tell a right password from a wrong one.
+ */
+export interface Vault {
+  /** Base64 of 16 random bytes. */
+  salt: string;
+  iterations: number;
+  check: string;
+  /** Lock again after this many minutes without activity. */
+  lockMinutes: number;
+}
+
 export interface AppData {
-  version: 16;
+  version: 17;
   ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
@@ -1089,6 +1142,7 @@ export interface AppData {
   dev: Dev;
   reviews: Review[];
   tools: Tools;
+  vault: Vault | null;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

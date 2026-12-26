@@ -1,8 +1,10 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useRef, useState, useEffect } from 'react';
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN } from '../domain/defaults';
 import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
-import type { Accent, AppData, Holiday } from '../domain/types';
+import type { AppData, Holiday } from '../domain/types';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
@@ -10,6 +12,8 @@ import { isTime } from '../domain/time';
 import { files } from '../storage/db';
 import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
+import { VaultPanel } from './VaultPanel';
+import { LookEditor } from './LookEditor';
 import { SyncPanel } from './SyncPanel';
 import { afterRestore, stopSync } from '../storage/syncEngine';
 import { AutoBackupPanel } from './AutoBackupPanel';
@@ -29,7 +33,6 @@ import { Modal } from './Modal';
 import { Icon } from './Icon';
 import { ProfileForm, WeekSummary } from './ProfileForm';
 
-const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 
 const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
   { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools'] },
@@ -194,51 +197,7 @@ export function SettingsView() {
         />
       </section>
 
-      <section className="panel">
-        <h2>{t('settings.look')}</h2>
-        <Segmented
-          label={t('settings.theme')}
-          value={settings.theme}
-          onChange={(theme) => dispatch({ type: 'settings/update', patch: { theme } })}
-          options={(['system', 'light', 'dark'] as const).map((value) => ({ value, label: t(`settings.theme.${value}`) }))}
-        />
-        <fieldset className="field">
-          <legend>{t('settings.accent')}</legend>
-          <div className="swatches">
-            {ACCENTS.map((accent) => (
-              <label key={accent} className={accent === settings.accent ? 'swatch on' : 'swatch'} data-accent-sample={accent} title={t(`accent.${accent}`)}>
-                <input
-                  type="radio"
-                  name="accent"
-                  checked={accent === settings.accent}
-                  aria-label={t(`accent.${accent}`)}
-                  onChange={() => dispatch({ type: 'settings/update', patch: { accent } })}
-                />
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Segmented
-          label={t('settings.density')}
-          value={settings.density}
-          onChange={(density) => dispatch({ type: 'settings/update', patch: { density } })}
-          options={(['comfortable', 'compact'] as const).map((value) => ({ value, label: t(`settings.density.${value}`) }))}
-        />
-        <Segmented
-          label={t('settings.textSize')}
-          value={settings.textSize}
-          onChange={(textSize) => dispatch({ type: 'settings/update', patch: { textSize } })}
-          options={(['small', 'medium', 'large'] as const).map((value) => ({ value, label: t(`settings.textSize.${value}`) }))}
-        />
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={settings.reduceMotion}
-            onChange={(e) => dispatch({ type: 'settings/update', patch: { reduceMotion: e.target.checked } })}
-          />
-          <span>{t('settings.reduceMotion')}</span>
-        </label>
-      </section>
+      <LookEditor />
 
       <section className="panel">
         <h2>{t('settings.profile')}</h2>
@@ -538,6 +497,7 @@ export function SettingsView() {
         )}
       </section>
 
+      <VaultPanel />
       <SyncPanel />
 
       <AppPanel />

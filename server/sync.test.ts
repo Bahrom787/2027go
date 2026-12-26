@@ -151,6 +151,22 @@ describe('the synchronisation server', () => {
     expect(((await (await call('GET', '/api/sync/history')).json()) as { revisions: unknown[] }).revisions).toHaveLength(SYNC_LIMITS.revisions);
   });
 
+  it('deletes older versions on request and keeps the latest state; another vault is untouched', async () => {
+    await create();
+    await create({ vault: 'b'.repeat(32), token: OTHER });
+    for (let n = 0; n < 4; n++) await put(n, `state ${n + 1}`, n + 1);
+    await put(0, 'other vault', 9, { vault: 'b'.repeat(32), token: OTHER });
+    expect((await call('DELETE', '/api/sync/history', { token: OTHER })).status).toBe(401);
+    expect(await (await call('DELETE', '/api/sync/history')).json()).toEqual({ deleted: 3 });
+    const history = (await (await call('GET', '/api/sync/history')).json()) as { head: number; revisions: { rev: number }[] };
+    expect([history.head, history.revisions.map((r) => r.rev)]).toEqual([4, [4]]);
+    expect(await text(await call('GET', '/api/sync/state'))).toBe('state 4');
+    expect((await call('GET', '/api/sync/state?rev=3')).status).toBe(404);
+    // Saving goes on from the same head.
+    expect(await (await put(4, 'state 5', 5)).json()).toEqual({ rev: 5 });
+    expect(await text(await call('GET', '/api/sync/state', { vault: 'b'.repeat(32), token: OTHER }))).toBe('other vault');
+  });
+
   it('one vault never sees or changes another', async () => {
     await create();
     await create({ vault: 'b'.repeat(32), token: OTHER });

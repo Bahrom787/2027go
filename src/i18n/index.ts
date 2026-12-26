@@ -1,20 +1,29 @@
 import { toLocalDate } from '../domain/dates';
 import type { ISODate, Locale } from '../domain/types';
 import { ru } from './ru';
+import type { ruMore } from './ru.more';
 
 export type PluralForms = { one: string; other: string; few?: string; many?: string };
-export type Key = keyof typeof ru;
-export type Dictionary = { [K in Key]: (typeof ru)[K] extends string ? string : PluralForms };
+type Texts = typeof ru & typeof ruMore;
+export type Key = keyof Texts;
+export type Dictionary = { [K in Key]: Texts[K] extends string ? string : PluralForms };
 type Params = Record<string, string | number>;
+type Loose = Record<string, string | PluralForms>;
 
-// Russian, the default language, is part of the app's main file. English is a separate file that is
-// loaded when it is first needed, so that people who never switch do not carry it at every start.
-const dictionaries: Partial<Record<Locale, Dictionary>> = { ru };
+// Russian texts of the start screen are part of the app's main file; texts of the other sections arrive with the
+// first of those sections (ru.more.ts). English is one separate file, loaded when it is first needed.
+const ruAll: Loose = { ...ru };
+const dictionaries: Partial<Record<Locale, Loose>> = { ru: ruAll };
+
+/** Adds texts that arrive with a section loaded on demand. */
+export function addTexts(part: Loose): void {
+  Object.assign(ruAll, part);
+}
 
 /** Makes the texts of a language ready. Resolves at once for a language that is already loaded. */
 export async function loadLocale(locale: Locale): Promise<void> {
   if (dictionaries[locale]) return;
-  if (locale === 'en') dictionaries.en = (await import('./en')).en;
+  if (locale === 'en') dictionaries.en = (await import('./en')).en as Loose;
 }
 const pluralRules: Record<Locale, Intl.PluralRules> = {
   ru: new Intl.PluralRules('ru'),
@@ -38,9 +47,14 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function createI18n(locale: Locale): I18n {
   // Until `loadLocale` has finished the texts are shown in Russian; the store waits for it before switching.
-  const dict: Dictionary = dictionaries[locale] ?? ru;
+  const dict: Loose = dictionaries[locale] ?? ruAll;
   const t = (key: Key, params: Params = {}) => {
-    const entry: string | PluralForms = dict[key];
+    const entry: string | PluralForms | undefined = dict[key];
+    if (entry === undefined) {
+      // A text of a section that has not arrived: a mistake in the split of the texts. Every scenario fails on it.
+      console.error(`Missing text: ${key}`);
+      return key;
+    }
     let text: string;
     if (typeof entry === 'string') text = entry;
     else {

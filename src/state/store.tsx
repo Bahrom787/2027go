@@ -7,7 +7,7 @@ import { isScheduled } from '../domain/tasks';
 import type { ToolTab } from '../domain/tools';
 import type { AiMode, AppData, ISODate, ReviewKind, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
-import { readStored, writeStored } from '../storage/db';
+import { readStored, trackSave, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
@@ -29,6 +29,11 @@ export interface Route {
 interface Store {
   data: AppData;
   dispatch: (action: Action) => void;
+  /** Undoes the last change of records or settings made here; false when there is nothing to undo. */
+  undo: () => boolean;
+  redo: () => boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   today: ISODate;
   /** The current moment, refreshed every minute. */
   now: Date;
@@ -118,6 +123,11 @@ function useNow(): number {
 }
 
 /** Loads the stored data, then starts the app. Nothing is shown from guesses while loading. */
+/** Steps of undo kept in memory; older ones are forgotten. */
+const HISTORY_STEPS = 50;
+const NOT_UNDONE = new Set<Action['type']>(['history/restore', 'kb/position', 'ai/message', 'ai/chat', 'ai/chatDelete', 'ai/chatsClear']);
+const CLEARS_HISTORY = new Set<Action['type']>(['data/merge', 'data/replace', 'data/erase', 'vault/apply']);
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [initial, setInitial] = useState<LoadResult | null>(null);
   useEffect(() => {
@@ -147,7 +157,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const now = useNow();
   const todayRef = useRef(todayISO(new Date(now), initial.data.settings.timeZone));
 
-  const [data, dispatch] = useReducer(
+  const [data, rawDispatch] = useReducer(
     (state: AppData, action: Action) => reduce(state, action, todayRef.current),
     initial.data,
     // On start the stored schedule is left exactly as it was saved. Only a goal that has no
@@ -158,6 +168,50 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
         : stored,
   );
   const [saveFailed, setSaveFailed] = useState(false);
+
+  // Undo and redo. Every change made here is a step; changes made in one go (one click) are one step. Merges from
+  // other devices, restored copies and the password protection clear the history: undoing across them could bring
+  // back what another device changed or what the protection encrypted.
+  const latest = useRef(data);
+  latest.current = data;
+  const past = useRef<AppData[]>([]);
+  const future = useRef<AppData[]>([]);
+  const grouped = useRef(false);
+  const [, setSteps] = useState(0);
+  const dispatch = useCallback((action: Action) => {
+    if (CLEARS_HISTORY.has(action.type)) {
+      past.current = [];
+      future.current = [];
+      setSteps((n) => n + 1);
+    } else if (!NOT_UNDONE.has(action.type) && !grouped.current) {
+      grouped.current = true;
+      queueMicrotask(() => {
+        grouped.current = false;
+      });
+      past.current = [...past.current.slice(-(HISTORY_STEPS - 1)), latest.current];
+      future.current = [];
+      setSteps((n) => n + 1);
+    }
+    rawDispatch(action);
+  }, []);
+  const undo = useCallback(() => {
+    const previous = past.current.at(-1);
+    if (!previous) return false;
+    past.current = past.current.slice(0, -1);
+    future.current = [...future.current, latest.current];
+    rawDispatch({ type: 'history/restore', data: previous });
+    setSteps((n) => n + 1);
+    return true;
+  }, []);
+  const redo = useCallback(() => {
+    const next = future.current.at(-1);
+    if (!next) return false;
+    future.current = future.current.slice(0, -1);
+    past.current = [...past.current, latest.current];
+    rawDispatch({ type: 'history/restore', data: next });
+    setSteps((n) => n + 1);
+    return true;
+  }, []);
 
   // Writes are queued so they land in order; <html data-saved> tells when the last one is on disk.
   const queue = useRef(Promise.resolve());
@@ -202,6 +256,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
       }
       document.documentElement.dataset.saved = 'true';
     });
+    trackSave(queue.current);
   }, [data]);
 
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash, clampToYear(todayRef.current)));
@@ -270,7 +325,22 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     root.dataset.accent = settings.accent;
     root.dataset.density = settings.density;
     root.dataset.text = settings.textSize;
-    root.dataset.motion = settings.reduceMotion ? 'off' : 'on';
+    const look = settings.look;
+    root.dataset.motion = settings.reduceMotion || look.light ? 'off' : 'on';
+    root.dataset.scheme = look.scheme;
+    root.dataset.bg = look.light ? 'plain' : look.background;
+    root.dataset.light = look.light ? 'on' : 'off';
+    root.dataset.sidebar = look.sidebar;
+    root.dataset.font = look.font;
+    root.dataset.heading = look.heading;
+    root.style.setProperty('--tint-h', String(look.tintHue));
+    root.style.setProperty('--custom-h', String(look.accentHue));
+    root.style.setProperty('--glass', String(look.light ? 0 : look.glass));
+    root.style.setProperty('--blur', `${look.light ? 0 : look.blur}px`);
+    root.style.setProperty('--rs', String(look.radius / 100));
+    // The address bar of a phone follows the background of the theme.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim() || '#f1f3f9');
   }, [settings]);
 
   // A language is switched once its texts are loaded; until then the screen stays in the previous one.
@@ -294,6 +364,6 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     setToolsTarget(id ?? null);
     go('tools');
   };
-  const store: Store = { toolsTab, setToolsTab, openTools, toolsTarget, kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject, aiOpen, setAiOpen, aiDraft, askAi };
+  const store: Store = { undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, toolsTab, setToolsTab, openTools, toolsTarget, kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject, aiOpen, setAiOpen, aiDraft, askAi };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

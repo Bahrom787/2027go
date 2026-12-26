@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { addDays, clampToYear } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -8,7 +10,9 @@ import { useStore } from '../state/store';
 import { local } from '../storage/db';
 import { DIARY_SEARCH } from './CommandPalette';
 import { Field, Segmented } from './controls';
+import { useMore } from './More';
 import { Block } from './StudyBits';
+import { OpenGate, Protected, useVault } from './vault';
 import { AchievementsTab, TimelineTab, VisionTab, WhatIfTab } from './ToolsMore';
 
 /** A two-step removal: the first press asks, the second removes. */
@@ -70,11 +74,27 @@ function DumpTab() {
 }
 
 function DiaryTab() {
+  const { data } = useStore();
+  return (
+    <Protected>
+      <OpenGate texts={data.tools.diary.flatMap((d) => [d.title, d.text])}>
+        <DiaryOpen />
+      </OpenGate>
+    </Protected>
+  );
+}
+
+function DiaryOpen() {
   const { data, dispatch, today, i18n, toolsTarget } = useStore();
   const { t } = i18n;
+  const { read, seal } = useVault();
   const day = clampToYear(today);
   const blank = (): DiaryEntry => ({ id: newId(), date: day, title: '', text: '', updatedAt: day });
-  const [draft, setDraft] = useState<DiaryEntry>(() => data.tools.diary.find((d) => d.id === toolsTarget) ?? blank());
+  const readable = (d: DiaryEntry): DiaryEntry => ({ ...d, title: read(d.title), text: read(d.text) });
+  const [draft, setDraft] = useState<DiaryEntry>(() => {
+    const target = data.tools.diary.find((d) => d.id === toolsTarget);
+    return target ? readable(target) : blank();
+  });
   const [hide, setHide] = useState(false);
   const [search, setSearch] = useState(false);
   const [message, setMessage] = useState('');
@@ -83,16 +103,17 @@ function DiaryTab() {
     void local.get<boolean>(DIARY_SEARCH).then((v) => setSearch(v === true));
   }, []);
   const entries = [...data.tools.diary].sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  const portion = useMore(entries, 40);
   const exists = data.tools.diary.some((d) => d.id === draft.id);
-  const save = () => {
+  const save = async () => {
     if (!draft.text.trim() && !draft.title.trim()) return;
-    dispatch({ type: 'tools/save', list: 'diary', item: { ...draft, title: draft.title.trim(), updatedAt: day } });
+    dispatch({ type: 'tools/save', list: 'diary', item: { ...draft, title: await seal(draft.title.trim()), text: await seal(draft.text), updatedAt: day } });
     setMessage(t('tools.diary.saved'));
   };
   return (
     <div className="stack">
       <Block title={exists ? t('tools.diary.edit') : t('tools.diary.new')}>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="form-row">
             <Field label={t('tools.date')}>{(id) => <input id={id} type="date" value={draft.date} onChange={(e) => e.target.value && setDraft({ ...draft, date: e.target.value })} />}</Field>
             <Field label={t('tools.titleOptional')}>{(id) => <input id={id} type="text" maxLength={300} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}</Field>
@@ -113,17 +134,18 @@ function DiaryTab() {
         </div>
         {entries.length === 0 ? <p className="muted">{t('tools.diary.empty')}</p> : (
           <ul className="rows">
-            {entries.map((d) => (
+            {portion.shown.map((d) => (
               <li key={d.id} className="tool-row">
-                <button type="button" className="row-open grow" onClick={() => { setDraft(d); setMessage(''); window.scrollTo({ top: 0 }); }}>
-                  <strong>{i18n.date(d.date, { day: 'numeric', month: 'long' })}{d.title ? ` — ${d.title}` : ''}</strong>
-                  {!hide && <span className="clip">{d.text}</span>}
+                <button type="button" className="row-open grow" onClick={() => { setDraft(readable(d)); setMessage(''); window.scrollTo({ top: 0 }); }}>
+                  <strong>{i18n.date(d.date, { day: 'numeric', month: 'long' })}{read(d.title) ? ` — ${read(d.title)}` : ''}</strong>
+                  {!hide && <span className="clip">{read(d.text)}</span>}
                 </button>
-                <Remove label={d.title || i18n.date(d.date, { day: 'numeric', month: 'long' })} onRemove={() => { dispatch({ type: 'tools/delete', list: 'diary', id: d.id }); if (draft.id === d.id) setDraft(blank()); }} />
+                <Remove label={read(d.title) || i18n.date(d.date, { day: 'numeric', month: 'long' })} onRemove={() => { dispatch({ type: 'tools/delete', list: 'diary', id: d.id }); if (draft.id === d.id) setDraft(blank()); }} />
               </li>
             ))}
           </ul>
         )}
+        {portion.more}
       </Block>
     </div>
   );
@@ -199,8 +221,20 @@ function DecisionsTab() {
 }
 
 function CapsulesTab() {
+  const { data } = useStore();
+  return (
+    <Protected>
+      <OpenGate texts={data.tools.capsules.filter((c) => c.openedAt).map((c) => c.text)}>
+        <CapsulesOpen />
+      </OpenGate>
+    </Protected>
+  );
+}
+
+function CapsulesOpen() {
   const { data, dispatch, today, i18n } = useStore();
   const { t } = i18n;
+  const { read, seal } = useVault();
   const day = clampToYear(today);
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
@@ -208,9 +242,9 @@ function CapsulesTab() {
   const [early, setEarly] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const valid = text.trim() !== '' && openOn > day && openOn <= '2037-12-31';
-  const seal = () => {
+  const sealLetter = async () => {
     if (!valid) return;
-    const item: Capsule = { id: newId(), writtenAt: day, openOn, title: title.trim(), text, openedAt: null };
+    const item: Capsule = { id: newId(), writtenAt: day, openOn, title: title.trim(), text: await seal(text), openedAt: null };
     dispatch({ type: 'tools/save', list: 'capsules', item });
     setTitle('');
     setText('');
@@ -221,7 +255,7 @@ function CapsulesTab() {
   return (
     <div className="stack">
       <Block title={t('tools.cap.new')}>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); seal(); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); void sealLetter(); }}>
           <div className="form-row">
             <Field label={t('tools.titleOptional')}>{(id) => <input id={id} type="text" maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
             <Field label={t('tools.cap.openOn')}>{(id) => <input id={id} type="date" min={addDays(day, 1)} max="2037-12-31" value={openOn} onChange={(e) => setOpenOn(e.target.value)} />}</Field>
@@ -244,7 +278,7 @@ function CapsulesTab() {
                     <strong className="grow">{name}</strong>
                     <span className="muted">{state === 'sealed' ? t('tools.cap.until', { date: i18n.date(c.openOn, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('tools.cap.written', { date: i18n.date(c.writtenAt, { day: 'numeric', month: 'long' }) })}</span>
                   </div>
-                  {state === 'opened' && <p className="pre">{c.text}</p>}
+                  {state === 'opened' && <p className="pre">{read(c.text)}</p>}
                   <div className="actions">
                     {state === 'ready' && <button type="button" className="button small primary" onClick={() => open(c)}>{t('tools.cap.open')}</button>}
                     {state === 'sealed' && early !== c.id && <button type="button" className="button small" onClick={() => setEarly(c.id)}>{t('tools.cap.early')}</button>}

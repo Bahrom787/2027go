@@ -1,7 +1,7 @@
 import { emptyData } from '../domain/defaults';
 import { countChanges, mergeData, resolveConflicts, stable, type Conflict, type MergeRules } from '../domain/merge';
 import type { AppData } from '../domain/types';
-import { createVault, deleteVault, history, pull, pullRevision, push, serverReady, SyncError, type RevisionInfo, type SyncAccess, type SyncFailure } from '../integrations/syncApi';
+import { createVault, deleteVault, history, pruneHistory, pull, pullRevision, push, serverReady, SyncError, type RevisionInfo, type SyncAccess, type SyncFailure } from '../integrations/syncApi';
 import { files, local } from './db';
 import { DATA_VERSION, sanitize } from './storage';
 import { deriveSyncKeys, newVaultId, open, readVaultId, seal } from './syncCrypto';
@@ -366,6 +366,18 @@ export async function eraseRemote(host: SyncHost): Promise<SyncProblem | null> {
   }
   await stopSync();
   return null;
+}
+
+/** Deletes the older versions kept by the server; the latest state and this device's data stay as they are. */
+export async function forgetOldVersions(host: SyncHost): Promise<SyncProblem | null> {
+  const setup = await loadSync();
+  if (!setup) return null;
+  try {
+    await pruneHistory({ vaultId: setup.vaultId, token: setup.token, ...(host.base !== undefined ? { base: host.base } : {}), ...(host.fetcher ? { fetcher: host.fetcher } : {}) });
+    return null;
+  } catch (error) {
+    return problemOf(error);
+  }
 }
 
 export async function listVersions(host: SyncHost): Promise<RevisionInfo[]> {

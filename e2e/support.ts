@@ -104,7 +104,8 @@ export async function addGoal(page: Page, title: string) {
 
 /** Drags a handle onto a target with pointer events, the way a mouse or a finger would. */
 export async function dragByHandle(page: Page, handle: Locator, target: Locator) {
-  await handle.scrollIntoViewIfNeeded();
+  // The handle goes to the top of the screen, so that a neighbouring block below it is on the screen too.
+  await handle.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const from = (await handle.boundingBox())!;
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

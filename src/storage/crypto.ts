@@ -48,6 +48,23 @@ export async function encryptFile(file: Blob, password: string, iterations = ITE
   return encryptWithKey(file, await keyFrom(password, salt, iterations), salt, iterations);
 }
 
+/** Opens a file sealed with a key made earlier by `deriveKey`. Throws `wrong-password` when the key does not fit. */
+export async function decryptWithKey(file: Blob, key: CryptoKey): Promise<Blob> {
+  if (!(await isEncrypted(file))) throw new Error('not-encrypted');
+  const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
+  try {
+    return new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: head.slice(MARK.length + 20, HEAD) as BufferSource }, key, await file.slice(HEAD).arrayBuffer())]);
+  } catch {
+    throw new Error('wrong-password');
+  }
+}
+
+/** Reads the salt and the number of rounds a sealed file was made with. */
+export async function sealedParams(file: Blob): Promise<{ salt: Uint8Array; iterations: number }> {
+  const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
+  return { iterations: new DataView(head.buffer).getUint32(MARK.length, false), salt: head.slice(MARK.length + 4, MARK.length + 20) };
+}
+
 /** Opens a sealed file. Throws `wrong-password` when the password does not fit or the file was changed. */
 export async function decryptFile(file: Blob, password: string): Promise<Blob> {
   if (!(await isEncrypted(file))) throw new Error('not-encrypted');

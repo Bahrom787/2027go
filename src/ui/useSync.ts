@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { createElement, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { AppData } from '../domain/types';
 import { useStore } from '../state/store';

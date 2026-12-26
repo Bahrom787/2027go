@@ -100,6 +100,11 @@ export async function history(access: SyncAccess): Promise<{ head: number; revis
   return (await (await call(access, 'GET', '/history')).json()) as { head: number; revisions: RevisionInfo[] };
 }
 
+/** Deletes every version on the server except the latest one. */
+export async function pruneHistory(access: SyncAccess): Promise<number> {
+  return ((await (await call(access, 'DELETE', '/history')).json()) as { deleted: number }).deleted;
+}
+
 export async function deleteVault(access: SyncAccess): Promise<void> {
   await call(access, 'DELETE', '/vault');
 }

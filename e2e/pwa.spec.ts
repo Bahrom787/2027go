@@ -197,15 +197,21 @@ test.describe('an update of the app', () => {
       await openView(page, 'Цели');
       await expect(page.locator('.goal')).toContainText('Английский');
 
+      // A goal added right before switching: the switch waits until it is written, so the reload cannot lose it.
+      await addGoal(page, 'Сразу перед обновлением');
       // The person agrees: the page reloads on the new version, the old files are removed, the records are untouched.
       await notice.getByRole('button', { name: 'Обновить' }).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { mark?: number }).mark ?? null).catch(() => 1)).toBeNull();
       await expect(page.locator('.nav')).toBeVisible();
       await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['2027go-9.9.9-aaaaaaaaaaaa']);
-      // The record holds exactly the same data as before the update (the order of its fields is not compared).
-      expect(JSON.parse(await stored(page))).toEqual(JSON.parse(before));
+      // The record holds exactly the same data as before the update, plus the goal added last (field order is not compared).
+      const after = JSON.parse(await stored(page)) as Record<string, unknown> & { goals: { title: string }[] };
+      expect(after.goals.map((g) => g.title)).toEqual(['Английский', 'Сразу перед обновлением']);
+      const rest = (data: Record<string, unknown>) => ({ ...data, goals: [], tasks: [], unplaced: [] });
+      expect(rest(after)).toEqual(rest(JSON.parse(before)));
       await openView(page, 'Цели');
-      await expect(page.locator('.goal')).toContainText('Английский');
+      await expect(page.locator('.goal').first()).toContainText('Английский');
+      await expect(page.locator('.goal').nth(1)).toContainText('Сразу перед обновлением');
       await expect(page.locator('.storage-notice')).toHaveCount(0);
     } finally {
       server.close();
@@ -248,7 +254,7 @@ test('data of an earlier version is upgraded in place, and its previous form is 
   await openView(app, 'Цели');
   await expect(app.locator('.goal')).toContainText('Испанский');
   await saved(app);
-  expect(JSON.parse(await stored(app))).toMatchObject({ version: 16, goals: [{ title: 'Испанский' }] });
+  expect(JSON.parse(await stored(app))).toMatchObject({ version: 17, goals: [{ title: 'Испанский' }] });
 
   await openView(app, 'Настройки');
   const data = panel(app, 'Данные и приватность');
@@ -314,7 +320,7 @@ test('a full backup carries the files; it restores them on an emptied device, wi
   const zip = new Blob([zipBytes]);
   const entries = await readZip(zip);
   expect(entries.map((e) => e.name)).toEqual(['backup.json', 'files.json', 'files/0001', 'files/0002', 'files/0003']);
-  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 16 });
+  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 17 });
   const contents = await Promise.all(entries.slice(2).map((e) => entryText(zip, e)));
   expect(contents).toContain('Введение, главы, вывод');
   expect(contents).toContain(TEXT_BOOK);

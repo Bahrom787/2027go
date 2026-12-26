@@ -1,4 +1,4 @@
-import type { Ai, AnalyticsWidget, Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, Tools, WidgetConfig } from './types';
+import type { Look, NavView, Ai, AnalyticsWidget, Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, Tools, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
@@ -46,7 +46,15 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'projects', visible: true, size: 2 },
   { id: 'knowledge', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
+  { id: 'thoughts', visible: false, size: 2 },
 ];
+
+export const NAV_VIEWS: readonly NavView[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
+export const DEFAULT_LOOK: Look = {
+  scheme: 'neutral', tintHue: 250, accentHue: 268, background: 'soft', glass: 25, blur: 18, radius: 100,
+  font: 'onest', heading: 'unbounded', light: false, sidebar: 'full',
+  navOrder: [...NAV_VIEWS], primary: ['home', 'calendar', 'tasks', 'goals'], layouts: [],
+};
 
 /** Every block of the analytics page, shown, in the order a new device starts with. */
 export const DEFAULT_ANALYTICS: readonly AnalyticsWidget[] = (['calendar', 'compare', 'plan', 'balance', 'goals', 'study', 'projects', 'training', 'sleep', 'rest'] as const).map((id) => ({ id, visible: true }));
@@ -64,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reserveMinutes: 180,
   timeZone: 'Asia/Tashkent',
   reduceMotion: false,
+  look: { ...DEFAULT_LOOK, navOrder: [...DEFAULT_LOOK.navOrder], primary: [...DEFAULT_LOOK.primary], layouts: [] },
   widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })),
   analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })),
   notify: { tasks: true, events: true, windDown: true, system: false, quietFrom: '22:00', quietTo: '07:00' },
@@ -76,7 +85,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 16, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 17, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), vault: null, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

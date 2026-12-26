@@ -288,7 +288,7 @@ test('added texts travel in the backup file and come back, word for word, after 
   const bad = testInfo.outputPath('damaged.json');
   writeFileSync(bad, JSON.stringify(damaged));
   await openView(app, 'Настройки');
-  await app.locator('input[type=file][accept*="json"]').first().setInputFiles(bad);
+  await app.locator('input[type=file][accept*=".zip"]').first().setInputFiles(bad);
   await expect(app.locator('.confirm')).toContainText('добавленные тексты Корана: 2 из 2');
   await app.getByRole('button', { name: 'Заменить текущие данные' }).click();
   await expect(app.getByRole('status').filter({ hasText: 'не прошли проверку' })).toBeVisible();

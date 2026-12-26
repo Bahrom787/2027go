@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AI_LIMITS, AI_MODES, AI_PARTS, buildContext, chatTitle, checkActions, fitHistory, MODE_PARTS, readActions, SENSITIVE_PARTS, splitAnswer, splitThinking, systemPrompt, type Checked } from '../domain/ai';
 import { newId, TASK_EXTRAS } from '../domain/defaults';

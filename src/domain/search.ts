@@ -1,4 +1,5 @@
 import type { ToolTab } from './tools';
+import { plainOrEmpty } from './vault';
 import type { AppData, ISODate } from './types';
 
 export type HitKind = 'task' | 'event' | 'goal' | 'milestone' | 'note' | 'kbNote' | 'material' | 'quote' | 'topic' | 'project' | 'decision' | 'dump' | 'timeline' | 'achievement' | 'capsule' | 'diary' | 'shopping';
@@ -48,7 +49,10 @@ export function searchAll(data: AppData, query: string, options: SearchOptions):
   const words = fold(query).split(' ').filter((w) => w.length > 0);
   if (words.length === 0) return [];
   const scored: { hit: Hit; score: number }[] = [];
-  const consider = (kind: HitKind, id: string, title: string, text: string, date: ISODate | null, target: HitTarget) => {
+  const consider = (kind: HitKind, id: string, rawTitle: string, rawText: string, date: ISODate | null, target: HitTarget) => {
+    // Texts under password protection are never searched: they read as empty.
+    const title = plainOrEmpty(rawTitle);
+    const text = plainOrEmpty(rawText);
     const t = fold(title);
     const all = `${t} ${fold(text)}`;
     if (!words.every((w) => all.includes(w))) return;

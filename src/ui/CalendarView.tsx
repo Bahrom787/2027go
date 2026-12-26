@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useRef, useState } from 'react';
 import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, weekdayOf, weekOf, YEAR, YEAR_END, YEAR_START, yearDays } from '../domain/dates';
 import { layoutDay, modeOn, routineOf, sleepConflictOn } from '../domain/day';
@@ -8,8 +10,10 @@ import { fromMinutes } from '../domain/time';
 import type { ISODate, ScheduleEvent, Task } from '../domain/types';
 import { useStore, type CalendarMode } from '../state/store';
 import { ProgressBar, Segmented } from './controls';
+import { useSwipe } from './useSwipe';
 import { DayCell } from './DayCell';
-import { DayView, taskTitle } from './DayView';
+import { DayView } from './DayView';
+import { taskTitle } from './taskTitle';
 import { EventForm } from './EventForm';
 import { Icon } from './Icon';
 import { PlansChanged } from './PlansChanged';
@@ -576,6 +580,11 @@ export function CalendarView() {
           : '2027';
   const atStart = mode === 'month' ? month === 1 : date <= YEAR_START;
   const atEnd = mode === 'month' ? month === 12 : date >= YEAR_END;
+  // A finger swipe turns the page like the arrows do; the year view has nothing to turn.
+  const swipe = useSwipe(
+    () => { if (!atEnd && mode !== 'year') go('calendar', shift(1)); },
+    () => { if (!atStart && mode !== 'year') go('calendar', shift(-1)); },
+  );
 
   return (
     <section className={mode === 'day' ? 'view' : 'view wide'}>
@@ -627,6 +636,7 @@ export function CalendarView() {
         )}
       </div>
 
+      <div className="swipe-area" {...swipe}>
       {mode === 'day' && (
         <div className="day-layout">
           <DayTimeline date={date} onEvent={openEvent} />
@@ -643,6 +653,7 @@ export function CalendarView() {
         </div>
       )}
       {mode === 'year' && <YearView />}
+      </div>
 
       {eventForm && <EventForm event={eventForm.event} date={eventForm.date} onClose={() => setEventForm(null)} />}
       {plans && <PlansChanged date={date} onClose={() => setPlans(false)} />}
