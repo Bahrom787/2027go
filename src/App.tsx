@@ -1,6 +1,6 @@
 import { applyUpdate } from './pwa/pwa';
 import { usePwa } from './ui/AppPanel';
-import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useState, type ComponentType } from 'react';
 import { hotkeyOf } from './domain/aiBase';
 import { useAutoBackup } from './ui/AutoBackupPanel';
 import { summarize, yearPosition } from './domain/progress';
@@ -14,8 +14,6 @@ import { TasksView } from './ui/TasksView';
 
 // Screens that are not the first thing seen load when they are opened, so the start stays light.
 const KnowledgeView = lazy(() => import('./ui/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
-// The assistant's code is loaded only when the person has switched the assistant on and opens it.
-const AiPanel = lazy(() => import('./ui/AiPanel'));
 const DevView = lazy(() => import('./ui/DevView').then((m) => ({ default: m.DevView })));
 const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.GoalsView })));
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
@@ -31,6 +29,20 @@ function Shell() {
   const pwa = usePwa();
   useAutoBackup();
   const { enabled: aiOn, hotkey } = data.ai;
+  // The assistant's code is loaded only when the person has switched the assistant on: in a quiet moment after that,
+  // or at once if the panel is asked for earlier. It is kept in state rather than behind Suspense, so that opening
+  // the panel shows it in the same frame.
+  const [AiPanel, setAiPanel] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (!aiOn || AiPanel) return;
+    let live = true;
+    const load = () => void import('./ui/AiPanel').then((module) => live && setAiPanel(() => module.default));
+    const timer = window.setTimeout(load, aiOpen ? 0 : 1500);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [aiOn, aiOpen, AiPanel]);
   useEffect(() => {
     if (!aiOn) return;
     const onKey = (event: KeyboardEvent) => {
@@ -127,11 +139,7 @@ function Shell() {
           <span>{t('ai.open')}</span>
         </button>
       )}
-      {aiOn && aiOpen && (
-        <Suspense fallback={null}>
-          <AiPanel />
-        </Suspense>
-      )}
+      {aiOn && aiOpen && AiPanel && <AiPanel />}
     </div>
   );
 }

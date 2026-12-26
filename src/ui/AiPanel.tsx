@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AI_LIMITS, AI_MODES, AI_PARTS, buildContext, chatTitle, checkActions, fitHistory, MODE_PARTS, readActions, SENSITIVE_PARTS, splitAnswer, splitThinking, systemPrompt, type Checked } from '../domain/ai';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
 import { fold } from '../domain/kb';
@@ -142,7 +142,8 @@ export default function AiPanel() {
   }, [pending, current?.messages.length]);
   useEffect(() => () => stop.current?.abort(), []);
   // Escape closes the panel wherever the focus is, unless a dialog is open on top of it.
-  useEffect(() => {
+  // The listener is there from the very first frame of the panel.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('.modal-backdrop')) setAiOpen(false);
     };
