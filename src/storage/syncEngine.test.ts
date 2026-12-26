@@ -510,6 +510,38 @@ describe('three devices changing records at the same time', () => {
   });
 });
 
+describe('restoring a copy on a device that synchronises', () => {
+  it('records made after the copy are not deleted anywhere: both sides are kept and what differs is asked about', async () => {
+    const [a, b] = await pair(withTasks(task('t1', 'Алгебра')));
+    await b.sync();
+    const copy = a.state.data; // the copy saved on the computer
+    // Later the phone adds a task and changes the first one; the computer receives both.
+    b.edit((d) => ({ ...d, tasks: [...d.tasks.map((t) => ({ ...t, minutes: 60 })), task('t2', 'Физика')] }));
+    await b.sync();
+    await a.sync();
+    expect(a.titles()).toEqual(['Алгебра', 'Физика']);
+    // Now the computer restores the old copy.
+    await a.on(() => a.engine.afterRestore());
+    a.edit(() => copy);
+    expect((await a.sync()).kind).toBe('conflicts');
+    // The task made after the copy is back; the changed one is a question, and nothing has gone to the server yet.
+    expect(a.engine.syncStatus().conflicts).toMatchObject([{ path: 'tasks', id: 't1', fields: ['minutes'] }]);
+    expect(a.titles()).toEqual(['Алгебра']);
+    expect((await a.on(() => a.engine.resolveSync(a.host, ['mine']))).kind).toBe('merged');
+    expect(a.titles()).toEqual(['Алгебра', 'Физика']);
+    await b.sync();
+    expect(b.titles()).toEqual(['Алгебра', 'Физика']);
+    expect(b.state.data.tasks.find((t) => t.id === 't1')!.minutes).toBe(30);
+  });
+
+  it('a restore on a device that does not synchronise changes nothing in the settings', async () => {
+    const lone = await device(withTasks(task('t1', 'Алгебра')));
+    await lone.on(() => lone.engine.afterRestore());
+    expect(lone.engine.syncStatus().state).toBe('off');
+    expect(await lone.on(() => lone.engine.loadSync())).toBeNull();
+  });
+});
+
 describe('reviews and analytics between devices', () => {
   const numbers = (n: number): ReviewSnapshot => ({ takenAt: '2027-01-10', sessions: n, sessionsDone: n, plannedMinutes: n * 30, doneMinutes: n * 25, moved: 0, released: 0, milestones: 0, projectMinutes: 0, mocks: 0, cards: 0, notes: 0, finished: 0, trainings: 0, trainingMinutes: 0, sleepNights: 0, sleepAverage: 0, restDays: 1, freeDays: 1 });
   const review = (extra: Partial<Review> = {}): Review => ({ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: 'Спокойная неделя', hard: '', next: '', savedAt: '2027-01-10', snapshot: numbers(3), ...extra });

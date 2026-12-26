@@ -330,6 +330,23 @@ export async function joinSync(host: SyncHost, code: string, passphrase: string,
   return connect(host, vaultId, passphrase, deviceName, null);
 }
 
+/**
+ * Called before a restored copy replaces the records on this device. What the device agreed with the server
+ * before no longer describes its records: if it were kept, records made after the copy was saved would look
+ * deleted here and would be deleted on every device. So it is forgotten, and the next round meets the server as
+ * at the first synchronisation: records from both sides are kept, and records that differ are put to the person.
+ * A question that was waiting is dropped, because it was about the records being replaced.
+ */
+export async function afterRestore(): Promise<void> {
+  if (running) await running;
+  pending = null;
+  const setup = await loadSync();
+  if (!setup) return;
+  await local.remove(BASE);
+  await local.set(RECORD, { ...setup, rev: 0 });
+  setStatus({ state: 'idle', rev: 0, conflicts: [] });
+}
+
 /** Switches synchronisation off on this device. The data stays here; nothing is touched on the server. */
 export async function stopSync(): Promise<void> {
   pending = null;
