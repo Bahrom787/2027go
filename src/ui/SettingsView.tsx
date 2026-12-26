@@ -32,13 +32,14 @@ import { ProfileForm, WeekSummary } from './ProfileForm';
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 
 const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
-  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb'] },
+  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools'] },
   { title: 'nav.study', ids: ['study.sat', 'study.ielts', 'study.subjects', 'study.admission'] },
   { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit'] },
   { title: 'nav.dev', ids: ['dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio'] },
   { title: 'nav.kb', ids: ['kb.library', 'kb.notes', 'kb.cards', 'kb.quotes'] },
+  { title: 'nav.tools', ids: ['tools.dump', 'tools.diary', 'tools.decisions', 'tools.timeline', 'tools.achievements', 'tools.capsules', 'tools.vision', 'tools.whatif', 'tools.shopping'] },
 ];
-const sectionLabel = (id: string): Key => (id.startsWith('kb.') ? `kb.tab.${id.slice(3)}` : id.startsWith('dev.') ? `dev.tab.${id.slice(4)}` : id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
+const sectionLabel = (id: string): Key => (id.startsWith('tools.') ? (`tools.tab.${id.slice(6)}` as Key) : id.startsWith('kb.') ? `kb.tab.${id.slice(3)}` : id.startsWith('dev.') ? `dev.tab.${id.slice(4)}` : id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
 
 export function SettingsView() {
   const { data, dispatch, today, now, i18n } = useStore();

@@ -596,11 +596,30 @@ describe('reviews and analytics between devices', () => {
     };
     const base = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })] }));
     const theirs = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })], tasks: [task('t1', 'С телефона')] }));
-    expect(theirs.version).toBe(15);
+    expect(theirs.version).toBe(16);
     const merged = mergeData(base, mine, theirs);
     expect(merged.conflicts).toEqual([]);
     expect(merged.data.reviews).toEqual([review()]);
     expect(merged.data.settings.analytics).toEqual(mine.settings.analytics);
     expect(merged.data.tasks.map((t) => t.title)).toEqual(['С телефона']);
+  });
+});
+
+describe('the tools between devices', () => {
+  it('a diary entry travels encrypted; shopping items ticked on two devices are both kept', async () => {
+    const [a, b] = await pair();
+    a.edit((d) => ({ ...d, tools: { ...d.tools, diary: [{ id: 'j1', date: '2027-01-05', title: '', text: 'Только моё', updatedAt: '2027-01-05' }], shopping: [{ id: 's1', title: 'Базар', items: [{ id: 'i1', text: 'Яблоки', amount: '', done: false }, { id: 'i2', text: 'Хлеб', amount: '', done: false }] }] } }));
+    await a.sync();
+    await b.sync();
+    expect(b.state.data.tools.diary.map((d) => d.text)).toEqual(['Только моё']);
+    const stored = JSON.stringify(env.DB.raw.prepare('SELECT * FROM revisions').all());
+    expect(stored).not.toContain('Только моё');
+    const tick = (id: string) => (d: AppData) => ({ ...d, tools: { ...d.tools, shopping: d.tools.shopping.map((l) => ({ ...l, items: l.items.map((i) => (i.id === id ? { ...i, done: true } : i)) })) } });
+    a.edit(tick('i1'));
+    b.edit(tick('i2'));
+    await a.sync();
+    expect((await b.sync()).kind).toBe('merged');
+    await a.sync();
+    for (const d of [a, b]) expect(d.state.data.tools.shopping[0]!.items.map((i) => i.done)).toEqual([true, true]);
   });
 });

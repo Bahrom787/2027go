@@ -10,13 +10,16 @@ import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domai
 import { stateChange, withChange } from '../domain/goals';
 import { AI_LIMITS } from '../domain/aiBase';
 import { gradeCard, renameLinks } from '../domain/kb';
-import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
+import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant, Tools } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
 
 /** Saving one record of the admission centre, whichever list it lives in. */
 type AdmissionSave = { [K in AdmissionList]: { type: 'adm/save'; list: K; item: Admission[K][number] } }[AdmissionList];
+
+/** Saving any record of the stage 9 tools: added when new, replaced when its id exists. */
+type ToolSave = { [K in keyof Tools]: { type: 'tools/save'; list: K; item: Tools[K][number] } }[keyof Tools];
 
 export type Action =
   | { type: 'goal/save'; goal: Goal }
@@ -55,6 +58,10 @@ export type Action =
   | { type: 'kb/delete'; list: 'materials' | 'notes' | 'cards' | 'quotes' | 'bookmarks'; id: string }
   | { type: 'kb/position'; id: string; position: number }
   | { type: 'kb/grade'; id: string; grade: CardGrade }
+  | ToolSave
+  | { type: 'tools/delete'; list: keyof Tools; id: string }
+  /** A caught thought becomes a task in the inbox; the thought itself leaves the list. */
+  | { type: 'dump/toTask'; id: string; task: Task }
   | { type: 'review/save'; review: Review }
   | { type: 'review/delete'; id: string }
   /** Saves the profile (null = skipped) and ends onboarding; goals picked there are added and planned. */
@@ -280,6 +287,15 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
     }
     case 'dev/github':
       return { ...data, dev: { ...data.dev, github: { ...data.dev.github, ...action.patch } } };
+    case 'tools/save': {
+      const items = data.tools[action.list] as { id: string }[];
+      const exists = items.some((x) => x.id === action.item.id);
+      return { ...data, tools: { ...data.tools, [action.list]: exists ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item] } };
+    }
+    case 'tools/delete':
+      return { ...data, tools: { ...data.tools, [action.list]: (data.tools[action.list] as { id: string }[]).filter((x) => x.id !== action.id) } };
+    case 'dump/toTask':
+      return { ...data, tools: { ...data.tools, dump: data.tools.dump.filter((n) => n.id !== action.id) }, tasks: [...data.tasks, action.task] };
     case 'review/save': {
       const exists = data.reviews.some((r) => r.id === action.review.id);
       return { ...data, reviews: exists ? data.reviews.map((r) => (r.id === action.review.id ? action.review : r)) : [...data.reviews, action.review] };

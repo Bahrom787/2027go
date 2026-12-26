@@ -1,3 +1,4 @@
+import { VISION_IMAGE_MAX, visionImageId } from '../domain/tools';
 import { KB_LIMITS, materialFileId, materialTextId } from '../domain/kb';
 import type { AppData } from '../domain/types';
 import { decryptFile, isEncrypted } from './crypto';
@@ -46,6 +47,7 @@ export function fileRefs(data: AppData): Map<string, number> {
     refs.set(materialTextId(m.id), KB_LIMITS.text * 4);
     if (m.size > 0) refs.set(materialFileId(m.id), KB_LIMITS.file);
   }
+  for (const card of data.tools.vision) if (card.image) refs.set(visionImageId(card.id), VISION_IMAGE_MAX);
   return refs;
 }
 

@@ -1,5 +1,7 @@
 import { currentReading, dueCards, readPercent } from '../domain/kb';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { fatigueSignal } from '../domain/tools';
+import { local } from '../storage/db';
 import { missedTasks } from '../domain/adaptive';
 import { addDays, clampToYear, isInYear, monthOf, weekOf, yearDays } from '../domain/dates';
 import { blocksOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/day';
@@ -26,6 +28,31 @@ import { useDropDrag } from './useDropDrag';
 import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
+/**
+ * Smart Recovery: when today's own records point to tiredness — a low energy mark in the journal or a short night —
+ * the home screen offers, once a day, to look at a lighter day. It only opens the preview; nothing changes until the
+ * person agrees, and "Not now" hides it until tomorrow.
+ */
+function RecoveryHint({ onLighten }: { onLighten: () => void }) {
+  const { data, today, i18n } = useStore();
+  const { t } = i18n;
+  const [hidden, setHidden] = useState<string | null>(null);
+  useEffect(() => {
+    void local.get<string>('recovery-hint').then((day) => setHidden(day ?? ''));
+  }, []);
+  const signal = fatigueSignal(data, today);
+  if (!signal || hidden === null || hidden === today) return null;
+  return (
+    <section className="panel recovery-hint" aria-label={t('rec.title')}>
+      <p>{signal.reason === 'energy' ? t('rec.energy') : t('rec.sleep', { time: i18n.duration(signal.value) })}</p>
+      <div className="actions">
+        <button type="button" className="button primary" onClick={onLighten}>{t('rec.look')}</button>
+        <button type="button" className="button" onClick={() => { setHidden(today); void local.set('recovery-hint', today); }}>{t('rec.later')}</button>
+      </div>
+    </section>
+  );
+}
+
 export function HomeView() {
   const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview, setDevTab, openProject, openKb, setKbTab } = useStore();
   const hiddenKb = data.settings.hiddenSections.includes('kb');
@@ -33,7 +60,7 @@ export function HomeView() {
   const cardsDue = data.settings.hiddenSections.includes('kb.cards') ? 0 : dueCards(data.kb.cards, today).length;
   const hiddenDev = data.settings.hiddenSections.includes('dev');
   const { t } = i18n;
-  const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
+  const [dialog, setDialog] = useState<'plans' | 'carry' | 'light' | null>(null);
   const [quick, setQuick] = useState('');
   const [customizing, setCustomizing] = useState(false);
 
@@ -448,6 +475,8 @@ export function HomeView() {
         </div>
       </header>
 
+      {isInYear(today) && <RecoveryHint onLighten={() => setDialog('light')} />}
+
       {customizing && (
         <section className="panel" aria-label={t('home.customize')}>
           <ul className="widget-config">
@@ -503,6 +532,7 @@ export function HomeView() {
       </div>
 
       {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}
+      {dialog === 'light' && <PlansChanged date={day} initial="low" onClose={() => setDialog(null)} />}
       {dialog === 'carry' && <CarryOverDialog onClose={() => setDialog(null)} />}
     </section>
   );

@@ -1,4 +1,4 @@
-import { DEFAULT_ANALYTICS, emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DEFAULT_ANALYTICS, emptyTools, emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { AI_LIMITS, AI_MODES, AI_PARTS, isHotkey } from '../domain/aiBase';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
@@ -8,14 +8,14 @@ import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
   Accent, Admission, Ai, AiMessage, AiPart, AnalyticsWidget, AppData, ReviewSnapshot, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
-  Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
+  Sourced, Study, Subtask, Task, ToolArea, Tools, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 15;
+export const DATA_VERSION = 16;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -46,6 +46,7 @@ export const HIDEABLE: readonly string[] = [
   'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit',
   'dev', 'dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio',
   'kb', 'kb.library', 'kb.notes', 'kb.cards', 'kb.quotes',
+  'tools', 'tools.dump', 'tools.diary', 'tools.decisions', 'tools.timeline', 'tools.achievements', 'tools.capsules', 'tools.vision', 'tools.whatif', 'tools.shopping',
 ];
 
 function widgetsFrom(raw: unknown): WidgetConfig[] {
@@ -739,6 +740,8 @@ export function migrate(raw: Rec): Rec {
   // 14 → 15: reviews may be of a day, a quarter and the year and may carry a snapshot of their numbers; the
   // analytics page gets its list of blocks. Both come from the sanitising pass: saved reviews stay as they are.
   if (data.version === 14) data = { ...data, version: 15 };
+  // 15 → 16: the person's tools of stage 9 appear empty.
+  if (data.version === 15) data = { ...data, version: 16, tools: emptyTools() };
   return data;
 }
 
@@ -759,11 +762,12 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 15,
+    version: 16,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,
     reviews: reviewsFrom(raw.reviews),
+    tools: toolsFrom(raw.tools, goalIds),
     spirit: spiritFrom(raw.spirit),
     karate: karateFrom(raw.karate),
     study: studyFrom(raw.study),
@@ -781,6 +785,88 @@ export function sanitize(input: unknown): AppData {
     tasks: unique(list(raw.tasks).map((t) => taskFrom(t, goalIds)).filter(present)).map((t) => (t.projectId && !projectIds.has(t.projectId) ? { ...t, projectId: null } : t)),
     unplaced: list(raw.unplaced).map((u) => unplacedFrom(u, goalIds)).filter(present),
     settings: settingsFrom(raw.settings),
+  };
+}
+
+const TOOL_AREAS: readonly ToolArea[] = [...GOAL_CATEGORIES, 'family'];
+/** Limits of the stage 9 tools: generous for one person, small enough to keep a copy and a synchronised state light. */
+export const TOOL_LIMITS = { items: 2000, text: 20_000, short: 300, options: 10, lists: 50, listItems: 300 } as const;
+
+/** A date of the year, or any valid date for letters to the future (up to ten years ahead). */
+const futureDate = (v: unknown) => (isValidISO(v) && v >= YEAR_START && v <= '2037-12-31' ? v : null);
+
+export function toolsFrom(raw: unknown, goalIds: Set<string>): Tools {
+  const r = isRec(raw) ? raw : {};
+  const L = TOOL_LIMITS;
+  const keep = <T extends { id: string }>(source: unknown, make: (x: Rec) => T | null, max: number = L.items): T[] => {
+    const seen = new Set<string>();
+    const out: T[] = [];
+    for (const x of list(source).filter(isRec)) {
+      const item = make(x);
+      if (item?.id && !seen.has(item.id) && out.length < max) {
+        seen.add(item.id);
+        out.push(item);
+      }
+    }
+    return out;
+  };
+  const id = (x: Rec) => str(x.id).slice(0, 80);
+  const short = (v: unknown) => str(v).slice(0, L.short);
+  const long = (v: unknown) => str(v).slice(0, L.text);
+  const area = (v: unknown) => oneOf(v, TOOL_AREAS, 'personal');
+  return {
+    timeline: keep(r.timeline, (x) => {
+      const date = futureDate(x.date) ?? (isValidISO(x.date) ? x.date : null);
+      const title = short(x.title).trim();
+      return date && title ? { id: id(x), date, title, note: long(x.note), area: area(x.area) } : null;
+    }),
+    vision: keep(r.vision, (x) => {
+      const goalId = typeof x.goalId === 'string' && goalIds.has(x.goalId) ? x.goalId : null;
+      const title = short(x.title).trim();
+      return title || goalId ? { id: id(x), goalId, title, note: long(x.note), area: area(x.area), image: x.image === true } : null;
+    }),
+    decisions: keep(r.decisions, (x) => {
+      const date = isValidISO(x.date) ? x.date : null;
+      const title = short(x.title).trim();
+      if (!date || !title) return null;
+      const options = list(x.options).filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.slice(0, L.short)).slice(0, L.options);
+      return { id: id(x), date, title, context: long(x.context), options, chosen: short(x.chosen), reasons: long(x.reasons), expected: long(x.expected), reviewOn: futureDate(x.reviewOn), outcome: long(x.outcome), lesson: long(x.lesson) };
+    }),
+    dump: keep(r.dump, (x) => {
+      const text = long(x.text).trim();
+      return text ? { id: id(x), text, createdAt: anyDate(x.createdAt, YEAR_START) } : null;
+    }),
+    capsules: keep(r.capsules, (x) => {
+      const writtenAt = isValidISO(x.writtenAt) ? x.writtenAt : null;
+      const openOn = futureDate(x.openOn);
+      const text = long(x.text);
+      if (!writtenAt || !openOn || !text.trim()) return null;
+      return { id: id(x), writtenAt, openOn, title: short(x.title), text, openedAt: isValidISO(x.openedAt) ? x.openedAt : null };
+    }),
+    achievements: keep(r.achievements, (x) => {
+      const date = isValidISO(x.date) ? x.date : null;
+      const title = short(x.title).trim();
+      return date && title ? { id: id(x), date, title, note: long(x.note), area: area(x.area) } : null;
+    }),
+    diary: keep(r.diary, (x) => {
+      const date = isValidISO(x.date) ? x.date : null;
+      const text = long(x.text);
+      const title = short(x.title);
+      return date && (text.trim() || title.trim()) ? { id: id(x), date, title, text, updatedAt: anyDate(x.updatedAt, date) } : null;
+    }),
+    shopping: keep(
+      r.shopping,
+      (x) => {
+        const title = short(x.title).trim();
+        if (!title) return null;
+        const items = keep(list(x.items), (i) => {
+          const text = short(i.text).trim();
+          return text ? { id: id(i), text, amount: str(i.amount).slice(0, 40), done: i.done === true } : null;
+        }, L.listItems);
+        return { id: id(x), title, items };
+      },
+      L.lists,
+    ),
   };
 }
 

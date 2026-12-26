@@ -178,10 +178,21 @@
 
 Этап 9 разрешён владельцем после слияния PR №13 и PR №14; делается в отдельной ветке.
 
-## Этап 9. Дополнительные инструменты
+## Этап 9. Дополнительные инструменты — отдельный PR, ждёт подтверждения владельца
 
-Life Timeline, Vision Board, Decision Journal, Brain Dump, What-if Planner, Time Capsule, Achievement Archive,
-Smart Recovery, Personal Journal, Universal Search, Command Palette.
+| Часть | Состояние |
+|---|---|
+| Life Timeline, Vision Board, Decision Journal, Brain Dump, Time Capsule, Achievement Archive, Personal Journal | готово |
+| What-if Planner | готово (дни восстановления, «мало сил», событие, дневной лимит) |
+| Smart Recovery | готово (подсказка на главной, дни восстановления) |
+| Universal Search, Command Palette | готово |
+| Списки покупок (перенесены на этап 9) | готово |
+| Аудит | см. [docs/AUDIT_STAGE_9.md](docs/AUDIT_STAGE_9.md) |
+
+Не входило в этап 9 по утверждённому ТЗ и не сделано: поисковый индекс большой библиотеки, разметка в заметках,
+защита записей паролем внутри приложения.
+
+Этап 10 не начинается до подтверждения владельца.
 
 ## Этап 10. Дизайн и кастомизация
 

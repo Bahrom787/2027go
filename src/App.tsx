@@ -20,10 +20,12 @@ const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
 const SettingsView = lazy(() => import('./ui/SettingsView').then((m) => ({ default: m.SettingsView })));
 const StudyView = lazy(() => import('./ui/StudyView').then((m) => ({ default: m.StudyView })));
+const ToolsView = lazy(() => import('./ui/ToolsView').then((m) => ({ default: m.ToolsView })));
+const CommandPalette = lazy(() => import('./ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
 const PRIMARY = 4;
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice, aiOpen, setAiOpen } = useStore();
@@ -67,6 +69,18 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [aiOn, hotkey, aiOpen, setAiOpen]);
   const [more, setMore] = useState(false);
+  const [palette, setPalette] = useState(false);
+  // Ctrl+K (⌘K on a Mac) opens search and commands from anywhere, by the physical key, in any keyboard layout.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyK') {
+        event.preventDefault();
+        setPalette((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const { t } = i18n;
   const percent = summarize(data.tasks, today).percent;
   const position = yearPosition(today);
@@ -103,6 +117,12 @@ function Shell() {
               </button>
             </li>
           ))}
+          <li className="extra">
+            <button type="button" className="nav-search" aria-keyshortcuts="Control+K Meta+K" onClick={() => { setMore(false); setPalette(true); }}>
+              <Icon name="search" size={22} />
+              <span>{t('cp.open')}</span>
+            </button>
+          </li>
           {views.length > PRIMARY && (
             <li className="more">
               <button type="button" aria-expanded={more} aria-current={!more && views.indexOf(shown) >= PRIMARY ? 'page' : undefined} onClick={() => setMore(!more)}>
@@ -144,6 +164,7 @@ function Shell() {
           {screen === 'life' && <LifeView />}
           {screen === 'dev' && <DevView />}
           {screen === 'kb' && <KnowledgeView />}
+          {screen === 'tools' && <ToolsView />}
           {screen === 'settings' && <SettingsView />}
         </Suspense>
       </main>
@@ -154,6 +175,11 @@ function Shell() {
         </button>
       )}
       {aiOn && aiOpen && AiPanel && <AiPanel />}
+      {palette && (
+        <Suspense fallback={null}>
+          <CommandPalette onClose={() => setPalette(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
