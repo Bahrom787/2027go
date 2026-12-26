@@ -7,6 +7,7 @@ import { ProgressBar, Segmented } from './controls';
 import { GoalDetails } from './GoalDetails';
 import { GoalForm } from './GoalForm';
 import { Icon } from './Icon';
+import { AnalyticsView } from './AnalyticsView';
 import { ReviewView } from './ReviewView';
 
 const STATES: readonly GoalState[] = ['active', 'paused', 'done', 'archived'];
@@ -46,11 +47,13 @@ export function GoalsView() {
         )}
       </header>
       <div className="cal-bar">
-        <Segmented label={t('goals.tab')} value={goalsTab} onChange={setGoalsTab} options={[{ value: 'goals', label: t('goals.tab.goals') }, { value: 'reviews', label: t('goals.tab.reviews') }]} />
+        <Segmented label={t('goals.tab')} value={goalsTab} onChange={setGoalsTab} options={[{ value: 'goals', label: t('goals.tab.goals') }, { value: 'reviews', label: t('goals.tab.reviews') }, { value: 'analytics', label: t('goals.tab.analytics') }]} />
       </div>
 
       {goalsTab === 'reviews' ? (
         <ReviewView />
+      ) : goalsTab === 'analytics' ? (
+        <AnalyticsView />
       ) : data.goals.length === 0 ? (
         <div className="empty">
           <h2>{t('goals.empty.title')}</h2>
