@@ -218,7 +218,7 @@ test('data of an earlier version is upgraded in place, and its previous form is 
   await openView(app, 'Цели');
   await expect(app.locator('.goal')).toContainText('Испанский');
   await saved(app);
-  expect(JSON.parse(await stored(app))).toMatchObject({ version: 13, goals: [{ title: 'Испанский' }] });
+  expect(JSON.parse(await stored(app))).toMatchObject({ version: 14, goals: [{ title: 'Испанский' }] });
 
   await openView(app, 'Настройки');
   const data = panel(app, 'Данные и приватность');
@@ -284,7 +284,7 @@ test('a full backup carries the files; it restores them on an emptied device, wi
   const zip = new Blob([zipBytes]);
   const entries = await readZip(zip);
   expect(entries.map((e) => e.name)).toEqual(['backup.json', 'files.json', 'files/0001', 'files/0002', 'files/0003']);
-  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 13 });
+  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 14 });
   const contents = await Promise.all(entries.slice(2).map((e) => entryText(zip, e)));
   expect(contents).toContain('Введение, главы, вывод');
   expect(contents).toContain(TEXT_BOOK);
