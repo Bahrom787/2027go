@@ -69,8 +69,8 @@ function Layouts() {
     setName('');
   };
   return (
-    <div className="stack sub-form">
-      <h3>{t('home.layouts')}</h3>
+    <details className="stack sub-form layouts">
+      <summary>{t('home.layouts')}{look.layouts.length > 0 ? ` (${look.layouts.length})` : ''}</summary>
       <form className="quick" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input type="text" className="grow" aria-label={t('home.layoutName')} placeholder={t('home.layoutName')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="button" disabled={!name.trim() || look.layouts.length >= 10}>{t('home.layoutSave')}</button>
@@ -87,7 +87,7 @@ function Layouts() {
         </ul>
       )}
       <p className="hint">{t('home.layoutsHint')}</p>
-    </div>
+    </details>
   );
 }
 

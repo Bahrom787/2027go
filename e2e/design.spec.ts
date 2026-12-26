@@ -110,6 +110,7 @@ test('home: a quick thought lands in Tools, layouts are saved, applied and delet
   await tile.getByRole('button', { name: 'Записать' }).click();
   await expect(tile.getByRole('status')).toHaveText('Записано в «Мысли» раздела «Инструменты».');
   await expect(tile.getByRole('button', { name: 'В «Мыслях» 1 запись' })).toBeVisible();
+  await app.locator('summary', { hasText: 'Сохранённые раскладки' }).click();
   await app.getByLabel('Название раскладки').fill('С мыслями');
   await app.getByRole('button', { name: 'Сохранить текущую' }).click();
   await app.getByRole('checkbox', { name: 'Быстрая мысль' }).uncheck();

@@ -1324,3 +1324,10 @@ kbd { display: inline-block; min-width: 1.6rem; padding: 0.1rem 0.4rem; border-r
 .context-menu [role='menuitem'].danger { color: var(--danger, oklch(0.55 0.19 25)); }
 @media (pointer: coarse) { .context-menu [role='menuitem'] { min-height: 44px; display: flex; align-items: center; } }
 .task-card-main { -webkit-touch-callout: none; }
+/* Paper gets solid white panels whatever the transparency chosen on screen. */
+@media print {
+  :root { --glass: 0 !important; --blur: 0px !important; }
+  .panel, .tile, .goal, .modal, .vision-card, .study-block { background-color: #fff !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+.layouts > summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
+.layouts[open] > summary { margin-bottom: 0.5rem; }
