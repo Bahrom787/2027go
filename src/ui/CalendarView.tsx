@@ -618,9 +618,9 @@ export function CalendarView() {
                 {t('day.today')}
               </button>
             )}
-            {(mode === 'week' || mode === 'month') && (
+            {(mode === 'day' || mode === 'week' || mode === 'month') && (
               <button type="button" className="button small" onClick={() => openReview(mode, date)}>
-                {t(mode === 'week' ? 'rv.openWeek' : 'rv.openMonth')}
+                {t(`rv.open.${mode}`)}
               </button>
             )}
           </div>
@@ -637,6 +637,11 @@ export function CalendarView() {
       {mode === 'timeline' && <TimelineWeek date={date} onEvent={openEvent} />}
       {mode === 'agenda' && <Agenda date={date} onEvent={openEvent} />}
       {mode === 'month' && <MonthPage month={month} />}
+      {mode === 'year' && (
+        <div className="actions">
+          <button type="button" className="button small" onClick={() => openReview('year', date)}>{t('rv.open.year')}</button>
+        </div>
+      )}
       {mode === 'year' && <YearView />}
 
       {eventForm && <EventForm event={eventForm.event} date={eventForm.date} onClose={() => setEventForm(null)} />}

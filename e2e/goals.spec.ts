@@ -286,7 +286,7 @@ test('a week with nothing recorded shows "no data" and never invents numbers', a
   await expect(block(app, 'План и сделанное').getByRole('progressbar')).toHaveCount(0);
 });
 
-test('goals and reviews fit every width from 320 to 3840 px', async ({ app }, testInfo) => {
+test('goals, reviews and analytics fit every width from 320 to 3840 px', async ({ app }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'widths are set by hand');
   await startWithGoal(app, 'Подготовка к вступительным экзаменам в университет');
   const goal = card(app, 'Подготовка к вступительным экзаменам в университет');
@@ -306,9 +306,16 @@ test('goals and reviews fit every width from 320 to 3840 px', async ({ app }, te
     await expectNoSidewaysScroll(app);
     await pick(app, /^Обзоры$/);
     await expectNoSidewaysScroll(app);
-    await pick(app, /^Месяц$/);
-    await expectNoSidewaysScroll(app);
+    for (const kind of ['День', 'Месяц', 'Квартал', 'Год']) {
+      await pick(app, new RegExp(`^${kind}$`));
+      await expectNoSidewaysScroll(app);
+    }
     await pick(app, /^Неделя$/);
+    await pick(app, /^Аналитика$/);
+    await expectNoSidewaysScroll(app);
+    await app.getByRole('button', { name: 'Настроить блоки' }).click();
+    await expectNoSidewaysScroll(app);
+    await app.getByRole('button', { name: 'Настроить блоки' }).click();
     await pick(app, /^Цели$/);
   }
 });

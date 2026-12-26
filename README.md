@@ -53,7 +53,7 @@ npm run dev
 
 3. Откройте в браузере адрес, который покажет команда.
 
-Самая свежая версия до слияния лежит в ветке этапа: после `cd 2027go` выполните `git checkout stage-6-knowledge`.
+Самая свежая версия до слияния лежит в ветке этапа: после `cd 2027go` выполните `git checkout stage-8-analytics`.
 
 ### Ежедневное использование
 
@@ -110,9 +110,9 @@ docs          техническое задание, матрица требов
 - [Техническое задание](docs/SPECIFICATION.md)
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
-- [Размещение на Cloudflare Pages по шагам](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
+- [**Запуск с 1 января: пошаговая инструкция**](docs/LAUNCH.md), [подробности размещения](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
 - [Источники встроенных материалов](docs/CONTENT_SOURCES.md)
-- [Аудит этапов 1–4](docs/AUDIT_STAGES_1_4.md), [аудит после PR №9](docs/AUDIT_PR9.md), [аудит этапа 5](docs/AUDIT_STAGE_5.md), [аудит этапа 6](docs/AUDIT_STAGE_6.md), [аудит этапа 7](docs/AUDIT_STAGE_7.md), [аудит синхронизации](docs/AUDIT_SYNC.md)
+- [Аудит этапов 1–4](docs/AUDIT_STAGES_1_4.md), [аудит после PR №9](docs/AUDIT_PR9.md), [аудит этапа 5](docs/AUDIT_STAGE_5.md), [аудит этапа 6](docs/AUDIT_STAGE_6.md), [аудит этапа 7](docs/AUDIT_STAGE_7.md), [аудит синхронизации](docs/AUDIT_SYNC.md), [аудит этапа 8](docs/AUDIT_STAGE_8.md)
 - [Проверка ИИ-помощника на настоящих моделях](docs/MODEL_CHECK.md), [размещение, хранение и синхронизация](docs/DEPLOYMENT.md)
 - [Дорожная карта](ROADMAP.md)
 - [Фактический прогресс](PROGRESS.md)

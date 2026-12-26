@@ -41,6 +41,14 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
   await app.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
   await pick(app, /^Обзоры$/);
   await check('review');
+  for (const kind of ['День', 'Квартал', 'Год']) {
+    await pick(app, new RegExp(`^${kind}$`));
+    await check(`review: ${kind}`);
+  }
+  await pick(app, /^Аналитика$/);
+  await check('analytics');
+  await app.getByRole('button', { name: 'Настроить блоки' }).click();
+  await check('analytics: setup');
 
   await openView(app, 'Главная');
   await check('home');
@@ -157,6 +165,10 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
   await check('goals, dark');
   await pick(app, /^Обзоры$/);
   await check('review, dark');
+  await pick(app, /^Год$/);
+  await check('review: year, dark');
+  await pick(app, /^Аналитика$/);
+  await check('analytics, dark');
   await openView(app, 'Личное');
   await pick(app, /^Духовное$/);
   await check('spirit, dark');

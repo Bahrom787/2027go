@@ -38,5 +38,5 @@ export function event(overrides: Partial<ScheduleEvent> = {}): ScheduleEvent {
 }
 
 export function dataWith(goals: Goal[], settings: Partial<AppData['settings']> = {}): AppData {
-  return { version: 14, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { version: 15, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: true, goals, events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }

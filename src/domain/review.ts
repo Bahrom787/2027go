@@ -5,10 +5,10 @@ import { summarize, type Progress } from './progress';
 import { dayLoad } from './schedule';
 import { isScheduled } from './tasks';
 import { projectMinutes } from './dev';
-import type { AppData, DevProject, Goal, ISODate, Metric, Milestone, MockResult, Review } from './types';
+import type { AppData, DevProject, Goal, ISODate, Metric, Milestone, MockResult, ReviewKind, ReviewSnapshot } from './types';
 import { sleepMinutes } from './wellbeing';
 
-export type ReviewKind = Review['kind'];
+export type { ReviewKind } from './types';
 
 export interface Period {
   kind: ReviewKind;
@@ -16,22 +16,41 @@ export interface Period {
   end: ISODate;
 }
 
-/** The week (Monday to Sunday) or the month a date belongs to. */
+/** The day, the week (Monday to Sunday), the month, the quarter or the year a date belongs to. */
 export function periodOf(kind: ReviewKind, date: ISODate): Period {
+  if (kind === 'day') return { kind, start: date, end: date };
   if (kind === 'week') {
     const start = weekStart(date);
     return { kind, start, end: addDays(start, 6) };
   }
+  if (kind === 'year') return { kind, start: toISO(YEAR, 1, 1), end: toISO(YEAR, 12, 31) };
   const month = monthOf(date);
+  if (kind === 'quarter') {
+    const last = Math.ceil(month / 3) * 3;
+    return { kind, start: toISO(YEAR, last - 2, 1), end: toISO(YEAR, last, daysInMonth(last)) };
+  }
   return { kind, start: toISO(YEAR, month, 1), end: toISO(YEAR, month, daysInMonth(month)) };
 }
 
-export const reviewId = (period: Pick<Period, 'kind' | 'start'>) => (period.kind === 'week' ? `w-${period.start}` : `m-${period.start.slice(0, 7)}`);
+export const quarterOf = (date: ISODate) => Math.ceil(monthOf(date) / 3);
+
+export function reviewId(period: Pick<Period, 'kind' | 'start'>): string {
+  if (period.kind === 'day') return `d-${period.start}`;
+  if (period.kind === 'week') return `w-${period.start}`;
+  if (period.kind === 'quarter') return `q-${YEAR}-${quarterOf(period.start)}`;
+  if (period.kind === 'year') return `y-${YEAR}`;
+  return `m-${period.start.slice(0, 7)}`;
+}
 
 /** The period before or after; null where it would leave the year. */
 export function shiftPeriod(period: Period, step: -1 | 1): Period | null {
+  if (period.kind === 'year') return null;
+  if (period.kind === 'day') {
+    const date = addDays(period.start, step);
+    return isInYear(date) ? periodOf('day', date) : null;
+  }
   const date = period.kind === 'week' ? addDays(period.start, step * 7) : step === 1 ? addDays(period.end, 1) : addDays(period.start, -1);
-  if (period.kind === 'month' && !isInYear(date)) return null;
+  if (period.kind !== 'week' && !isInYear(date)) return null;
   const next = periodOf(period.kind, date);
   return isInYear(next.start) || isInYear(next.end) ? next : null;
 }
@@ -61,6 +80,8 @@ export interface ReviewFacts {
   freeDays: number;
   /** The period that follows: how much is planned against what the person allows themselves. Null past the end of the year. */
   ahead: { plannedMinutes: number; roomMinutes: number; unplaced: number } | null;
+  /** For a day: minutes that stayed free within what the person allows themselves; null for longer periods. */
+  freeMinutes: number | null;
   /** False when the period holds no records of any kind: the review then says so instead of showing zeros. */
   hasData: boolean;
 }
@@ -106,6 +127,7 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
     restDays: days.filter((d) => isRestDay(data, d)).length,
     easyDays: days.filter((d) => modeOn(data, d) !== 'normal').length,
     freeDays: days.filter((d) => dayLoad(data.tasks, d) === 0).length,
+    freeMinutes: period.kind === 'day' && isInYear(period.start) ? Math.max(0, capacityOn(data, period.start) - dayLoad(data.tasks, period.start)) : null,
     ahead: next && nextDays.length > 0
       ? {
           plannedMinutes: nextDays.reduce((sum, d) => sum + dayLoad(data.tasks, d), 0),
@@ -119,4 +141,35 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
   };
   const hasData = facts.plan.sessions + facts.released + facts.milestones.length + facts.metrics.length + facts.projects.length + facts.knowledge.cards + facts.knowledge.finished.length + facts.knowledge.notes + facts.knowledge.quotes + facts.mocks.length + facts.practicesDone + nights.length + sessions.length > 0;
   return { ...facts, hasData };
+}
+
+/** The numbers of a review as they stand now, to be kept with the person's words. */
+export function snapshotOf(facts: ReviewFacts, today: ISODate): ReviewSnapshot {
+  return {
+    takenAt: today,
+    sessions: facts.plan.sessions,
+    sessionsDone: facts.plan.sessionsDone,
+    plannedMinutes: facts.plan.plannedMinutes,
+    doneMinutes: facts.plan.doneMinutes,
+    moved: facts.moved,
+    released: facts.released,
+    milestones: facts.milestones.length,
+    projectMinutes: facts.projects.reduce((sum, p) => sum + p.minutes, 0),
+    mocks: facts.mocks.length,
+    cards: facts.knowledge.cards,
+    notes: facts.knowledge.notes,
+    finished: facts.knowledge.finished.length,
+    trainings: facts.trainings?.count ?? 0,
+    trainingMinutes: facts.trainings?.minutes ?? 0,
+    sleepNights: facts.sleep?.nights ?? 0,
+    sleepAverage: facts.sleep?.averageMinutes ?? 0,
+    restDays: facts.restDays,
+    freeDays: facts.freeDays,
+  };
+}
+
+/** The fields of a snapshot that differ from the numbers as they stand now: the records were edited after the review was saved. */
+export function snapshotDrift(snapshot: ReviewSnapshot, facts: ReviewFacts, today: ISODate): (keyof Omit<ReviewSnapshot, 'takenAt'>)[] {
+  const now = snapshotOf(facts, today);
+  return (Object.keys(now) as (keyof ReviewSnapshot)[]).filter((key): key is keyof Omit<ReviewSnapshot, 'takenAt'> => key !== 'takenAt' && now[key] !== snapshot[key]);
 }

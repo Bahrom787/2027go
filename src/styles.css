@@ -1072,4 +1072,66 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .ai-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
 .ai-add .field { flex: 0 1 22rem; }
 .inline-check input { flex: none; }
+
+/* Analytics: charts drawn by hand. The solid column is what was done; the outlined one behind it is the plan. */
+.chart { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.chart svg { width: 100%; max-height: 11rem; overflow: visible; }
+.chart-axis { stroke: var(--line); stroke-width: 1; }
+.chart-bar { fill: var(--accent); }
+.chart-behind { fill: var(--sunken); stroke: var(--muted); stroke-width: 1; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-area { fill: color-mix(in oklch, var(--accent) 16%, transparent); }
+.chart-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.chart-label { fill: var(--muted); font-size: 8px; font-family: var(--font); }
+.chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; font-size: 0.8125rem; color: var(--muted); }
+.chart-key { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; margin-left: 0.5rem; }
+.chart-key:first-child { margin-left: 0; }
+.chart-key.bar { background: var(--accent); }
+.chart-key.behind { background: var(--sunken); border: 1px solid var(--muted); }
+.chart details summary { cursor: pointer; font-size: 0.8125rem; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.chart-table th, .chart-table td { padding: 0.35rem 0.5rem 0.35rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.chart-table thead th { border-top: 0; color: var(--muted); font-weight: 600; }
+.chart-table tbody th { font-weight: 500; }
+.rings { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; }
+.ring { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+.ring svg { width: 5rem; height: 5rem; }
+.ring-track { fill: none; stroke: var(--sunken); stroke-width: 8; }
+.ring-fill { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; }
+.ring-text { fill: var(--ink); font: 650 14px var(--font); }
+.ring figcaption { font-size: 0.8125rem; color: var(--muted); }
+.balance { display: flex; flex-direction: column; gap: 0.6rem; }
+.balance li { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; gap: 0.2rem 0.75rem; align-items: center; }
+.balance-bar { display: flex; height: 0.8rem; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.balance-bar .done { background: var(--accent); }
+.balance-bar .scheduled { background: color-mix(in oklch, var(--accent) 35%, var(--sunken)); }
+.balance-value { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--muted); }
+.stack-tight { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.replay { gap: 1rem; }
+.replay-nav { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.replay-title { font-family: var(--display); font-weight: 600; font-size: 1.15rem; }
+.replay-chapter { display: flex; flex-direction: column; gap: 0.6rem; }
+.replay-chapter h4 { font-size: 0.9375rem; }
+.replay-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.75rem; }
+.replay-numbers li { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.85rem; border-radius: var(--radius-s); background: var(--sunken); }
+.replay-numbers strong { font-family: var(--display); font-weight: 600; font-size: 1.5rem; overflow-wrap: anywhere; }
+.replay-numbers span { font-size: 0.8125rem; color: var(--muted); }
+.replay-list { display: flex; flex-direction: column; gap: 0.35rem; padding-left: 1.1rem; list-style: disc; overflow-wrap: anywhere; }
+.print-only { display: none; }
+@media (max-width: 479px) {
+  .balance li { grid-template-columns: 1fr; }
+}
+/* A printed page (or a PDF saved from the print window) carries the content only, in dark ink on white. */
+@media print {
+  /* Whatever theme is on screen, paper is white: the selectors match every way a theme is chosen. */
+  :root, :root[data-theme='dark'], :root[data-theme='system'], :root[data-theme='light'] { --al: 0.5; --gl: 0.58; --bg: #fff; --surface: #fff; --sunken: #eef0f6; --ink: #111; --muted: #444; --line: #bbb; --accent-ink: #fff; color-scheme: light; }
+  .nav, .no-print, .ai-launch, .ai-panel, .toasts, .storage-notice, .segmented, .day-nav .icon-button, .review form .actions, .ask-ai { display: none !important; }
+  .app { display: block; }
+  .main { padding: 0; }
+  .panel, .study-block { break-inside: avoid; box-shadow: none; border: 1px solid var(--line); }
+  .print-only { display: flex; }
+  .chart details { display: none; }
+  body { background: #fff; }
+}
 .sync-code { font: 600 1rem/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }

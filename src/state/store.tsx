@@ -4,7 +4,7 @@ import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
 import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
 import { isScheduled } from '../domain/tasks';
-import type { AiMode, AppData, ISODate, Task } from '../domain/types';
+import type { AiMode, AppData, ISODate, ReviewKind, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
 import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
@@ -16,7 +16,7 @@ export type KbTab = 'library' | 'notes' | 'cards' | 'quotes';
 export type KbTarget = { type: 'material'; id: string; part?: number } | { type: 'note'; id: string };
 export type DevTab = 'projects' | 'skills' | 'grants' | 'portfolio';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
-export type GoalsTab = 'goals' | 'reviews';
+export type GoalsTab = 'goals' | 'reviews' | 'analytics';
 export type LifeTab = 'habits' | 'feeling' | 'sleep' | 'load' | 'notes' | 'karate' | 'spirit';
 export type StudyTab = 'overview' | 'sat' | 'ielts' | 'subjects' | 'admission';
 export interface Route {
@@ -65,9 +65,9 @@ interface Store {
   /** Opens the assistant with a prepared question, or clears the prepared question with null. */
   askAi: (draft: AiDraft | null) => void;
   /** The week or month the reviews page shows. */
-  reviewAt: { kind: 'week' | 'month'; date: ISODate } | null;
+  reviewAt: { kind: ReviewKind; date: ISODate } | null;
   /** Opens the review of the week or month a date belongs to. */
-  openReview: (kind: 'week' | 'month', date: ISODate) => void;
+  openReview: (kind: ReviewKind, date: ISODate) => void;
 }
 
 export interface AiDraft {
@@ -211,7 +211,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const [devProject, openProject] = useState<string | null>(null);
   const [kbTab, setKbTab] = useState<KbTab>('library');
   const [kbTarget, setKbTarget] = useState<KbTarget | null>(null);
-  const [reviewAt, setReviewAt] = useState<{ kind: 'week' | 'month'; date: ISODate } | null>(null);
+  const [reviewAt, setReviewAt] = useState<{ kind: ReviewKind; date: ISODate } | null>(null);
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
     const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
     setRoute(next);
@@ -232,7 +232,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     setAiDraft(draft);
     if (draft) setAiOpen(true);
   }, []);
-  const openReview = (kind: 'week' | 'month', date: ISODate) => {
+  const openReview = (kind: ReviewKind, date: ISODate) => {
     setReviewAt({ kind, date });
     setGoalsTab('reviews');
     go('goals');

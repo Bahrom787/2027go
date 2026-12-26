@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleSync, type SyncEnv } from '../../server/sync';
 import { memoryDb } from '../../server/testing/sqlite';
 import { emptyData, TASK_EXTRAS } from '../domain/defaults';
-import type { AppData, Task } from '../domain/types';
+import { mergeData } from '../domain/merge';
+import { sanitize } from './storage';
+import type { AppData, Review, ReviewSnapshot, Task } from '../domain/types';
 
 /**
  * Two devices and the real server, in one process: each device has its own storage and its own copy of the
@@ -505,5 +507,100 @@ describe('three devices changing records at the same time', () => {
     expect((await c.on(() => c.engine.resolveSync(c.host, ['theirs']))).kind).toBe('pulled');
     await a.sync();
     expect([a.titles(), b.titles(), c.titles()]).toEqual([['С телефона'], ['С телефона'], ['С телефона']]);
+  });
+});
+
+describe('restoring a copy on a device that synchronises', () => {
+  it('records made after the copy are not deleted anywhere: both sides are kept and what differs is asked about', async () => {
+    const [a, b] = await pair(withTasks(task('t1', 'Алгебра')));
+    await b.sync();
+    const copy = a.state.data; // the copy saved on the computer
+    // Later the phone adds a task and changes the first one; the computer receives both.
+    b.edit((d) => ({ ...d, tasks: [...d.tasks.map((t) => ({ ...t, minutes: 60 })), task('t2', 'Физика')] }));
+    await b.sync();
+    await a.sync();
+    expect(a.titles()).toEqual(['Алгебра', 'Физика']);
+    // Now the computer restores the old copy.
+    await a.on(() => a.engine.afterRestore());
+    a.edit(() => copy);
+    expect((await a.sync()).kind).toBe('conflicts');
+    // The task made after the copy is back; the changed one is a question, and nothing has gone to the server yet.
+    expect(a.engine.syncStatus().conflicts).toMatchObject([{ path: 'tasks', id: 't1', fields: ['minutes'] }]);
+    expect(a.titles()).toEqual(['Алгебра']);
+    expect((await a.on(() => a.engine.resolveSync(a.host, ['mine']))).kind).toBe('merged');
+    expect(a.titles()).toEqual(['Алгебра', 'Физика']);
+    await b.sync();
+    expect(b.titles()).toEqual(['Алгебра', 'Физика']);
+    expect(b.state.data.tasks.find((t) => t.id === 't1')!.minutes).toBe(30);
+  });
+
+  it('a restore on a device that does not synchronise changes nothing in the settings', async () => {
+    const lone = await device(withTasks(task('t1', 'Алгебра')));
+    await lone.on(() => lone.engine.afterRestore());
+    expect(lone.engine.syncStatus().state).toBe('off');
+    expect(await lone.on(() => lone.engine.loadSync())).toBeNull();
+  });
+});
+
+describe('reviews and analytics between devices', () => {
+  const numbers = (n: number): ReviewSnapshot => ({ takenAt: '2027-01-10', sessions: n, sessionsDone: n, plannedMinutes: n * 30, doneMinutes: n * 25, moved: 0, released: 0, milestones: 0, projectMinutes: 0, mocks: 0, cards: 0, notes: 0, finished: 0, trainings: 0, trainingMinutes: 0, sleepNights: 0, sleepAverage: 0, restDays: 1, freeDays: 1 });
+  const review = (extra: Partial<Review> = {}): Review => ({ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: 'Спокойная неделя', hard: '', next: '', savedAt: '2027-01-10', snapshot: numbers(3), ...extra });
+
+  it('a saved review travels with its snapshot; words changed on one device and blocks moved on the other both survive', async () => {
+    const [a, b] = await pair();
+    a.edit((d) => ({ ...d, reviews: [review()] }));
+    await a.sync();
+    await b.sync();
+    expect(b.state.data.reviews).toEqual([review()]);
+    const ids = a.state.data.settings.analytics.map((w) => w.id);
+    // The phone adds words to the review; the computer moves the sleep block up and hides the calendar.
+    b.edit((d) => ({ ...d, reviews: d.reviews.map((r) => ({ ...r, next: 'Меньше задач в среду' })) }));
+    a.edit((d) => {
+      const sleep = d.settings.analytics.find((w) => w.id === 'sleep')!;
+      const rest = d.settings.analytics.filter((w) => w.id !== 'sleep').map((w) => (w.id === 'calendar' ? { ...w, visible: false } : w));
+      return { ...d, settings: { ...d.settings, analytics: [sleep, ...rest] } };
+    });
+    await a.sync();
+    expect((await b.sync()).kind).toBe('merged');
+    await a.sync();
+    for (const d of [a, b]) {
+      expect(d.state.data.reviews).toEqual([review({ next: 'Меньше задач в среду' })]);
+      expect(d.state.data.settings.analytics.map((w) => w.id)).toEqual(['sleep', ...ids.filter((id) => id !== 'sleep')]);
+      expect(d.state.data.settings.analytics.find((w) => w.id === 'calendar')!.visible).toBe(false);
+    }
+  });
+
+  it('the same review saved again on two devices: the snapshot differs, so the person decides; nothing is averaged', async () => {
+    const [a, b] = await pair();
+    a.edit((d) => ({ ...d, reviews: [review()] }));
+    await a.sync();
+    await b.sync();
+    a.edit((d) => ({ ...d, reviews: [review({ snapshot: numbers(4), savedAt: '2027-01-11' })] }));
+    b.edit((d) => ({ ...d, reviews: [review({ snapshot: numbers(5), savedAt: '2027-01-12' })] }));
+    await a.sync();
+    expect((await b.sync()).kind).toBe('conflicts');
+    expect(b.engine.syncStatus().conflicts[0]).toMatchObject({ path: 'reviews', id: 'w-2027-01-04' });
+    expect(b.state.data.reviews[0]!.snapshot!.sessions).toBe(5);
+    await b.on(() => b.engine.resolveSync(b.host, ['theirs']));
+    expect(b.state.data.reviews[0]!.snapshot).toEqual(numbers(4));
+  });
+
+  it('a state written by the previous version of the app is brought up to date before merging, and nothing of the new fields is lost', () => {
+    const mine: AppData = { ...emptyData(), onboarded: true, reviews: [review()], settings: { ...emptyData().settings, analytics: [...emptyData().settings.analytics].reverse() } };
+    // What a device still on data version 14 writes: no snapshots, no analytics blocks.
+    const old = (data: AppData) => {
+      const copy = JSON.parse(JSON.stringify({ ...data, version: 14 }));
+      delete copy.settings.analytics;
+      for (const r of copy.reviews) delete r.snapshot;
+      return copy;
+    };
+    const base = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })] }));
+    const theirs = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })], tasks: [task('t1', 'С телефона')] }));
+    expect(theirs.version).toBe(15);
+    const merged = mergeData(base, mine, theirs);
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.data.reviews).toEqual([review()]);
+    expect(merged.data.settings.analytics).toEqual(mine.settings.analytics);
+    expect(merged.data.tasks.map((t) => t.title)).toEqual(['С телефона']);
   });
 });

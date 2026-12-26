@@ -11,7 +11,7 @@ import { files } from '../storage/db';
 import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
 import { SyncPanel } from './SyncPanel';
-import { stopSync } from '../storage/syncEngine';
+import { afterRestore, stopSync } from '../storage/syncEngine';
 import { AutoBackupPanel } from './AutoBackupPanel';
 import { clearKeys } from '../integrations/aiStore';
 import { disableAuto } from '../storage/autobackup';
@@ -484,6 +484,8 @@ export function SettingsView() {
                   const { refused: refusedTexts } = await restoreTexts(pendingImport, pendingTexts, data.spirit.texts);
                   const { refused: refusedFiles } = await restoreFiles(pendingImport, pendingFiles.files, data);
                   const refused = refusedTexts + refusedFiles;
+                  // A device that synchronises must not send the restored copy up as if records made since had been deleted.
+                  await afterRestore();
                   dispatch({ type: 'data/replace', data: pendingImport });
                   setLimit(String(pendingImport.settings.dailyLimitMinutes));
                   setReserve(String(pendingImport.settings.reserveMinutes));

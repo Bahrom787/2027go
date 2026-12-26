@@ -249,6 +249,8 @@ export interface Settings {
   timeZone: string;
   reduceMotion: boolean;
   widgets: WidgetConfig[];
+  /** Blocks of the analytics page, in the person's order. */
+  analytics: AnalyticsWidget[];
   notify: NotifySettings;
 }
 
@@ -735,16 +737,54 @@ export interface Dev {
 }
 
 /** The person's own words about a week or a month. The numbers of a review are never stored: they are read from the data. */
+export type ReviewKind = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+/**
+ * The numbers of a period as they stood on the day the review was saved. They are kept with the person's
+ * words, so that a later edit of the records does not rewrite what the review said back then.
+ */
+export interface ReviewSnapshot {
+  takenAt: ISODate;
+  sessions: number;
+  sessionsDone: number;
+  plannedMinutes: number;
+  doneMinutes: number;
+  moved: number;
+  released: number;
+  milestones: number;
+  projectMinutes: number;
+  mocks: number;
+  cards: number;
+  notes: number;
+  finished: number;
+  trainings: number;
+  trainingMinutes: number;
+  sleepNights: number;
+  /** Average minutes of sleep over the recorded nights; 0 when none was recorded. */
+  sleepAverage: number;
+  restDays: number;
+  freeDays: number;
+}
+
 export interface Review {
-  /** `w-2027-01-04` for the week that starts on that Monday, `m-2027-01` for a month. */
+  /** `d-2027-01-04` for a day, `w-2027-01-04` for the week that starts on that Monday, `m-2027-01`, `q-2027-1`, `y-2027`. */
   id: string;
-  kind: 'week' | 'month';
-  /** The Monday of the week or the first day of the month. */
+  kind: ReviewKind;
+  /** The first day of the period. */
   start: ISODate;
   good: string;
   hard: string;
   next: string;
   savedAt: ISODate;
+  /** null for reviews saved before snapshots existed. */
+  snapshot: ReviewSnapshot | null;
+}
+
+/** A block of the analytics page. The person chooses which are shown and in what order. */
+export type AnalyticsWidgetId = 'calendar' | 'compare' | 'plan' | 'balance' | 'goals' | 'study' | 'projects' | 'training' | 'sleep' | 'rest';
+export interface AnalyticsWidget {
+  id: AnalyticsWidgetId;
+  visible: boolean;
 }
 
 /** What a material of the library is: a file the person added, a saved article, or a book kept on paper. */
@@ -926,7 +966,7 @@ export interface Ai {
 }
 
 export interface AppData {
-  version: 14;
+  version: 15;
   ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */

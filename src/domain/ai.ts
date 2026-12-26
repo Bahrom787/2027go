@@ -162,7 +162,8 @@ const ACTIONS = `Если уместно предложить изменения
  */
 export function reportText(facts: ReviewFacts, options: { sleep?: boolean } = {}): string {
   const { period, plan } = facts;
-  const rows = [`### ${period.kind === 'week' ? 'Неделя' : 'Месяц'} ${period.start}…${period.end}`];
+  const names = { day: 'День', week: 'Неделя', month: 'Месяц', quarter: 'Квартал', year: 'Год' };
+  const rows = [`### ${names[period.kind]} ${period.start}…${period.end}`];
   if (!facts.hasData) return `${rows[0]}\nЗаписей за этот период нет.`;
   rows.push(`План: сделано занятий ${plan.sessionsDone} из ${plan.sessions}, ${hm(plan.doneMinutes)} из ${hm(plan.plannedMinutes)}. Перенесено: ${facts.moved}. Отменено или поставлено на паузу: ${facts.released} (это изменения плана, а не провалы).`);
   if (facts.goals.length) rows.push(`По целям: ${facts.goals.slice(0, 12).map((g) => `«${cut(line(g.goal.title), 60)}» — ${g.plan.sessionsDone} из ${g.plan.sessions}`).join('; ')}.`);
