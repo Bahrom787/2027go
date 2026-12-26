@@ -1299,5 +1299,12 @@ kbd { display: inline-block; min-width: 1.6rem; padding: 0.1rem 0.4rem; border-r
 .toast-undo .button { background: transparent; color: inherit; border-color: color-mix(in oklch, var(--bg) 40%, transparent); }
 @media (max-width: 639px) { .toast-undo { bottom: calc(5.5rem + env(safe-area-inset-bottom)); } }
 
-/* Long lists draw only what is near the screen; the browser skips the rest until it is scrolled to. */
-.rows > li, .timeline > li { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
+/* The own colour is shown as a ring of hues until it is chosen; chosen, it shows the hue picked with the slider. */
+.swatch[data-accent-sample='custom']:not(.on) { background: conic-gradient(oklch(0.62 0.16 0), oklch(0.62 0.16 90), oklch(0.62 0.16 180), oklch(0.62 0.16 270), oklch(0.62 0.16 360)); }
+.menu-order { padding-left: 0; list-style: none; }
+/* The phone's bottom bar stays solid whatever the transparency, so its labels never mix with what scrolls under it. */
+@media (max-width: 639px) {
+  .nav { background-color: var(--bg); }
+}
+/* Long button names of the editor wrap on the narrowest phones instead of pushing the page sideways. */
+[aria-labelledby='look-title'] .button { max-width: 100%; white-space: normal; text-align: center; }

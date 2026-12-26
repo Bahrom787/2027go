@@ -1,14 +1,14 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { hasPlainText, isSealed, pairsFor, protectedOf } from '../domain/vault';
 import { useStore } from '../state/store';
-import { currentKey, isUnlocked, keyOf, lockVault, openAll, opened, rememberKey, sealText, subscribeVault } from '../storage/vault';
+import { currentKey, isUnlocked, keyOf, lockVault, openAll, opened, rememberKey, sealText, subscribeVault, vaultVersion } from '../storage/vault';
 import { Field } from './controls';
 
 /** The password protection as the screens see it: whether it is on, whether this device holds the key, and helpers. */
 export function useVault() {
   const { data } = useStore();
   const vault = data.vault;
-  useSyncExternalStore(subscribeVault, () => `${isUnlocked(vault)}:${vault?.salt ?? ''}`);
+  useSyncExternalStore(subscribeVault, vaultVersion);
   const unlocked = isUnlocked(vault);
   return {
     on: vault !== null,

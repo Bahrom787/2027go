@@ -64,9 +64,13 @@ let salt = '';
 let lastActive = Date.now();
 const plain = new Map<string, string>();
 const listeners = new Set<() => void>();
+let version = 0;
 const notify = () => {
+  version += 1;
   for (const listener of listeners) listener();
 };
+/** Changes whenever the key is taken or forgotten, or more texts are opened: screens redraw on it. */
+export const vaultVersion = () => version;
 
 export const subscribeVault = (listener: () => void) => {
   listeners.add(listener);
@@ -108,11 +112,15 @@ export async function openAll(texts: string[]): Promise<void> {
   let changed = false;
   for (const text of texts) {
     if (plain.has(text)) continue;
+    let open = '';
     try {
-      plain.set(text, await openText(k, text));
+      open = await openText(k, text);
     } catch {
-      plain.set(text, '');
+      // A text that does not open with this key (written under another password) shows as empty.
     }
+    // Locked while opening: nothing opened under the old key stays in memory.
+    if (key !== k) return;
+    plain.set(text, open);
     changed = true;
   }
   if (changed) notify();

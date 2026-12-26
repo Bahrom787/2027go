@@ -1,6 +1,6 @@
 import { applyUpdate } from './pwa/pwa';
 import { usePwa, useAutoBackup } from './ui/hooks';
-import { lazy, Suspense, useDeferredValue, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState, type ComponentType } from 'react';
 import { hotkeyOf } from './domain/aiBase';
 import { local } from './storage/db';
 import { lockIfIdle, markActive } from './storage/vault';
@@ -72,6 +72,12 @@ function Shell() {
   }, [aiOn, hotkey, aiOpen, setAiOpen]);
   const [more, setMore] = useState(false);
   const [palette, setPalette] = useState(false);
+  // Finishing or skipping the first setup opens the home screen from its top, not where the setup was scrolled to.
+  const onboarded = useRef(data.onboarded);
+  useEffect(() => {
+    if (data.onboarded && !onboarded.current) window.scrollTo(0, 0);
+    onboarded.current = data.onboarded;
+  }, [data.onboarded]);
   // Password protection: any touch or key keeps it unlocked; left alone longer than chosen, it locks again.
   const vault = data.vault;
   useEffect(() => {

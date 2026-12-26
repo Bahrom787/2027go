@@ -51,7 +51,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
 
 export const NAV_VIEWS: readonly NavView[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
 export const DEFAULT_LOOK: Look = {
-  scheme: 'neutral', tintHue: 250, accentHue: 268, background: 'soft', glass: 0, blur: 0, radius: 100,
+  scheme: 'neutral', tintHue: 250, accentHue: 268, background: 'soft', glass: 25, blur: 18, radius: 100,
   font: 'onest', heading: 'unbounded', light: false, sidebar: 'full',
   navOrder: [...NAV_VIEWS], primary: ['home', 'calendar', 'tasks', 'goals'], layouts: [],
 };
