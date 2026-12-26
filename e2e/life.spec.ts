@@ -130,7 +130,7 @@ test('wellbeing journal: a private entry per day, summaries that can be switched
   await form.getByLabel('Что было хорошего').fill('Прогулка с другом');
   await form.getByRole('button', { name: 'Сохранить запись' }).click();
   await expect(form.getByRole('status')).toHaveText('Сохранено');
-  await expect(form).toContainText('хранятся только на этом устройстве');
+  await expect(form).toContainText('на сервер уходят только зашифрованными');
   const recent = block(app, 'Последние записи');
   await expect(recent.locator('.rows > li').first()).toContainText('Хорошо · Мало сил');
   await expect(recent).toContainText('Записей за две недели: 1. Чаще всего вы отмечали: «Хорошо».');

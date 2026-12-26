@@ -311,7 +311,7 @@ test('notes and bookmarks are private records without scores; the section can be
   await form.getByLabel('Текст').fill('Записать, что запомнилось.');
   await form.getByRole('button', { name: 'Сохранить заметку' }).click();
   await expect(block(app, 'Личные заметки').locator('.rows > li')).toContainText('Мысли после чтения');
-  await expect(form).toContainText('хранятся только на этом устройстве');
+  await expect(form).toContainText('на сервер уходят только зашифрованными');
   const data = await saved(app);
   expect(data.spirit.bookmarks[0]).toMatchObject({ sura: 36, aya: 1, note: 'Вернуться вечером' });
   expect(data.spirit.notes[0]).toMatchObject({ title: 'Мысли после чтения' });
