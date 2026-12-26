@@ -2743,7 +2743,7 @@ export const en: Dictionary = {
   'vault.broken': 'Some entries did not open with this password; they may have been changed or come from a device with another password. Nothing was changed.',
   'vault.title': 'Password protection of private entries',
   'vault.what': 'Encrypted on this device (AES-256-GCM, key from the password via PBKDF2-SHA-256, 600,000 iterations): diary titles and texts, wellbeing entry texts, letters to the future and note texts. The database, backups and sync hold only the encrypted text.',
-  'vault.whatNot': 'Not encrypted: dates, mood, sleep and energy marks, note titles and letter dates, which the calendar and reviews need. A forgotten password cannot be recovered: neither the app nor the server knows it.',
+  'vault.whatNot': 'Not encrypted: dates, mood, sleep and energy marks, the note to a night of sleep, note and letter titles, which the calendar and reviews need. A forgotten password cannot be recovered: neither the app nor the server knows it.',
   'vault.newPassword': 'New password',
   'vault.passwordHint': { one: 'At least {n} character. The password is not stored or sent anywhere.', other: 'At least {n} characters. The password is not stored or sent anywhere.' },
   'vault.repeat': 'Password again',
