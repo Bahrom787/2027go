@@ -13,6 +13,24 @@ export const PASSWORD_MIN = 10;
 
 export const canEncrypt = () => typeof crypto !== 'undefined' && typeof crypto.subtle !== 'undefined';
 
+export const PBKDF2_ITERATIONS = ITERATIONS;
+export const newSalt = () => crypto.getRandomValues(new Uint8Array(16));
+
+/**
+ * Makes the key once, for automatic copies: the browser keeps it in a form that can seal and open files
+ * but cannot be read out, so the password itself does not have to be stored.
+ */
+export const deriveKey = (password: string, salt: Uint8Array, iterations: number = ITERATIONS) => keyFrom(password, salt, iterations);
+
+/** Seals a file with a key made earlier by `deriveKey`. The result opens with the same password, like any protected copy. */
+export async function encryptWithKey(file: Blob, key: CryptoKey, salt: Uint8Array, iterations: number): Promise<Blob> {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce as BufferSource }, key, await file.arrayBuffer());
+  const count = new DataView(new ArrayBuffer(4));
+  count.setUint32(0, iterations, false);
+  return new Blob([MARK as BlobPart, count.buffer, salt as BlobPart, nonce as BlobPart, sealed], { type: 'application/octet-stream' });
+}
+
 async function keyFrom(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -26,13 +44,8 @@ export async function isEncrypted(file: Blob): Promise<boolean> {
 
 /** Seals the file with the password. `iterations` is lowered only by tests. */
 export async function encryptFile(file: Blob, password: string, iterations = ITERATIONS): Promise<Blob> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const key = await keyFrom(password, salt, iterations);
-  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce as BufferSource }, key, await file.arrayBuffer());
-  const count = new DataView(new ArrayBuffer(4));
-  count.setUint32(0, iterations, false);
-  return new Blob([MARK as BlobPart, count.buffer, salt as BlobPart, nonce as BlobPart, sealed], { type: 'application/octet-stream' });
+  const salt = newSalt();
+  return encryptWithKey(file, await keyFrom(password, salt, iterations), salt, iterations);
 }
 
 /** Opens a sealed file. Throws `wrong-password` when the password does not fit or the file was changed. */

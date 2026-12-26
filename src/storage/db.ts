@@ -144,4 +144,6 @@ export const files = {
   get: (id: string) => run<Blob | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined),
   remove: (id: string) => run('readwrite', (store) => store.delete(id), FILES).then(() => true, () => false),
   clear: () => run('readwrite', (store) => store.clear(), FILES).then(() => true, () => false),
+  /** Ids of the stored files that start with the prefix. */
+  keys: (prefix: string) => run<IDBValidKey[]>('readonly', (store) => store.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`)), FILES).then((keys) => keys.filter((k): k is string => typeof k === 'string'), () => [] as string[]),
 };
