@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { useState, type FormEvent } from 'react';
 import { clampToYear } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -236,6 +237,8 @@ function TopicDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <h3>{t('st.practice')}</h3>
         <PracticeList section={topic.section} topicId={topic.id} />
         <footer className="modal-actions">
+          {/* The dialog closes so that the assistant's panel is not left behind it. */}
+          <AskAi label="ai.ask.topic" after={onClose} draft={() => ({ mode: 'teacher', prompt: t('ai.prompt.topic', { title: topic.title }), ...(topic.note.trim() ? { document: { title: topic.title, text: topic.note } } : {}) })} />
           <span className="spacer" />
           <button type="button" className="button" onClick={onClose}>
             {t('common.close')}

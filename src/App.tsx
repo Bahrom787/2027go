@@ -1,6 +1,8 @@
 import { applyUpdate } from './pwa/pwa';
 import { usePwa } from './ui/AppPanel';
-import { lazy, Suspense, useDeferredValue, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react';
+import { hotkeyOf } from './domain/aiBase';
+import { useAutoBackup } from './ui/AutoBackupPanel';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
 import { CalendarView } from './ui/CalendarView';
@@ -12,6 +14,8 @@ import { TasksView } from './ui/TasksView';
 
 // Screens that are not the first thing seen load when they are opened, so the start stays light.
 const KnowledgeView = lazy(() => import('./ui/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
+// The assistant's code is loaded only when the person has switched the assistant on and opens it.
+const AiPanel = lazy(() => import('./ui/AiPanel'));
 const DevView = lazy(() => import('./ui/DevView').then((m) => ({ default: m.DevView })));
 const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.GoalsView })));
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
@@ -23,8 +27,20 @@ const PRIMARY = 4;
 const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'settings'];
 
 function Shell() {
-  const { data, today, i18n, route, go, storageNotice } = useStore();
+  const { data, today, i18n, route, go, storageNotice, aiOpen, setAiOpen } = useStore();
   const pwa = usePwa();
+  useAutoBackup();
+  const { enabled: aiOn, hotkey } = data.ai;
+  useEffect(() => {
+    if (!aiOn) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || hotkeyOf(event) !== hotkey) return;
+      event.preventDefault();
+      setAiOpen(!aiOpen);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [aiOn, hotkey, aiOpen, setAiOpen]);
   const [more, setMore] = useState(false);
   const { t } = i18n;
   const percent = summarize(data.tasks, today).percent;
@@ -105,6 +121,17 @@ function Shell() {
           {screen === 'settings' && <SettingsView />}
         </Suspense>
       </main>
+      {aiOn && !aiOpen && (
+        <button type="button" className="ai-launch" aria-keyshortcuts={hotkey.replace('Ctrl', 'Control')} title={`${t('ai.open')} (${hotkey})`} onClick={() => setAiOpen(true)}>
+          <Icon name="ai" size={22} />
+          <span>{t('ai.open')}</span>
+        </button>
+      )}
+      {aiOn && aiOpen && (
+        <Suspense fallback={null}>
+          <AiPanel />
+        </Suspense>
+      )}
     </div>
   );
 }

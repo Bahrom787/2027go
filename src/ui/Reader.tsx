@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { newId } from '../domain/defaults';
-import { searchSections, type Block as TextBlock, type Section } from '../domain/kb';
+import { searchSections, sectionText, type Block as TextBlock, type Section } from '../domain/kb';
+import { AskAi } from './AskAi';
 import type { KbMaterial } from '../domain/types';
 import { useStore } from '../state/store';
 import { local } from '../storage/db';
@@ -216,6 +217,7 @@ export default function Reader({ material, start, onClose }: { material: KbMater
       <div className="actions">
         <button type="button" className="button small" onClick={takeQuote}>{t('kb.reader.quote')}</button>
         <button type="button" className="button small" onClick={() => setMark(placeName(at))}>{t('kb.reader.bookmark')}</button>
+        {section && sectionText(section).trim() !== '' && <AskAi label="ai.ask.page" draft={() => ({ mode: 'teacher', prompt: t('ai.prompt.page'), document: { title: `${material.title}, ${placeName(at)}`, text: sectionText(section) } })} />}
         {at >= last && material.state !== 'done' && <button type="button" className="button small" onClick={() => dispatch({ type: 'kb/save', list: 'materials', item: { ...material, position: at, state: 'done', finishedAt: today } })}>{t('kb.reader.finish')}</button>}
         {material.state === 'done' && <span className="muted" role="status">{t('kb.reader.finished')}</span>}
       </div>

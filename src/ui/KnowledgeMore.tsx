@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { useState, type FormEvent } from 'react';
 import { newId } from '../domain/defaults';
 import { backlinks, bodyParts, categoriesOf, decksOf, dueCards, fold, KB_LIMITS, nextInterval, noteByTitle, parseTags, CARD_GRADES } from '../domain/kb';
@@ -123,6 +124,7 @@ function NotePage({ note, onNew }: { note: KbNote; onNew: (title: string) => voi
           <button type="button" className="button small" onClick={() => setEdit(true)}>{t('common.edit')}</button>
           <button type="button" className="button small" onClick={() => dispatch({ type: 'kb/save', list: 'notes', item: { ...note, pinned: !note.pinned } })}>{t(note.pinned ? 'kb.note.unpin' : 'kb.note.pin')}</button>
           <button type="button" className="button small" onClick={() => setCard(true)}>{t('kb.note.card')}</button>
+          {note.body.trim() !== '' && <AskAi label="ai.ask.note" draft={() => ({ mode: 'teacher', prompt: t('ai.prompt.note'), document: { title: note.title, text: note.body } })} />}
           {!confirm && <button type="button" className="button small" onClick={() => setConfirm(true)}>{t('common.delete')}</button>}
         </div>
         {confirm && (

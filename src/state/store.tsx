@@ -1,10 +1,10 @@
 import { refreshApp } from '../pwa/pwa';
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
 import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
 import { isScheduled } from '../domain/tasks';
-import type { AppData, ISODate, Task } from '../domain/types';
+import type { AiMode, AppData, ISODate, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
 import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
@@ -57,10 +57,24 @@ interface Store {
   openKb: (target: KbTarget | null) => void;
   devProject: string | null;
   openProject: (id: string | null) => void;
+  /** Whether the assistant's panel is open over the current screen. */
+  aiOpen: boolean;
+  setAiOpen: (open: boolean) => void;
+  /** A question prepared on another screen ("ask about this page"); the panel takes it and clears it. Nothing is sent by this. */
+  aiDraft: AiDraft | null;
+  /** Opens the assistant with a prepared question, or clears the prepared question with null. */
+  askAi: (draft: AiDraft | null) => void;
   /** The week or month the reviews page shows. */
   reviewAt: { kind: 'week' | 'month'; date: ISODate } | null;
   /** Opens the review of the week or month a date belongs to. */
   openReview: (kind: 'week' | 'month', date: ISODate) => void;
+}
+
+export interface AiDraft {
+  mode?: AiMode;
+  prompt?: string;
+  /** A text of the person's own to talk about: a page of a book, a note, a review. */
+  document?: { title: string; text: string };
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -212,6 +226,12 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
       go('kb');
     }
   };
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiDraft, setAiDraft] = useState<AiDraft | null>(null);
+  const askAi = useCallback((draft: AiDraft | null) => {
+    setAiDraft(draft);
+    if (draft) setAiOpen(true);
+  }, []);
   const openReview = (kind: 'week' | 'month', date: ISODate) => {
     setReviewAt({ kind, date });
     setGoalsTab('reviews');
@@ -261,6 +281,6 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = otherTab ? 'otherTab' : saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject };
+  const store: Store = { kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject, aiOpen, setAiOpen, aiDraft, askAi };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type FormEvent } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -287,6 +288,7 @@ function ProjectPage({ project }: { project: DevProject }) {
     <div className="stack">
       <div className="actions">
         <button type="button" className="button small" onClick={() => openProject(null)}><Icon name="left" size={16} /> {t('dev.toList')}</button>
+        <AskAi label="ai.ask.project" draft={() => ({ mode: 'coder', prompt: t('ai.prompt.project', { title: project.name }) })} />
       </div>
       <div className="article-head">
         <h2>{project.name}</h2>
