@@ -60,6 +60,17 @@ describe('storage', () => {
     expect((await readStored()).data).toEqual(first);
   });
 
+  it('is stable: checking data of any version twice changes nothing, so a restart never alters what was stored', () => {
+    const states = [version2(), { ...version2(), version: 1 }, sample(), { ...sample(), version: 16 }, { ...sample(), version: 17 }];
+    for (const state of states) {
+      const once = sanitize(JSON.parse(JSON.stringify(state)));
+      expect(once.version).toBe(18);
+      expect(sanitize(JSON.parse(JSON.stringify(once)))).toEqual(once);
+      // A backup of the upgraded data comes back exactly.
+      expect(importData(exportData(once))).toEqual(once);
+    }
+  });
+
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
     expect(v2.version).toBe(18);
