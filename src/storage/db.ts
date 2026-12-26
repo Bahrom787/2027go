@@ -114,6 +114,22 @@ export async function readStored(): Promise<LoadResult> {
   return { data: result.data, recovered: result.recovered };
 }
 
+/** Replaces the text of the copy made before the last update (the protection re-encrypts private texts in it). */
+export const writeSnapshot = (snapshot: Snapshot) => run('readwrite', (store) => store.put(snapshot, SNAPSHOT)).then(() => true, () => false);
+
+/** Copies kept in the browser's small old store: the record from before IndexedDB and a record that could not be read. */
+export const LEGACY_COPIES = [LEGACY_BACKUP_KEY, UNREADABLE_KEY, STORAGE_KEY] as const;
+export const legacyCopy = {
+  get: (key: string) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string) => legacy.set(key, value),
+};
+
 /** The copy of the data made before the last update that changed its format, if there was one. */
 export const readSnapshot = () => run<Snapshot | undefined>('readonly', (store) => store.get(SNAPSHOT)).then((s) => (s && typeof s.text === 'string' && typeof s.version === 'number' ? s : null), () => null);
 

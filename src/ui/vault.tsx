@@ -102,7 +102,11 @@ export function VaultKeeper() {
   useEffect(() => {
     const key = currentKey(vault);
     if (!plainLeft || !key || !vault) return;
-    void pairsFor(texts, (text) => sealText(key, text), (text) => !isSealed(text)).then((pairs) => dispatch({ type: 'vault/apply', vault, pairs }));
+    void pairsFor(texts, (text) => sealText(key, text), (text) => !isSealed(text)).then((pairs) => {
+      dispatch({ type: 'vault/apply', vault, pairs });
+      // The same texts may sit in copies kept on this device (before a sync merge, the daily copy): those get encrypted too.
+      void import('../storage/vaultCopies').then((m) => m.sealStoredCopies(key, vault));
+    });
   }, [plainLeft]);
   return null;
 }

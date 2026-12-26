@@ -197,3 +197,18 @@ describe('protection and sync', () => {
     expect(back.data.tools.diary).toHaveLength(2);
   });
 });
+
+describe('encrypted texts outside the protected screens', () => {
+  it('are never found by search or given to the assistant, even where the diary may be searched', async () => {
+    const { searchAll } = await import('../domain/search');
+    const { buildContext } = await import('../domain/ai');
+    const data = withPrivate();
+    const { vault, key } = await createVault('long password 1', 15, FAST);
+    const sealed = reduce(data, { type: 'vault/apply', vault, pairs: await pairsFor(protectedOf(data), (t) => sealText(key, t)) }, '2027-02-02');
+    for (const word of ['Личное', 'экзамен', 'Письмо', 'тайна', 'enc1']) {
+      expect(searchAll(sealed, word, { diary: true, today: '2027-02-02' } as Parameters<typeof searchAll>[2])).toEqual([]);
+    }
+    const context = JSON.stringify(buildContext(sealed, ['wellbeing', 'notes', 'reviews'], '2027-02-02'));
+    for (const word of ['Личное', 'экзамен', 'маме', 'устал', 'тайна', 'enc1:']) expect(context).not.toContain(word);
+  });
+});

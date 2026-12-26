@@ -191,6 +191,13 @@ async function serve(route: string, request: Request, url: URL, db: SqlDb, env: 
     return json(200, { head: row.head, revisions: list.results.map((r) => ({ rev: r.rev, savedAt: r.saved_at, device: r.device, size: r.size })) });
   }
 
+  // Older versions can be dropped at the person's request (for example after they turned on the password
+  // protection of private entries, whose earlier versions still hold those texts). The latest state stays.
+  if (route === 'DELETE /history') {
+    const done = await db.prepare('DELETE FROM revisions WHERE vault = ?1 AND rev < (SELECT head FROM vaults WHERE id = ?1)').bind(vaultId).run();
+    return json(200, { deleted: done.meta?.changes ?? 0 });
+  }
+
   if (route === 'DELETE /vault') {
     await db.batch([db.prepare('DELETE FROM revisions WHERE vault = ?').bind(vaultId), db.prepare('DELETE FROM vaults WHERE id = ?').bind(vaultId), db.prepare('DELETE FROM attempts WHERE key = ?').bind(`v:${vaultId}`)]);
     return json(200, { deleted: true });

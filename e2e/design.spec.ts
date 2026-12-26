@@ -197,8 +197,26 @@ test('password protection: real encryption of private entries, a wrong password 
   await panel.getByLabel('Пароль ещё раз').fill(PASSWORD);
   await expect(panel.getByRole('button', { name: 'Включить защиту' })).toBeDisabled();
   await panel.getByRole('checkbox', { name: /забытый пароль восстановить нельзя/ }).check();
+  // A copy kept before a sync merge exists from before the protection: it gets encrypted too.
+  await app.evaluate(({ text }) => new Promise<void>((resolve) => {
+    const open = indexedDB.open('2027go');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('files', 'readwrite');
+      tx.objectStore('files').put(new Blob([text], { type: 'application/json' }), 'syncsnap:2027-01-03T10:00:00.000Z');
+      tx.oncomplete = () => resolve();
+    };
+  }), { text: await stored(app) });
   await panel.getByRole('button', { name: 'Включить защиту' }).click();
-  await expect(panel.getByRole('status').filter({ hasText: 'Защита включена' })).toBeVisible();
+  await expect(panel.getByRole('status').filter({ hasText: 'Защита включена' })).toContainText('в 1 копии на устройстве');
+  const snapshotText = await app.evaluate(() => new Promise<string>((resolve) => {
+    const open = indexedDB.open('2027go');
+    open.onsuccess = () => {
+      const get = open.result.transaction('files').objectStore('files').get('syncsnap:2027-01-03T10:00:00.000Z');
+      get.onsuccess = () => void (get.result as Blob).text().then(resolve);
+    };
+  }));
+  expect(snapshotText).not.toContain('Очень личный текст');
+  expect(snapshotText).toContain('enc1:');
   await saved(app);
   const raw = await stored(app);
   expect(raw).not.toContain('Очень личный текст');

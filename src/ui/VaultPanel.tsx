@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isSealed, pairsFor, protectedOf } from '../domain/vault';
+import { sealStoredCopies } from '../storage/vaultCopies';
 import { useStore } from '../state/store';
 import { createVault, currentKey, keyOf, lockVault, openText, rememberKey, sealText, VAULT_PASSWORD_MIN } from '../storage/vault';
 import { Field } from './controls';
@@ -36,9 +37,11 @@ export function VaultPanel() {
     const pairs = await pairsFor(protectedOf(data), (text) => sealText(key, text), (text) => !isSealed(text));
     dispatch({ type: 'vault/apply', vault: next, pairs });
     rememberKey(next, key);
+    // Older copies kept on this device get the same encryption.
+    const copies = await sealStoredCopies(key, next);
     setBusy('');
     reset();
-    setMessage({ text: t('vault.enabled'), tone: 'ok' });
+    setMessage({ text: [t('vault.enabled'), copies.sealed > 0 ? t('vault.copiesSealed', { n: copies.sealed }) : '', copies.unopened > 0 ? t('vault.copiesUnopened', { n: copies.unopened }) : ''].filter(Boolean).join(' '), tone: 'ok' });
   };
   const change = async () => {
     if (!vault || !valid) return;
@@ -133,6 +136,7 @@ export function VaultPanel() {
       {busy && <p className="muted" role="status">{busy}</p>}
       {message && <p className={message.tone === 'error' ? 'notice error' : 'notice'} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</p>}
       <p className="hint">{t('vault.sync')}</p>
+      <p className="hint">{t('vault.copies')}</p>
     </section>
   );
 }

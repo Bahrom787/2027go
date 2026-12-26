@@ -788,7 +788,8 @@ export function migrate(raw: Rec): Rec {
   // 15 → 16: the person's tools of stage 9 appear empty.
   if (data.version === 15) data = { ...data, version: 16, tools: emptyTools() };
   // 16 → 17: the look of the app (from the sanitising pass) and an optional password protection, off.
-  if (data.version === 16) data = { ...data, version: 17, vault: null };
+  // A copy of version 16 that the protection has already re-encrypted carries its protection along.
+  if (data.version === 16) data = { ...data, version: 17, vault: data.vault ?? null };
   return data;
 }
 
