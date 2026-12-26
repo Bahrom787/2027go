@@ -177,7 +177,7 @@ function Shell() {
         {(pwa.state === 'update' || pwa.state === 'stale') && (
           <div className="notice storage-notice" role="status">
             <span>{t(pwa.state === 'update' ? 'notice.update' : 'app.updateStale')}</span>
-            <button type="button" className="button small" onClick={() => (pwa.state === 'update' ? applyUpdate() : window.location.reload())}>
+            <button type="button" className="button small" onClick={() => (pwa.state === 'update' ? void applyUpdate() : window.location.reload())}>
               {t(pwa.state === 'update' ? 'notice.updateNow' : 'notice.reload')}
             </button>
           </div>

@@ -11,7 +11,7 @@ import { stateChange, withChange } from '../domain/goals';
 import { AI_LIMITS } from '../domain/aiBase';
 import { gradeCard, renameLinks } from '../domain/kb';
 import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant, Tools, Vault } from '../domain/types';
-import type { ProtectedTexts } from '../domain/vault';
+import { protectedOf, swapTexts } from '../domain/vault';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -141,11 +141,24 @@ export type Action =
   /** Undo and redo: the data as it was before or after an earlier change, exactly. */
   | { type: 'history/restore'; data: AppData }
   /** Switching the password protection on, off or to a new password: the protected texts, re-encrypted in one go. */
-  | { type: 'vault/apply'; vault: Vault | null; texts: ProtectedTexts };
+  | { type: 'vault/apply'; vault: Vault | null; pairs: [string, string][] };
 
 function replan(data: AppData, today: ISODate): AppData {
   const { tasks, unplaced } = planYear(data, today);
   return { ...data, tasks, unplaced };
+}
+
+/**
+ * Undo and redo put back an earlier state of the data, but not of what is kept out of undo: the assistant's
+ * conversations and where reading stopped in the library stay as they are now.
+ */
+export function restoreStep(current: AppData, step: AppData): AppData {
+  const now = new Map(current.kb.materials.map((m) => [m.id, m]));
+  const materials = step.kb.materials.map((m) => {
+    const c = now.get(m.id);
+    return c && (c.position !== m.position || c.openedAt !== m.openedAt) ? { ...m, position: c.position, openedAt: c.openedAt, state: c.state === 'reading' && (m.state === 'planned' || m.state === 'paused') ? 'reading' : m.state } : m;
+  });
+  return { ...step, ai: { ...step.ai, chats: current.ai.chats }, kb: { ...step.kb, materials } };
 }
 
 export function reduce(data: AppData, action: Action, today: ISODate): AppData {
@@ -528,9 +541,11 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
     case 'data/merge':
       return action.data;
     case 'history/restore':
-      return action.data;
-    case 'vault/apply':
-      return { ...data, vault: action.vault, tools: { ...data.tools, diary: action.texts.diary, capsules: action.texts.capsules }, life: { ...data.life, journal: action.texts.journal, notes: action.texts.notes } };
+      return restoreStep(data, action.data);
+    case 'vault/apply': {
+      const texts = swapTexts(protectedOf(data), action.pairs);
+      return { ...data, vault: action.vault, tools: { ...data.tools, diary: texts.diary, capsules: texts.capsules }, life: { ...data.life, journal: texts.journal, notes: texts.notes } };
+    }
     case 'data/erase':
       return emptyData();
   }

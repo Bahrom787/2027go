@@ -8,6 +8,7 @@ import type { Task, TaskStatus } from '../domain/types';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
 import { Segmented } from './controls';
+import { useMore } from './More';
 import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { STATUSES, TaskForm } from './TaskForm';
@@ -66,6 +67,7 @@ export function TasksView() {
     .filter((task) => inView(task) && (!needle || `${title(task)} ${task.note}`.toLocaleLowerCase(i18n.locale).includes(needle)) && (!tag || task.tags.includes(tag)))
     .filter((task) => view === 'kanban' || status === 'all' || task.status === status)
     .sort(order);
+  const portion = useMore(tasks, 80);
   const allTags = [...new Set(data.tasks.filter(isLive).flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b, i18n.locale));
   const chosen = selected.filter((id) => tasks.some((task) => task.id === id));
   const short = (date: string) => i18n.date(date, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -271,7 +273,10 @@ export function TasksView() {
           })}
         </div>
       ) : (
-        <ul className="task-list">{tasks.map((task) => card(task, false))}</ul>
+        <>
+          <ul className="task-list">{portion.shown.map((task) => card(task, false))}</ul>
+          {portion.more}
+        </>
       )}
       {form && <TaskForm task={form.task} date={form.task?.date ?? (view === 'today' ? day : route.date)} inbox={view === 'inbox'} onClose={() => setForm(null)} />}
     </section>

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
-import { emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
+import { DEFAULT_LOOK, emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import type { AppData } from '../domain/types';
 import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
-import { exportData, exportStudy, importData, importStudy, sanitize, STORAGE_KEY, importBackup } from './storage';
+import { exportData, exportStudy, importData, importStudy, lookFrom, sanitize, STORAGE_KEY, importBackup } from './storage';
 
 const load = (data: AppData) => sanitize(JSON.parse(JSON.stringify(data)));
 
@@ -465,6 +465,41 @@ describe('storage', () => {
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.reviews).toEqual(now.reviews);
     expect(upgraded.settings).toEqual(now.settings);
+  });
+
+  it('upgrades version 16 data: the standard look and no password protection appear, nothing else changes', () => {
+    const now = sample();
+    const old = JSON.parse(JSON.stringify({ ...now, version: 16 })) as Record<string, unknown>;
+    delete old.vault;
+    delete (old.settings as Record<string, unknown>).look;
+    const upgraded = sanitize(old);
+    expect(upgraded.version).toBe(17);
+    expect(upgraded.vault).toBeNull();
+    expect(upgraded.settings.look).toEqual(DEFAULT_LOOK);
+    expect(upgraded.tasks).toEqual(now.tasks);
+    expect(upgraded.tools).toEqual(now.tools);
+    expect({ ...upgraded.settings, look: null }).toEqual({ ...now.settings, look: null });
+  });
+
+  it('keeps a sensible look and puts defaults in place of anything else', () => {
+    expect(lookFrom(undefined)).toEqual(DEFAULT_LOOK);
+    const look = lookFrom({ scheme: 'forest', tintHue: 500, accentHue: -4, background: 'organic', glass: 200, blur: 9.4, radius: 10, font: 'comic', heading: 'serif', light: 'yes', sidebar: 'compact', navOrder: ['tasks', 'tasks', 'nope', 'home'], primary: ['tasks', 'kb', 'goals', 'home', 'study'], layouts: [{ id: 'a', name: '  Учёба ', widgets: [{ id: 'today', visible: true, size: 4 }] }, { id: 'a', name: 'дубль' }, { id: '', name: 'x' }] });
+    expect(look).toMatchObject({ scheme: 'forest', tintHue: 359, accentHue: 0, background: 'organic', glass: 80, blur: 9, radius: 50, font: 'onest', heading: 'serif', light: false, sidebar: 'compact' });
+    expect(look.navOrder.slice(0, 2)).toEqual(['tasks', 'home']);
+    expect([...look.navOrder].sort()).toEqual([...DEFAULT_LOOK.navOrder].sort());
+    expect(look.primary).toEqual(['tasks', 'kb', 'goals', 'home']);
+    expect(look.layouts).toHaveLength(1);
+    expect(look.layouts[0]?.name).toBe('Учёба');
+    expect(look.layouts[0]?.widgets.find((w) => w.id === 'today')).toEqual({ id: 'today', visible: true, size: 4 });
+    expect(lookFrom({ primary: [] }).primary).toEqual(DEFAULT_LOOK.primary);
+    expect(lookFrom({ primary: ['life'] }).primary).toEqual(['life']);
+    expect(lookFrom({ layouts: Array.from({ length: 14 }, (_, i) => ({ id: `l${i}`, name: `L${i}` })) }).layouts).toHaveLength(10);
+  });
+
+  it('accepts the OLED theme and the own accent colour, and nothing unknown', () => {
+    const now = sample();
+    expect(sanitize({ ...now, settings: { ...now.settings, theme: 'oled', accent: 'custom' } }).settings).toMatchObject({ theme: 'oled', accent: 'custom' });
+    expect(sanitize({ ...now, settings: { ...now.settings, theme: 'neon', accent: 'gold' } }).settings).toMatchObject({ theme: 'system', accent: 'ultramarine' });
   });
 
   it('keeps the tools that make sense and drops what does not', () => {

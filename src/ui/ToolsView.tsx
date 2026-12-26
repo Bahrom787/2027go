@@ -10,6 +10,7 @@ import { useStore } from '../state/store';
 import { local } from '../storage/db';
 import { DIARY_SEARCH } from './CommandPalette';
 import { Field, Segmented } from './controls';
+import { useMore } from './More';
 import { Block } from './StudyBits';
 import { OpenGate, Protected, useVault } from './vault';
 import { AchievementsTab, TimelineTab, VisionTab, WhatIfTab } from './ToolsMore';
@@ -102,6 +103,7 @@ function DiaryOpen() {
     void local.get<boolean>(DIARY_SEARCH).then((v) => setSearch(v === true));
   }, []);
   const entries = [...data.tools.diary].sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  const portion = useMore(entries, 40);
   const exists = data.tools.diary.some((d) => d.id === draft.id);
   const save = async () => {
     if (!draft.text.trim() && !draft.title.trim()) return;
@@ -132,7 +134,7 @@ function DiaryOpen() {
         </div>
         {entries.length === 0 ? <p className="muted">{t('tools.diary.empty')}</p> : (
           <ul className="rows">
-            {entries.map((d) => (
+            {portion.shown.map((d) => (
               <li key={d.id} className="tool-row">
                 <button type="button" className="row-open grow" onClick={() => { setDraft(readable(d)); setMessage(''); window.scrollTo({ top: 0 }); }}>
                   <strong>{i18n.date(d.date, { day: 'numeric', month: 'long' })}{read(d.title) ? ` — ${read(d.title)}` : ''}</strong>
@@ -143,6 +145,7 @@ function DiaryOpen() {
             ))}
           </ul>
         )}
+        {portion.more}
       </Block>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { mapProtected, protectedOf } from '../domain/vault';
+import { isSealed, pairsFor, protectedOf } from '../domain/vault';
 import { useStore } from '../state/store';
 import { createVault, currentKey, keyOf, lockVault, openText, rememberKey, sealText, VAULT_PASSWORD_MIN } from '../storage/vault';
 import { Field } from './controls';
@@ -33,8 +33,8 @@ export function VaultPanel() {
     if (!valid || !agree) return;
     setBusy(t('vault.sealing'));
     const { vault: next, key } = await createVault(pass.first, lock);
-    const texts = await mapProtected(protectedOf(data), (text) => sealText(key, text));
-    dispatch({ type: 'vault/apply', vault: next, texts });
+    const pairs = await pairsFor(protectedOf(data), (text) => sealText(key, text), (text) => !isSealed(text));
+    dispatch({ type: 'vault/apply', vault: next, pairs });
     rememberKey(next, key);
     setBusy('');
     reset();
@@ -45,10 +45,15 @@ export function VaultPanel() {
     const key = currentKey(vault);
     if (!key || !(await keyOf(vault, pass.old))) return setMessage({ text: t('vault.wrong'), tone: 'error' });
     setBusy(t('vault.sealing'));
-    const plain = await mapProtected(protectedOf(data), (text) => openText(key, text));
     const { vault: next, key: fresh } = await createVault(pass.first, vault.lockMinutes);
-    const texts = await mapProtected(plain, (text) => sealText(fresh, text));
-    dispatch({ type: 'vault/apply', vault: next, texts });
+    let pairs: [string, string][];
+    try {
+      pairs = await pairsFor(protectedOf(data), async (text) => sealText(fresh, await openText(key, text)));
+    } catch {
+      setBusy('');
+      return setMessage({ text: t('vault.broken'), tone: 'error' });
+    }
+    dispatch({ type: 'vault/apply', vault: next, pairs });
     rememberKey(next, fresh);
     setBusy('');
     reset();
@@ -58,8 +63,14 @@ export function VaultPanel() {
     const key = currentKey(vault);
     if (!vault || !key) return;
     setBusy(t('vault.opening'));
-    const texts = await mapProtected(protectedOf(data), (text) => openText(key, text));
-    dispatch({ type: 'vault/apply', vault: null, texts });
+    let pairs: [string, string][];
+    try {
+      pairs = await pairsFor(protectedOf(data), (text) => openText(key, text), isSealed);
+    } catch {
+      setBusy('');
+      return setMessage({ text: t('vault.broken'), tone: 'error' });
+    }
+    dispatch({ type: 'vault/apply', vault: null, pairs });
     lockVault();
     setBusy('');
     reset();
@@ -67,7 +78,7 @@ export function VaultPanel() {
   };
   const setLockMinutes = (minutes: number) => {
     setLock(minutes);
-    if (vault) dispatch({ type: 'vault/apply', vault: { ...vault, lockMinutes: minutes }, texts: protectedOf(data) });
+    if (vault) dispatch({ type: 'vault/apply', vault: { ...vault, lockMinutes: minutes }, pairs: [] });
   };
 
   const passwords = (

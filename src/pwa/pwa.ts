@@ -7,6 +7,8 @@
  * in the middle of typing.
  */
 
+import { whenSaved } from '../storage/db';
+
 export type PwaState =
   /** The browser cannot keep the app for work without a network, or this is a development run. */
   | 'off'
@@ -108,9 +110,13 @@ export async function checkForUpdate(): Promise<boolean> {
   }
 }
 
-/** Switches to the version that is waiting. The page reloads once the new files are in charge. */
-export function applyUpdate(): void {
+/**
+ * Switches to the version that is waiting. The page reloads once the new files are in charge, so every
+ * change made so far is written first; the new version keeps a copy of the old data if it changes the format.
+ */
+export async function applyUpdate(): Promise<void> {
   asked = true;
+  await whenSaved();
   const waiting = registration?.waiting;
   if (waiting) waiting.postMessage('skip-waiting');
   else window.location.reload();
@@ -131,5 +137,5 @@ export async function refreshApp(): Promise<void> {
   await checkForUpdate();
   // Give a freshly found version a moment to finish downloading before switching to it.
   for (let i = 0; i < 20 && registration?.installing; i++) await new Promise((resolve) => window.setTimeout(resolve, 500));
-  applyUpdate();
+  await applyUpdate();
 }

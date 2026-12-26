@@ -117,6 +117,21 @@ export async function readStored(): Promise<LoadResult> {
 /** The copy of the data made before the last update that changed its format, if there was one. */
 export const readSnapshot = () => run<Snapshot | undefined>('readonly', (store) => store.get(SNAPSHOT)).then((s) => (s && typeof s.text === 'string' && typeof s.version === 'number' ? s : null), () => null);
 
+let saving: Promise<unknown> = Promise.resolve();
+
+/** Remembers a save that is under way, so that switching to a new version can wait for it. */
+export function trackSave(save: Promise<unknown>): void {
+  saving = save.catch(() => undefined);
+}
+
+/**
+ * Resolves once every save started so far has landed, or after `limit` ms at most. Switching to a new
+ * version reloads the page, and a reload in the middle of a write would lose the last change.
+ */
+export function whenSaved(limit = 5000): Promise<void> {
+  return Promise.race([saving.then(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, limit))]);
+}
+
 /** Returns false when the data could not be stored anywhere. */
 export async function writeStored(data: AppData): Promise<boolean> {
   const text = JSON.stringify(data);

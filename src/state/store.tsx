@@ -7,7 +7,7 @@ import { isScheduled } from '../domain/tasks';
 import type { ToolTab } from '../domain/tools';
 import type { AiMode, AppData, ISODate, ReviewKind, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
-import { readStored, writeStored } from '../storage/db';
+import { readStored, trackSave, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
@@ -256,6 +256,7 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
       }
       document.documentElement.dataset.saved = 'true';
     });
+    trackSave(queue.current);
   }, [data]);
 
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash, clampToYear(todayRef.current)));

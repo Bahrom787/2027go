@@ -135,8 +135,10 @@ export function vaultFrom(raw: unknown): Vault | null {
   if (!isRec(raw)) return null;
   const salt = str(raw.salt);
   const check = str(raw.check);
-  if (!B64.test(salt) || salt.length < 16 || !check.startsWith('enc1:')) return null;
-  return { salt, check, iterations: Math.round(clamp(raw.iterations, 100_000, 5_000_000, 600_000)), lockMinutes: [1, 5, 15, 60].includes(Number(raw.lockMinutes)) ? Number(raw.lockMinutes) : 15 };
+  // The number of rounds is kept exactly as stored: any other number would make a different key and the texts unreadable.
+  const iterations = raw.iterations;
+  if (!B64.test(salt) || salt.length < 16 || !check.startsWith('enc1:') || !Number.isInteger(iterations) || (iterations as number) < 1000 || (iterations as number) > 10_000_000) return null;
+  return { salt, check, iterations: iterations as number, lockMinutes: [1, 5, 15, 60].includes(Number(raw.lockMinutes)) ? Number(raw.lockMinutes) : 15 };
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

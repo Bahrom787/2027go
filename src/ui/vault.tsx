@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { isSealed, mapProtected, protectedOf } from '../domain/vault';
+import { hasPlainText, isSealed, pairsFor, protectedOf } from '../domain/vault';
 import { useStore } from '../state/store';
 import { currentKey, isUnlocked, keyOf, lockVault, openAll, opened, rememberKey, sealText, subscribeVault } from '../storage/vault';
 import { Field } from './controls';
@@ -97,17 +97,12 @@ export function VaultKeeper() {
   const { unlocked } = useVault();
   const vault = data.vault;
   const texts = protectedOf(data);
-  const plainLeft = vault !== null && unlocked && hasPlain(texts);
+  const plainLeft = vault !== null && unlocked && hasPlainText(texts);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when unencrypted texts appear under an unlocked protection
   useEffect(() => {
     const key = currentKey(vault);
     if (!plainLeft || !key || !vault) return;
-    void mapProtected(texts, (text) => (isSealed(text) ? Promise.resolve(text) : sealText(key, text))).then((sealed) => dispatch({ type: 'vault/apply', vault, texts: sealed }));
+    void pairsFor(texts, (text) => sealText(key, text), (text) => !isSealed(text)).then((pairs) => dispatch({ type: 'vault/apply', vault, pairs }));
   }, [plainLeft]);
   return null;
-}
-
-function hasPlain(texts: ReturnType<typeof protectedOf>): boolean {
-  const all = [...texts.diary.flatMap((d) => [d.title, d.text]), ...texts.journal.flatMap((j) => [j.stress, j.good, j.gratitude, j.text]), ...texts.capsules.map((c) => c.text), ...texts.notes.map((n) => n.text)];
-  return all.some((text) => text !== '' && !isSealed(text));
 }
