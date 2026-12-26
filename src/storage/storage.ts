@@ -1,11 +1,12 @@
-import { emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { AI_LIMITS, AI_MODES, AI_PARTS, isHotkey } from '../domain/aiBase';
 import { isInYear, isTimeZone, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
 import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
 import { KB_LIMITS, MATERIAL_KINDS, MATERIAL_STATES } from '../domain/kb';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, Ai, AiMessage, AiPart, AppData, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -13,7 +14,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 13;
+export const DATA_VERSION = 14;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -140,6 +141,65 @@ export function devFrom(raw: unknown, goalIds: Set<string>): Dev {
       };
     }),
     github: { enabled: github.enabled === true && isGithubUser(user), user: isGithubUser(user) ? user : '' },
+  };
+}
+
+const AI_KINDS = ['lmstudio', 'ollama', 'magnitude', 'openai', 'openrouter', 'custom'] as const;
+const AI_FAILURES = ['off', 'address', 'blocked', 'consent', 'network', 'auth', 'model', 'limit', 'timeout', 'answer', 'stopped'] as const;
+
+/**
+ * The assistant's settings and conversations. An agreement to send data outside is kept only as an explicit `true`;
+ * anything that looks like an access key inside a provider's record is not carried over, because keys are never part of the data.
+ */
+export function aiFrom(raw: unknown): Ai {
+  const r = isRec(raw) ? raw : {};
+  const d = emptyAi();
+  const cut = (v: unknown, max: number) => str(v).slice(0, max);
+  const numberOrNull = (v: unknown, min: number, max: number) => (finite(v) ? Math.min(max, Math.max(min, v)) : null);
+  const partsOf = (v: unknown) => [...new Set(list(v).filter((p): p is AiPart => AI_PARTS.includes(p as AiPart)))];
+  const refsOf = (v: unknown) => {
+    const out: Record<string, string> = {};
+    if (isRec(v)) for (const [key, id] of Object.entries(v).slice(0, 200)) if (/^[TG]\d{1,3}$/.test(key) && typeof id === 'string' && id.length <= 80) out[key] = id;
+    return out;
+  };
+  const providers = uniqueById(list(r.providers).filter(isRec).filter((p) => str(p.id) && str(p.baseUrl).trim())).slice(0, 12).map((p) => ({
+    id: str(p.id), kind: oneOf(p.kind, AI_KINDS, 'custom'), name: cut(p.name, 60).trim() || 'AI', baseUrl: cut(p.baseUrl, 300).trim(), model: cut(p.model, 200).trim(),
+    temperature: numberOrNull(p.temperature, 0, 2), maxTokens: finite(p.maxTokens) ? Math.round(Math.min(32000, Math.max(16, p.maxTokens))) : null,
+    timeoutSec: clamp(p.timeoutSec, 5, 600, 120), stream: p.stream !== false, consent: p.consent === true,
+  }));
+  const ids = new Set(providers.map((p) => p.id));
+  const chats = uniqueById(list(r.chats).filter(isRec).filter((c) => str(c.id))).slice(0, AI_LIMITS.chats).map((c) => {
+    const createdAt = anyDate(c.createdAt, YEAR_START);
+    const messages = uniqueById(list(c.messages).filter(isRec).filter((m) => str(m.id) && (m.role === 'user' || m.role === 'assistant'))).slice(-AI_LIMITS.messages).map((m): AiMessage => {
+      const stats = isRec(m.stats) ? m.stats : null;
+      const refs = isRec(m.refs) ? m.refs : null;
+      const error = AI_FAILURES.find((f) => f === m.error);
+      return {
+        id: str(m.id), role: m.role === 'user' ? 'user' : 'assistant', text: cut(m.text, AI_LIMITS.message), at: typeof m.at === 'string' && !Number.isNaN(Date.parse(m.at)) ? m.at : `${createdAt}T00:00:00.000Z`,
+        ...(m.role === 'user' && Array.isArray(m.shared) ? { shared: partsOf(m.shared) } : {}),
+        ...(m.role === 'user' && str(m.document) ? { document: cut(m.document, 200) } : {}),
+        ...(stats && m.role === 'assistant' ? { stats: { model: cut(stats.model, 200), ttftMs: clamp(stats.ttftMs, 0, 3_600_000, 0), ms: clamp(stats.ms, 0, 3_600_000, 0), tokens: clamp(stats.tokens, 0, 10_000_000, 0), estimated: stats.estimated === true, tps: numberOrNull(stats.tps, 0, 100_000) ?? 0 } } : {}),
+        ...(refs && m.role === 'assistant' ? { refs: { tasks: refsOf(refs.tasks), goals: refsOf(refs.goals) } } : {}),
+        ...(Array.isArray(m.applied) && m.role === 'assistant' ? { applied: [...new Set(m.applied.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < 50))] } : {}),
+        ...(error ? { error } : {}),
+        ...(str(m.detail) ? { detail: cut(m.detail, 300) } : {}),
+      };
+    });
+    return {
+      id: str(c.id), title: cut(c.title, AI_LIMITS.title).trim() || '…', mode: oneOf(c.mode, AI_MODES, 'planner'), providerId: typeof c.providerId === 'string' && ids.has(c.providerId) ? c.providerId : null,
+      createdAt, updatedAt: anyDate(c.updatedAt, createdAt), messages,
+    };
+  });
+  const activeId = typeof r.activeId === 'string' && ids.has(r.activeId) ? r.activeId : (providers[0]?.id ?? null);
+  return {
+    enabled: r.enabled === true,
+    providers,
+    activeId,
+    mode: oneOf(r.mode, AI_MODES, d.mode),
+    parts: Array.isArray(r.parts) ? partsOf(r.parts) : d.parts,
+    sensitiveConsent: r.sensitiveConsent === true,
+    hotkey: isHotkey(r.hotkey) ? r.hotkey : d.hotkey,
+    chats,
   };
 }
 
@@ -618,6 +678,8 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 4 → 5: the study centre appears, empty; goals may be linked to a study section; tasks may belong to a series.
  * - 5 → 6: topics may have subtopics; practice assignments and the editable list of school subjects appear
  *   (defaults come from the sanitising pass).
+ * - 13 → 14: the assistant appears, switched off, with no provider and no conversations.
+ * - 12 → 13: the knowledge centre appears, empty.
  * - 6 → 7: the admission centre appears, empty.
  * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
  * - 11 → 12: the developer centre appears, empty, with the GitHub integration off; tasks belong to no project.
@@ -651,6 +713,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 10) data = { ...data, version: 11, reviews: [] };
   if (data.version === 11) data = { ...data, version: 12, dev: emptyDev() };
   if (data.version === 12) data = { ...data, version: 13, kb: emptyKnowledge() };
+  if (data.version === 13) data = { ...data, version: 14, ai: emptyAi() };
   return data;
 }
 
@@ -671,7 +734,8 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 13,
+    version: 14,
+    ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,
     reviews: reviewsFrom(raw.reviews),
@@ -762,7 +826,10 @@ export function importData(text: string): AppData {
 export function importBackup(text: string): { data: AppData; texts: Record<string, string> } {
   const parsed: unknown = JSON.parse(text);
   if (!isRec(parsed) || parsed.app !== EXPORT_MARK) throw new Error('not-a-backup');
-  const data = sanitize(parsed.data);
+  const read = sanitize(parsed.data);
+  // An agreement to send data to an outside service is given on a device, by the person in front of it.
+  // It does not arrive inside a file: after a copy is restored, the agreement is asked for again.
+  const data: AppData = { ...read, ai: { ...read.ai, sensitiveConsent: false, providers: read.ai.providers.map((p) => ({ ...p, consent: false })) } };
   const texts: Record<string, string> = {};
   if (isRec(parsed.texts)) for (const item of data.spirit.texts) if (typeof parsed.texts[item.id] === 'string') texts[item.id] = parsed.texts[item.id] as string;
   return { data, texts };

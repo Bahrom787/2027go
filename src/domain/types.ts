@@ -840,8 +840,94 @@ export interface Knowledge {
   reviewed: Record<ISODate, number>;
 }
 
+/** How a provider of language models is reached. All of them speak the same OpenAI-compatible protocol. */
+export type AiProviderKind = 'lmstudio' | 'ollama' | 'magnitude' | 'openai' | 'openrouter' | 'custom';
+
+/**
+ * One place models are asked at. The access key is not here: it lives in this device's own records
+ * and never travels in a backup file.
+ */
+export interface AiProvider {
+  id: string;
+  kind: AiProviderKind;
+  name: string;
+  baseUrl: string;
+  /** The model's id as the provider names it; empty until one is chosen. */
+  model: string;
+  /** null leaves the choice to the provider. */
+  temperature: number | null;
+  maxTokens: number | null;
+  timeoutSec: number;
+  stream: boolean;
+  /** For a provider outside this computer: the person agreed that what they choose to share is sent there. */
+  consent: boolean;
+}
+
+export type AiMode = 'planner' | 'teacher' | 'analyst' | 'coder' | 'admission' | 'calm';
+
+/** A part of the person's data the assistant may be shown. `wellbeing` and `notes` are private records. */
+export type AiPart = 'schedule' | 'tasks' | 'goals' | 'study' | 'admission' | 'projects' | 'knowledge' | 'reviews' | 'wellbeing' | 'notes';
+
+export interface AiStats {
+  model: string;
+  /** Milliseconds until the first piece of the answer, and for the whole answer. */
+  ttftMs: number;
+  ms: number;
+  /** Tokens of the answer as the server counted them, or an estimate from its length when it did not. */
+  tokens: number;
+  estimated: boolean;
+  /** Tokens of the answer per second of generation. */
+  tps: number;
+}
+
+export type AiFailure = 'off' | 'address' | 'blocked' | 'consent' | 'network' | 'auth' | 'model' | 'limit' | 'timeout' | 'answer' | 'stopped';
+
+export interface AiMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  /** Date and time, ISO. */
+  at: string;
+  /** For the person's message: which parts of the data went with it, and the title of an attached document. */
+  shared?: AiPart[];
+  document?: string;
+  /** For an answer. */
+  stats?: AiStats;
+  /** Which records the short names in the answer's suggestions (T1, G2) stood for when it was written. */
+  refs?: { tasks: Record<string, string>; goals: Record<string, string> };
+  /** Indexes of the suggestions the person has applied. */
+  applied?: number[];
+  error?: AiFailure;
+  detail?: string;
+}
+
+export interface AiChat {
+  id: string;
+  title: string;
+  mode: AiMode;
+  providerId: string | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+  messages: AiMessage[];
+}
+
+/** The assistant. Off until the person switches it on; nothing in the app depends on it. */
+export interface Ai {
+  enabled: boolean;
+  providers: AiProvider[];
+  activeId: string | null;
+  mode: AiMode;
+  /** What the assistant is shown unless the person changes it for a conversation. */
+  parts: AiPart[];
+  /** A separate agreement: private records (wellbeing, personal notes) may go to a provider outside this computer. */
+  sensitiveConsent: boolean;
+  hotkey: string;
+  chats: AiChat[];
+}
+
 export interface AppData {
-  version: 13;
+  version: 14;
+  ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
