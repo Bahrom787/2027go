@@ -77,11 +77,14 @@ async function blocked(db: SqlDb, key: string, now: number): Promise<boolean> {
   return row !== null && now - row.since < SYNC_LIMITS.windowMs && row.count >= SYNC_LIMITS.attempts;
 }
 async function strike(db: SqlDb, key: string, now: number): Promise<void> {
-  // One statement: a new window starts when the old one has run out.
-  await db
-    .prepare('INSERT INTO attempts (key, count, since) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN ?2 - since >= ?3 THEN 1 ELSE count + 1 END, since = CASE WHEN ?2 - since >= ?3 THEN ?2 ELSE since END')
-    .bind(key, now, SYNC_LIMITS.windowMs)
-    .run();
+  await db.batch([
+    // Marks whose window has run out are removed, so nothing about a caller outlives the window.
+    db.prepare('DELETE FROM attempts WHERE ?1 - since >= ?2').bind(now, SYNC_LIMITS.windowMs),
+    // One statement: a new window starts when the old one has run out.
+    db
+      .prepare('INSERT INTO attempts (key, count, since) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN ?2 - since >= ?3 THEN 1 ELSE count + 1 END, since = CASE WHEN ?2 - since >= ?3 THEN ?2 ELSE since END')
+      .bind(key, now, SYNC_LIMITS.windowMs),
+  ]);
 }
 
 interface Vault {
@@ -119,7 +122,8 @@ async function serve(route: string, request: Request, url: URL, db: SqlDb, env: 
   const vaultId = request.headers.get('X-Vault') ?? '';
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
   if (!VAULT.test(vaultId) || !TOKEN.test(token)) return fail(401, 'unauthorized');
-  const address = `ip:${request.headers.get('CF-Connecting-IP') ?? 'local'}`;
+  // The network address is never stored as it is: only a hash of it, and only until the window runs out.
+  const address = `ip:${(await sha256(`2027go-sync:${request.headers.get('CF-Connecting-IP') ?? 'local'}`)).slice(0, 32)}`;
   const keys = [`v:${vaultId}`, address];
   const tooMany = () => fail(429, 'too-many-attempts', { 'Retry-After': String(Math.ceil(SYNC_LIMITS.windowMs / 1000)) });
   if (await blocked(db, address, now)) return tooMany();

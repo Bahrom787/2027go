@@ -89,8 +89,14 @@ describe('the synchronisation server', () => {
     // Another address guessing at the same vault is stopped at once; the owner is not.
     expect((await call('GET', '/api/sync/state', { token: OTHER, ip: '198.51.100.7' })).status).toBe(429);
     expect((await call('GET', '/api/sync/state')).status).toBe(204);
+    // The addresses themselves are not kept: only hashes.
+    const marks = () => (env.DB.raw.prepare('SELECT key FROM attempts').all() as { key: string }[]).map((row) => row.key);
+    expect(marks().join(' ')).not.toMatch(/203\.0\.113\.9|198\.51\.100\.7/);
+    expect(marks().filter((key) => key.startsWith('ip:')).every((key) => /^ip:[0-9a-f]{32}$/.test(key))).toBe(true);
     now += SYNC_LIMITS.windowMs + 1;
     expect((await call('GET', '/api/sync/state', { token: OTHER, ip: '203.0.113.9' })).status).toBe(401);
+    // Marks of the window that has run out are gone: only the new attempt is remembered.
+    expect(marks()).toHaveLength(2);
   });
 
   it('stores a state only on top of the revision the device has seen', async () => {
