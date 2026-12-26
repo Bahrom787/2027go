@@ -378,3 +378,116 @@ describe('synchronisation between two devices', () => {
     expect(b.titles()).toEqual(a.titles());
   });
 });
+
+/** A small seeded random source, so that a failing run can be repeated exactly. */
+function random(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('three devices changing records at the same time', () => {
+  // Each device owns one field of every task, so no edit should ever need the person's decision:
+  // the computer changes the length, the phone the title, the tablet the time of day.
+  const FIELDS = ['minutes', 'title', 'time'] as const;
+  const value = (field: (typeof FIELDS)[number], n: number) => (field === 'minutes' ? 15 + (n % 12) * 5 : field === 'title' ? `Задача ${n}` : `${String(6 + (n % 14)).padStart(2, '0')}:${n % 2 ? '30' : '00'}`);
+
+  for (const seed of [1, 7, 42, 2027, 31337]) {
+    it(`loses nothing, never asks without reason and ends with the same records everywhere (seed ${seed})`, async () => {
+      const next = random(seed);
+      const pick = <T,>(items: readonly T[]) => items[Math.floor(next() * items.length)]!;
+      const [a, b] = await pair(withTasks(task('t0', 'Первая')));
+      const c = await device();
+      expect((await c.on(() => c.engine.joinSync(c.host, a.engine.syncStatus().vaultId, PASS, 'Планшет'))).kind).not.toBe('failed');
+      const devices = [a, b, c];
+      const added = new Set(['t0']);
+      const expected = new Map<string, unknown>();
+      let counter = 0;
+      const results: string[] = [];
+
+      for (let step = 0; step < 70; step++) {
+        const who = Math.floor(next() * 3);
+        const d = devices[who]!;
+        const roll = next();
+        if (roll < 0.3) {
+          counter++;
+          const id = `s${seed}-${counter}`;
+          added.add(id);
+          d.edit((data) => ({ ...data, tasks: [...data.tasks, task(id, `Новая ${counter}`)] }));
+        } else if (roll < 0.6 && d.state.data.tasks.length > 0) {
+          counter++;
+          const field = FIELDS[who]!;
+          const target = pick(d.state.data.tasks);
+          const v = value(field, counter);
+          expected.set(`${target.id}.${field}`, v);
+          d.edit((data) => ({ ...data, tasks: data.tasks.map((t) => (t.id === target.id ? { ...t, [field]: v } : t)) }));
+        } else {
+          // A round under bad conditions: no network, a lost answer, or another device storing first.
+          const trouble = next();
+          if (trouble < 0.15) online = false;
+          else if (trouble < 0.25) loseAnswer = true;
+          else if (trouble < 0.4) {
+            const other = devices[(who + 1 + Math.floor(next() * 2)) % 3]!;
+            beforePut = async () => {
+              await other.sync();
+              globalThis.indexedDB = d.idb;
+            };
+          }
+          const result = await d.sync();
+          results.push(result.kind === 'failed' ? `failed:${result.problem}` : result.kind);
+          online = true;
+          loseAnswer = false;
+          beforePut = null;
+        }
+      }
+
+      // The network comes back for good and every device synchronises a few times.
+      for (let round = 0; round < 3; round++) for (const d of devices) results.push((await d.sync()).kind);
+
+      expect(results).not.toContain('conflicts');
+      for (const d of devices) {
+        expect(new Set(d.state.data.tasks.map((t) => t.id))).toEqual(added);
+        expect(d.state.data.tasks).toHaveLength(added.size);
+        for (const [key, v] of expected) {
+          const [id, field] = key.split('.') as [string, (typeof FIELDS)[number]];
+          expect(d.state.data.tasks.find((t) => t.id === id)![field]).toBe(v);
+        }
+        expect(await d.on(() => d.engine.countUnsent(d.state.data))).toBe(0);
+        expect((await d.on(() => d.engine.listSnapshots())).length).toBeLessThanOrEqual(5);
+      }
+      const order = (data: AppData) => JSON.stringify({ ...a.engine.shared(data), tasks: [...data.tasks].sort((x, y) => x.id.localeCompare(y.id)) });
+      expect(order(b.state.data)).toBe(order(a.state.data));
+      expect(order(c.state.data)).toBe(order(a.state.data));
+      // What the server holds, opened with the key, is the same state.
+      const head = a.engine.syncStatus().rev;
+      expect(order(await a.on(() => a.engine.readVersion(a.host, head)))).toBe(order(a.state.data));
+    });
+  }
+
+  it('the same field changed on three devices: nothing is chosen for the person, and after the choices all agree', async () => {
+    const [a, b] = await pair(withTasks(task('t1', 'Алгебра')));
+    const c = await device();
+    await c.on(() => c.engine.joinSync(c.host, a.engine.syncStatus().vaultId, PASS, 'Планшет'));
+    a.edit((d) => ({ ...d, tasks: d.tasks.map((t) => ({ ...t, title: 'С компьютера' })) }));
+    b.edit((d) => ({ ...d, tasks: d.tasks.map((t) => ({ ...t, title: 'С телефона' })) }));
+    c.edit((d) => ({ ...d, tasks: d.tasks.map((t) => ({ ...t, title: 'С планшета' })) }));
+    expect((await a.sync()).kind).toBe('pushed');
+    expect((await b.sync()).kind).toBe('conflicts');
+    expect((await c.sync()).kind).toBe('conflicts');
+    // While the question is open, neither device's title is overwritten.
+    expect([b.titles(), c.titles()]).toEqual([['С телефона'], ['С планшета']]);
+    expect((await b.on(() => b.engine.resolveSync(b.host, ['mine']))).kind).toBe('pushed');
+    // The tablet now meets the phone's title, not the computer's: it is asked again.
+    expect((await c.sync()).kind).toBe('conflicts');
+    expect(c.engine.syncStatus().conflicts[0]).toMatchObject({ id: 't1', fields: ['title'] });
+    // Taking the other version with nothing new to send is a plain pull.
+    expect((await c.on(() => c.engine.resolveSync(c.host, ['theirs']))).kind).toBe('pulled');
+    await a.sync();
+    expect([a.titles(), b.titles(), c.titles()]).toEqual([['С телефона'], ['С телефона'], ['С телефона']]);
+  });
+});
