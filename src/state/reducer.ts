@@ -8,7 +8,8 @@ import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
 import { stateChange, withChange } from '../domain/goals';
-import type { Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
+import { gradeCard, renameLinks } from '../domain/kb';
+import type { CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -35,6 +36,14 @@ export type Action =
   | { type: 'dev/add'; list: 'skills'; items: Skill[] }
   | { type: 'dev/delete'; list: 'projects' | 'skills' | 'grants'; id: string }
   | { type: 'dev/github'; patch: Partial<Dev['github']> }
+  | { type: 'kb/save'; list: 'materials'; item: KbMaterial }
+  | { type: 'kb/save'; list: 'notes'; item: KbNote }
+  | { type: 'kb/save'; list: 'cards'; item: KbCard }
+  | { type: 'kb/save'; list: 'quotes'; item: KbQuote }
+  | { type: 'kb/save'; list: 'bookmarks'; item: KbBookmark }
+  | { type: 'kb/delete'; list: 'materials' | 'notes' | 'cards' | 'quotes' | 'bookmarks'; id: string }
+  | { type: 'kb/position'; id: string; position: number }
+  | { type: 'kb/grade'; id: string; grade: CardGrade }
   | { type: 'review/save'; review: Review }
   | { type: 'review/delete'; id: string }
   /** Saves the profile (null = skipped) and ends onboarding; goals picked there are added and planned. */
@@ -189,6 +198,41 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       // Tasks of a removed project are kept as tasks of no project: nothing the person planned or did is lost.
       const tasks = action.list === 'projects' ? data.tasks.map((t) => (t.projectId === action.id ? { ...t, projectId: null } : t)) : data.tasks;
       return { ...data, dev, tasks };
+    }
+    case 'kb/save': {
+      const items = data.kb[action.list] as { id: string }[];
+      const old = items.find((x) => x.id === action.item.id);
+      let kb = { ...data.kb, [action.list]: old ? items.map((x) => (x.id === action.item.id ? action.item : x)) : [...items, action.item] };
+      // Links written as [[Title]] in other notes follow a note when it is renamed.
+      if (action.list === 'notes' && old) kb = { ...kb, notes: renameLinks(kb.notes, (old as KbNote).title, action.item.title) };
+      return { ...data, kb };
+    }
+    case 'kb/delete': {
+      const kb = { ...data.kb, [action.list]: (data.kb[action.list] as { id: string }[]).filter((x) => x.id !== action.id) };
+      if (action.list === 'materials') {
+        // Words the person took out of a material stay; only the pointer to the material goes.
+        kb.bookmarks = kb.bookmarks.filter((b) => b.materialId !== action.id);
+        kb.quotes = kb.quotes.map((q) => (q.materialId === action.id ? { ...q, materialId: null, part: null } : q));
+        kb.notes = kb.notes.map((n) => (n.materialId === action.id ? { ...n, materialId: null } : n));
+        kb.cards = kb.cards.map((c) => (c.materialId === action.id ? { ...c, materialId: null } : c));
+      }
+      if (action.list === 'notes') kb.cards = kb.cards.map((c) => (c.noteId === action.id ? { ...c, noteId: null } : c));
+      return { ...data, kb };
+    }
+    case 'kb/position': {
+      const materials = data.kb.materials.map((m) => {
+        if (m.id !== action.id) return m;
+        const position = Math.max(0, Math.min(action.position, Math.max(m.parts, 0)));
+        // Opening a material that was only planned or set aside starts the reading; a finished one stays finished.
+        const state = m.state === 'planned' || m.state === 'paused' ? 'reading' : m.state;
+        return m.position === position && m.openedAt === today && m.state === state ? m : { ...m, position, openedAt: today, state };
+      });
+      return materials.every((m, i) => m === data.kb.materials[i]) ? data : { ...data, kb: { ...data.kb, materials } };
+    }
+    case 'kb/grade': {
+      const card = data.kb.cards.find((c) => c.id === action.id);
+      if (!card) return data;
+      return { ...data, kb: { ...data.kb, cards: data.kb.cards.map((c) => (c.id === action.id ? gradeCard(c, action.grade, today) : c)), reviewed: { ...data.kb.reviewed, [today]: (data.kb.reviewed[today] ?? 0) + 1 } } };
     }
     case 'dev/github':
       return { ...data, dev: { ...data.dev, github: { ...data.dev.github, ...action.patch } } };

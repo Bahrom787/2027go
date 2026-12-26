@@ -208,7 +208,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'knowledge' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -747,8 +747,102 @@ export interface Review {
   savedAt: ISODate;
 }
 
+/** What a material of the library is: a file the person added, a saved article, or a book kept on paper. */
+export type MaterialKind = 'pdf' | 'epub' | 'txt' | 'article' | 'paper';
+export type MaterialState = 'planned' | 'reading' | 'paused' | 'done';
+
+/** A book, a document or an article of the person's own library. The file itself lives beside the data, on the device. */
+export interface KbMaterial {
+  id: string;
+  kind: MaterialKind;
+  title: string;
+  author: string;
+  category: string;
+  tags: string[];
+  /** Where the material came from, in the person's own words or as an address: a shop, a library, the author's site. */
+  source: string;
+  note: string;
+  state: MaterialState;
+  /** Pages of a PDF or of a paper book, sections of a text. 0 while unknown. */
+  parts: number;
+  /** Where the person stopped: a page or a section, counted from 0. */
+  position: number;
+  /** Size of the file in bytes and its name; 0 and '' when there is no file. */
+  size: number;
+  fileName: string;
+  /** Characters of text that could be read from the file. 0 for a scanned PDF and for a paper book. */
+  chars: number;
+  goalId: string | null;
+  addedAt: ISODate;
+  openedAt: ISODate | null;
+  finishedAt: ISODate | null;
+}
+
+export interface KbBookmark {
+  id: string;
+  materialId: string;
+  part: number;
+  label: string;
+  createdAt: ISODate;
+}
+
+/** Words copied from a material of the person's own, with the place they came from. */
+export interface KbQuote {
+  id: string;
+  materialId: string | null;
+  part: number | null;
+  text: string;
+  note: string;
+  tags: string[];
+  createdAt: ISODate;
+}
+
+/** A note, or a summary of a material. `[[Title]]` in the body links to the note of that title. */
+export interface KbNote {
+  id: string;
+  kind: 'note' | 'summary';
+  title: string;
+  body: string;
+  category: string;
+  tags: string[];
+  materialId: string | null;
+  pinned: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+/** A card for spaced repetition. Only the next day and the current gap are kept: no score and no count of misses. */
+export interface KbCard {
+  id: string;
+  front: string;
+  back: string;
+  deck: string;
+  noteId: string | null;
+  materialId: string | null;
+  createdAt: ISODate;
+  due: ISODate;
+  /** Days between the last review and the next one; 0 for a card that was never reviewed. */
+  interval: number;
+  reviews: number;
+  lastAt: ISODate | null;
+  paused: boolean;
+}
+
+export type CardGrade = 'again' | 'hard' | 'good' | 'easy';
+
+export interface Knowledge {
+  materials: KbMaterial[];
+  bookmarks: KbBookmark[];
+  quotes: KbQuote[];
+  notes: KbNote[];
+  cards: KbCard[];
+  /** How many cards were reviewed on a day; used by the weekly and monthly review. */
+  reviewed: Record<ISODate, number>;
+}
+
 export interface AppData {
-  version: 12;
+  version: 13;
+  kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
