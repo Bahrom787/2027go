@@ -208,4 +208,21 @@ describe('three-way merge', () => {
     after.settings.theme = 'dark';
     expect(countChanges(before, after)).toBe(4);
   });
+  it('keeps an order changed on one device while the other changed something else in the same list', () => {
+    const tile = (id: string, visible = true) => ({ id, visible });
+    const base = { tiles: [tile('a'), tile('b'), tile('c')] };
+    const moved = { tiles: [tile('c'), tile('a'), tile('b')] };
+    const hidden = { tiles: [tile('a'), tile('b', false), tile('c')] };
+    // Whichever device merges, both changes survive: the new order and the hidden tile.
+    expect(mergeData(base, hidden, moved).data.tiles).toEqual([tile('c'), tile('a'), tile('b', false)]);
+    expect(mergeData(base, moved, hidden).data.tiles).toEqual([tile('c'), tile('a'), tile('b', false)]);
+    // A tile added here stays, after the other device's order.
+    const added = { tiles: [...hidden.tiles, tile('d')] };
+    expect(mergeData(base, added, moved).data.tiles.map((x) => x.id)).toEqual(['c', 'a', 'b', 'd']);
+    // Both moved differently: this device's order is kept, nothing is lost and nothing is asked.
+    const other = { tiles: [tile('b'), tile('c'), tile('a')] };
+    const both = mergeData(base, moved, other);
+    expect(both.data.tiles.map((x) => x.id)).toEqual(['c', 'a', 'b']);
+    expect(both.conflicts).toEqual([]);
+  });
 });

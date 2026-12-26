@@ -127,8 +127,14 @@ function mergeList(path: string, key: Key, base: Rec[], mine: Rec[], theirs: Rec
   const t = new Map(theirs.map((x) => [x[key] as string, x]));
   const larger = run.rules.maxFields?.[path] ?? [];
   const out: unknown[] = [];
-  // This device's order is kept; records that exist only on the other device follow in their order.
-  for (const id of [...m.keys(), ...[...t.keys()].filter((other) => !m.has(other))]) {
+  // Order matters for some lists (tiles on the home screen, analytics blocks). The order of the records both sides
+  // still hold is compared with the base: if only the other device moved them, its order is taken; otherwise this
+  // device's order is kept. Records that exist on one side only follow in that side's order.
+  const common = new Set([...b.keys()].filter((id) => m.has(id) && t.has(id)));
+  const order = (list: Rec[]) => list.map((x) => x[key] as string).filter((id) => common.has(id)).join('\u0000');
+  const theirsLead = order(mine) === order(base) && order(theirs) !== order(base);
+  const [first, second] = theirsLead ? [t, m] : [m, t];
+  for (const id of [...first.keys(), ...[...second.keys()].filter((other) => !first.has(other))]) {
     const was = b.get(id);
     const here = m.get(id);
     const there = t.get(id);

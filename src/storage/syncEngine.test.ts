@@ -370,6 +370,22 @@ describe('synchronisation between two devices', () => {
     expect(a.titles()).toEqual(['Алгебра']);
   });
 
+  it('tiles moved on one device and a tile hidden on the other: both changes reach both devices', async () => {
+    const [a, b] = await pair();
+    await b.sync();
+    const ids = a.state.data.settings.widgets.map((w) => w.id);
+    // The computer moves the last tile to the top and synchronises first; the phone hides the second tile.
+    a.edit((d) => ({ ...d, settings: { ...d.settings, widgets: [d.settings.widgets.at(-1)!, ...d.settings.widgets.slice(0, -1)] } }));
+    b.edit((d) => ({ ...d, settings: { ...d.settings, widgets: d.settings.widgets.map((w, i) => (i === 1 ? { ...w, visible: false } : w)) } }));
+    await a.sync();
+    expect((await b.sync()).kind).toBe('merged');
+    await a.sync();
+    for (const d of [a, b]) {
+      expect(d.state.data.settings.widgets.map((w) => w.id)).toEqual([ids.at(-1), ...ids.slice(0, -1)]);
+      expect(d.state.data.settings.widgets.find((w) => w.id === ids[1])!.visible).toBe(false);
+    }
+  });
+
   it('two devices that both hold records meet for the first time: everything is kept, and what differs is asked about', async () => {
     const [a, b] = await pair(withTasks(task('t1', 'С компьютера')), withTasks(task('t2', 'С телефона')));
     expect(b.engine.syncStatus().state).toBe('idle');
