@@ -6,7 +6,8 @@ import { fromMinutes, isTime, toMinutes } from '../domain/time';
 import { GOAL_TEMPLATES } from '../domain/templates';
 import type { EventCategory, Goal, Period, Profile, ScheduleEvent, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
-import { EVENT_CATEGORIES, importBackup } from '../storage/storage';
+import { openBackup, restoreFiles } from '../storage/archive';
+import { EVENT_CATEGORIES } from '../storage/storage';
 import { restoreTexts } from '../storage/texts';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Icon } from './Icon';
@@ -125,11 +126,14 @@ export function ProfileForm({ mode, onDone }: Props) {
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const { data: imported, texts } = importBackup(await file.text());
+      // A backup with files brings them along; a sealed one is opened in the settings, where its password is asked.
+      const { data: imported, texts, files: carried } = await openBackup(file);
       await restoreTexts(imported, texts, data.spirit.texts);
+      await restoreFiles(imported, carried, data);
       dispatch({ type: 'data/replace', data: { ...imported, onboarded: true } });
-    } catch {
-      setError(t('settings.importBad'));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
+      setError(t(reason === 'need-password' ? 'bk.lockedHere' : reason === 'unsupported-data' ? 'bk.newer' : 'settings.importBad'));
     }
     if (fileInput.current) fileInput.current.value = '';
   };
@@ -156,7 +160,7 @@ export function ProfileForm({ mode, onDone }: Props) {
               <button type="button" className="button" onClick={() => fileInput.current?.click()}>
                 {t('onb.import.button')}
               </button>
-              <input ref={fileInput} type="file" accept="application/json,.json" hidden aria-label={t('onb.import.button')} onChange={(e) => void loadFile(e.target.files?.[0])} />
+              <input ref={fileInput} type="file" accept="application/json,.json,.zip,.2027go" hidden aria-label={t('onb.import.button')} onChange={(e) => void loadFile(e.target.files?.[0])} />
             </div>
           </section>
         </>

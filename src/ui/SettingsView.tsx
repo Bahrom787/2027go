@@ -8,8 +8,12 @@ import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
 import { isTime } from '../domain/time';
 import { files } from '../storage/db';
-import { download } from './download';
-import { exportData, importBackup } from '../storage/storage';
+import { AppPanel } from './AppPanel';
+import { download, downloadBlob } from './download';
+import { buildFullBackup, openBackup, restoreFiles, type BackupFile } from '../storage/archive';
+import { canEncrypt, encryptFile, PASSWORD_MIN } from '../storage/crypto';
+import { readSnapshot, type Snapshot } from '../storage/db';
+import { exportData } from '../storage/storage';
 import { collectTexts, restoreTexts } from '../storage/texts';
 import { clearGithub } from '../integrations/githubStore';
 import { askToPersist, noteBackup, storagePersisted, useBackupAge } from './backup';
@@ -22,12 +26,13 @@ import { ProfileForm, WeekSummary } from './ProfileForm';
 const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
 
 const SECTION_GROUPS: { title: Key; ids: string[] }[] = [
-  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev'] },
+  { title: 'sec.views', ids: ['calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb'] },
   { title: 'nav.study', ids: ['study.sat', 'study.ielts', 'study.subjects', 'study.admission'] },
   { title: 'nav.life', ids: ['life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit'] },
   { title: 'nav.dev', ids: ['dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio'] },
+  { title: 'nav.kb', ids: ['kb.library', 'kb.notes', 'kb.cards', 'kb.quotes'] },
 ];
-const sectionLabel = (id: string): Key => (id.startsWith('dev.') ? `dev.tab.${id.slice(4)}` : id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
+const sectionLabel = (id: string): Key => (id.startsWith('kb.') ? `kb.tab.${id.slice(3)}` : id.startsWith('dev.') ? `dev.tab.${id.slice(4)}` : id.startsWith('study.') ? `st.tab.${id.slice(6)}` : id.startsWith('life.') ? `life.tab.${id.slice(5)}` : `nav.${id}`) as Key;
 
 export function SettingsView() {
   const { data, dispatch, today, now, i18n } = useStore();
@@ -41,6 +46,17 @@ export function SettingsView() {
   const zones = [...new Set(['Asia/Tashkent', settings.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, ...Intl.supportedValuesOf('timeZone')])].filter(isTimeZone);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [pendingTexts, setPendingTexts] = useState<Record<string, string>>({});
+  const [pendingFiles, setPendingFiles] = useState<{ files: BackupFile[]; full: boolean }>({ files: [], full: false });
+  /** A sealed backup waiting for its password. */
+  const [locked, setLocked] = useState<File | null>(null);
+  const [openWith, setOpenWith] = useState('');
+  const [protect, setProtect] = useState(false);
+  const [pass, setPass] = useState({ first: '', second: '' });
+  const [busy, setBusy] = useState(false);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  useEffect(() => {
+    void readSnapshot().then(setSnapshot);
+  }, []);
   const [confirmErase, setConfirmErase] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -78,10 +94,38 @@ export function SettingsView() {
   useEffect(() => {
     void storagePersisted().then(setKept);
   }, []);
-  const saveCopy = async () => {
-    download(exportData(data, new Date(), await collectTexts(data)), 'application/json', `2027-backup-${todayISO(new Date(), settings.timeZone)}.json`);
-    await noteBackup(new Date());
-    backup.refresh();
+  const saveCopy = async (kind: 'records' | 'full') => {
+    setMessage(null);
+    if (protect) {
+      if (pass.first.length < PASSWORD_MIN) return setMessage({ text: t('bk.passShort', { n: PASSWORD_MIN }), tone: 'error' });
+      if (pass.first !== pass.second) return setMessage({ text: t('bk.passDiffer'), tone: 'error' });
+    }
+    setBusy(true);
+    try {
+      const day = todayISO(new Date(), settings.timeZone);
+      let blob: Blob;
+      let missing = 0;
+      if (kind === 'full') {
+        const full = await buildFullBackup(data, new Date());
+        blob = full.blob;
+        missing = full.missing;
+      } else blob = new Blob([exportData(data, new Date(), await collectTexts(data))], { type: 'application/json' });
+      const name = kind === 'full' ? `2027-full-backup-${day}` : `2027-backup-${day}`;
+      if (protect) downloadBlob(await encryptFile(blob, pass.first), `${name}.2027go`);
+      else downloadBlob(blob, `${name}.${kind === 'full' ? 'zip' : 'json'}`);
+      await noteBackup(new Date());
+      backup.refresh();
+      setPass({ first: '', second: '' });
+      setMessage(missing > 0 ? { text: t('bk.savedMissing', { n: missing }), tone: 'error' } : { text: t(protect ? 'bk.savedSealed' : 'bk.saved'), tone: 'ok' });
+    } catch {
+      setMessage({ text: t('bk.saveFailed'), tone: 'error' });
+    }
+    setBusy(false);
+  };
+  const saveSnapshot = () => {
+    if (!snapshot) return;
+    // The copy is wrapped the way a backup file is, so it can be restored like any other backup.
+    download(`{"app":"2027go","formatVersion":${snapshot.version},"exportedAt":${JSON.stringify(snapshot.savedAt)},"data":${snapshot.text}}`, 'application/json', `2027-before-update-v${snapshot.version}.json`);
   };
   const saveICS = () => download(toICS(data, settings.timeZone), 'text/calendar', '2027-calendar.ics');
   const readICS = async (file: File | undefined) => {
@@ -104,17 +148,24 @@ export function SettingsView() {
     setNotify({ system: on });
   };
 
-  const readFile = async (file: File | undefined) => {
+  const readFile = async (file: File | undefined, password = '') => {
     if (!file) return;
     setMessage(null);
+    setBusy(true);
     try {
-      const backup = importBackup(await file.text());
-      setPendingTexts(backup.texts);
-      setPendingImport(backup.data);
-    } catch {
+      const opened = await openBackup(file, password);
+      setPendingTexts(opened.texts);
+      setPendingFiles({ files: opened.files, full: opened.full });
+      setPendingImport(opened.data);
+      setLocked(null);
+      setOpenWith('');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
       setPendingImport(null);
-      setMessage({ text: t('settings.importBad'), tone: 'error' });
+      if (reason === 'need-password') setLocked(file);
+      else setMessage({ text: t(reason === 'wrong-password' ? 'bk.passWrong' : reason === 'unsupported-data' ? 'bk.newer' : 'settings.importBad'), tone: 'error' });
     }
+    setBusy(false);
     if (fileInput.current) fileInput.current.value = '';
   };
 
@@ -345,8 +396,11 @@ export function SettingsView() {
         <p className="hint">{t('bk.hint')}</p>
         <p className="hint">{t('bk.notInside')}</p>
         <div className="actions">
-          <button type="button" className="button" onClick={() => void saveCopy()}>
+          <button type="button" className="button" disabled={busy} onClick={() => void saveCopy('records')}>
             {t('settings.export')}
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={() => void saveCopy('full')}>
+            {t('bk.full')}
           </button>
           <button type="button" className="button" onClick={() => fileInput.current?.click()}>
             {t('settings.import')}
@@ -354,7 +408,7 @@ export function SettingsView() {
           <input
             ref={fileInput}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.zip,.2027go"
             hidden
             aria-label={t('settings.import')}
             onChange={(e) => void readFile(e.target.files?.[0])}
@@ -371,10 +425,43 @@ export function SettingsView() {
           </button>
         </div>
         <p className="hint">{t('settings.exportHint')}</p>
+        {canEncrypt() && (
+          <div className="stack sub-form">
+            <label className="inline-check">
+              <input type="checkbox" checked={protect} onChange={(e) => setProtect(e.target.checked)} />
+              <span>{t('bk.protect')}</span>
+            </label>
+            {protect && (
+              <form className="plan-form" onSubmit={(e) => e.preventDefault()}>
+                <Field label={t('bk.pass')} hint={t('bk.passHint', { n: PASSWORD_MIN })}>{(id) => <input id={id} type="password" autoComplete="new-password" value={pass.first} onChange={(e) => setPass({ ...pass, first: e.target.value })} />}</Field>
+                <Field label={t('bk.passAgain')}>{(id) => <input id={id} type="password" autoComplete="new-password" value={pass.second} onChange={(e) => setPass({ ...pass, second: e.target.value })} />}</Field>
+              </form>
+            )}
+          </div>
+        )}
+        {locked && (
+          <form className="confirm" onSubmit={(e) => { e.preventDefault(); void readFile(locked, openWith); }}>
+            <p>{t('bk.lockedFile', { name: locked.name })}</p>
+            <Field label={t('bk.passOpen')}>{(id) => <input id={id} type="password" autoComplete="off" value={openWith} onChange={(e) => setOpenWith(e.target.value)} />}</Field>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => { setLocked(null); setOpenWith(''); }}>{t('common.cancel')}</button>
+              <button type="submit" className="button primary" disabled={busy || openWith === ''}>{t('bk.open')}</button>
+            </div>
+          </form>
+        )}
+        {snapshot && (
+          <div className="stack sub-form">
+            <p className="hint">{t('bk.snapshot', { version: snapshot.version, date: i18n.date(todayISO(new Date(snapshot.savedAt), settings.timeZone), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
+            <div className="actions">
+              <button type="button" className="button small" onClick={saveSnapshot}>{t('bk.snapshotSave')}</button>
+            </div>
+          </div>
+        )}
 
         {pendingImport && (
           <div className="confirm" role="alert">
             <p>{t('settings.importConfirm')}</p>
+            <p>{t(pendingFiles.full ? 'bk.importFull' : 'bk.importRecords', { n: pendingFiles.files.length })}</p>
             {pendingImport.spirit.texts.length > 0 && <p>{t('settings.importTexts', { n: Object.keys(pendingTexts).length, total: pendingImport.spirit.texts.length })}</p>}
             <div className="actions">
               <button type="button" className="button" onClick={() => setPendingImport(null)}>
@@ -385,7 +472,9 @@ export function SettingsView() {
                 className="button primary"
                 onClick={async () => {
                   // Texts go back first, so the data never lists a text whose file is still on its way.
-                  const { refused } = await restoreTexts(pendingImport, pendingTexts, data.spirit.texts);
+                  const { refused: refusedTexts } = await restoreTexts(pendingImport, pendingTexts, data.spirit.texts);
+                  const { refused: refusedFiles } = await restoreFiles(pendingImport, pendingFiles.files, data);
+                  const refused = refusedTexts + refusedFiles;
                   dispatch({ type: 'data/replace', data: pendingImport });
                   setLimit(String(pendingImport.settings.dailyLimitMinutes));
                   setReserve(String(pendingImport.settings.reserveMinutes));
@@ -433,6 +522,8 @@ export function SettingsView() {
           </p>
         )}
       </section>
+
+      <AppPanel />
 
       <section className="panel">
         <h2>{t('settings.sound')}</h2>
