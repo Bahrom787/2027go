@@ -53,7 +53,10 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
-  if (new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  // The synchronisation server lives at this address too; its answers are never kept or served from here.
+  if (url.pathname.startsWith('/api/')) return;
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
