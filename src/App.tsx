@@ -1,3 +1,5 @@
+import { applyUpdate } from './pwa/pwa';
+import { usePwa } from './ui/AppPanel';
 import { lazy, Suspense, useDeferredValue, useState } from 'react';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
@@ -9,6 +11,7 @@ import { HomeView } from './ui/HomeView';
 import { TasksView } from './ui/TasksView';
 
 // Screens that are not the first thing seen load when they are opened, so the start stays light.
+const KnowledgeView = lazy(() => import('./ui/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
 const DevView = lazy(() => import('./ui/DevView').then((m) => ({ default: m.DevView })));
 const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.GoalsView })));
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
@@ -17,10 +20,11 @@ const StudyView = lazy(() => import('./ui/StudyView').then((m) => ({ default: m.
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
 const PRIMARY = 4;
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice } = useStore();
+  const pwa = usePwa();
   const [more, setMore] = useState(false);
   const { t } = i18n;
   const percent = summarize(data.tasks, today).percent;
@@ -79,6 +83,14 @@ function Shell() {
             )}
           </div>
         )}
+        {(pwa.state === 'update' || pwa.state === 'stale') && (
+          <div className="notice storage-notice" role="status">
+            <span>{t(pwa.state === 'update' ? 'notice.update' : 'app.updateStale')}</span>
+            <button type="button" className="button small" onClick={() => (pwa.state === 'update' ? applyUpdate() : window.location.reload())}>
+              {t(pwa.state === 'update' ? 'notice.updateNow' : 'notice.reload')}
+            </button>
+          </div>
+        )}
         <Reminders />
         {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
         <Suspense fallback={<p className="muted">{t('app.loading')}</p>}>
@@ -89,6 +101,7 @@ function Shell() {
           {screen === 'goals' && <GoalsView />}
           {screen === 'life' && <LifeView />}
           {screen === 'dev' && <DevView />}
+          {screen === 'kb' && <KnowledgeView />}
           {screen === 'settings' && <SettingsView />}
         </Suspense>
       </main>

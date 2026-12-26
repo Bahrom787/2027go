@@ -13,7 +13,7 @@ const files = (dir: string): string[] =>
   );
 const sources = files(root).filter((file) => /\.(tsx?|css)$/.test(file) && !file.endsWith('.test.ts') && !file.endsWith('.test.tsx'));
 const offenders = (pattern: RegExp, among = sources) => among.filter((file) => pattern.test(readFileSync(file, 'utf8')));
-// Integrations the person switches on themselves (stage 6) may reach the network, and only from this folder.
+// Integrations the person switches on themselves may reach the network, and only from this folder.
 const outsideIntegrations = sources.filter((file) => !file.includes(`${join('src', 'integrations')}`));
 
 describe('silence and privacy guard', () => {
@@ -52,6 +52,8 @@ describe('silence and privacy guard', () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
       '@fontsource-variable/onest',
       '@fontsource-variable/unbounded',
+      // Reads PDF files the person adds, on the device. Loaded only when a PDF is opened; it is given no address to fetch from.
+      'pdfjs-dist',
       'react',
       'react-dom',
     ]);

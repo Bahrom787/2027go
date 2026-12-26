@@ -1,10 +1,11 @@
-import { emptyDev, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
 import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
+import { KB_LIMITS, MATERIAL_KINDS, MATERIAL_STATES } from '../domain/kb';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Dev, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -12,7 +13,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 12;
+export const DATA_VERSION = 13;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -42,6 +43,7 @@ export const HIDEABLE: readonly string[] = [
   'study.sat', 'study.ielts', 'study.subjects', 'study.admission',
   'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit',
   'dev', 'dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio',
+  'kb', 'kb.library', 'kb.notes', 'kb.cards', 'kb.quotes',
 ];
 
 function widgetsFrom(raw: unknown): WidgetConfig[] {
@@ -138,6 +140,57 @@ export function devFrom(raw: unknown, goalIds: Set<string>): Dev {
       };
     }),
     github: { enabled: github.enabled === true && isGithubUser(user), user: isGithubUser(user) ? user : '' },
+  };
+}
+
+/** The knowledge centre. Only plain text, dates and numbers are kept; whatever points to a missing item is unlinked, not dropped. */
+export function kbFrom(raw: unknown, goalIds: Set<string>): Knowledge {
+  const r = isRec(raw) ? raw : {};
+  const cut = (v: unknown, max: number) => str(v).slice(0, max);
+  const tags = (v: unknown) => [...new Set(list(v).filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim().slice(0, 60)))].slice(0, KB_LIMITS.tags);
+  const having = (v: unknown, key: string) => uniqueById(list(v).filter(isRec).filter((x) => str(x.id) && str(x[key]).trim()));
+  const day = (v: unknown) => (isValidISO(v) ? v : null);
+  const materials = having(r.materials, 'title').map((m) => {
+    const kind = oneOf(m.kind, MATERIAL_KINDS, 'paper');
+    const parts = clamp(m.parts, 0, 100_000, 0);
+    const state = oneOf(m.state, MATERIAL_STATES, 'planned');
+    return {
+      id: str(m.id), kind, title: cut(m.title, KB_LIMITS.title).trim(), author: cut(m.author, KB_LIMITS.title).trim(), category: cut(m.category, 80).trim(), tags: tags(m.tags),
+      source: cut(m.source, 500).trim(), note: cut(m.note, 5000), state, parts,
+      position: clamp(m.position, 0, Math.max(parts, 0), 0),
+      size: kind === 'paper' ? 0 : clamp(m.size, 0, KB_LIMITS.file, 0), fileName: kind === 'paper' ? '' : cut(m.fileName, 255), chars: clamp(m.chars, 0, KB_LIMITS.text, 0),
+      goalId: typeof m.goalId === 'string' && goalIds.has(m.goalId) ? m.goalId : null,
+      addedAt: anyDate(m.addedAt, YEAR_START), openedAt: day(m.openedAt), finishedAt: state === 'done' ? day(m.finishedAt) : null,
+    };
+  });
+  const materialIds = new Set(materials.map((m) => m.id));
+  const material = (v: unknown) => (typeof v === 'string' && materialIds.has(v) ? v : null);
+  const notes = having(r.notes, 'title').map((n) => ({
+    id: str(n.id), kind: oneOf(n.kind, ['note', 'summary'] as const, 'note'), title: cut(n.title, KB_LIMITS.title).trim(), body: cut(n.body, KB_LIMITS.note), category: cut(n.category, 80).trim(), tags: tags(n.tags),
+    materialId: material(n.materialId), pinned: n.pinned === true, createdAt: anyDate(n.createdAt, YEAR_START), updatedAt: anyDate(n.updatedAt, anyDate(n.createdAt, YEAR_START)),
+  }));
+  const noteIds = new Set(notes.map((n) => n.id));
+  const reviewed: Record<ISODate, number> = {};
+  if (isRec(r.reviewed)) for (const [date, n] of Object.entries(r.reviewed)) if (isValidISO(date) && typeof n === 'number' && n > 0) reviewed[date] = clamp(n, 1, 100_000, 1);
+  return {
+    materials,
+    // A bookmark has no meaning without its material; a quote, a note and a card keep their words.
+    bookmarks: uniqueById(list(r.bookmarks).filter(isRec).filter((b) => str(b.id) && materialIds.has(str(b.materialId)))).map((b) => ({ id: str(b.id), materialId: str(b.materialId), part: clamp(b.part, 0, 100_000, 0), label: cut(b.label, 200).trim(), createdAt: anyDate(b.createdAt, YEAR_START) })),
+    quotes: having(r.quotes, 'text').map((q) => {
+      const materialId = material(q.materialId);
+      return { id: str(q.id), materialId, part: materialId !== null && typeof q.part === 'number' ? clamp(q.part, 0, 100_000, 0) : null, text: cut(q.text, KB_LIMITS.quote).trim(), note: cut(q.note, 2000), tags: tags(q.tags), createdAt: anyDate(q.createdAt, YEAR_START) };
+    }),
+    notes,
+    cards: having(r.cards, 'front').filter((c) => str(c.back).trim()).map((c) => {
+      const interval = clamp(c.interval, 0, 365, 0);
+      const createdAt = anyDate(c.createdAt, YEAR_START);
+      return {
+        id: str(c.id), front: cut(c.front, KB_LIMITS.card).trim(), back: cut(c.back, KB_LIMITS.card).trim(), deck: cut(c.deck, 80).trim(),
+        noteId: typeof c.noteId === 'string' && noteIds.has(c.noteId) ? c.noteId : null, materialId: material(c.materialId),
+        createdAt, due: anyDate(c.due, createdAt), interval, reviews: clamp(c.reviews, 0, 1_000_000, 0), lastAt: day(c.lastAt), paused: c.paused === true,
+      };
+    }),
+    reviewed,
   };
 }
 
@@ -597,6 +650,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 9) data = { ...data, version: 10, spirit: emptySpirit() };
   if (data.version === 10) data = { ...data, version: 11, reviews: [] };
   if (data.version === 11) data = { ...data, version: 12, dev: emptyDev() };
+  if (data.version === 12) data = { ...data, version: 13, kb: emptyKnowledge() };
   return data;
 }
 
@@ -617,7 +671,8 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 12,
+    version: 13,
+    kb: kbFrom(raw.kb, goalIds),
     dev,
     reviews: reviewsFrom(raw.reviews),
     spirit: spiritFrom(raw.spirit),
@@ -644,11 +699,28 @@ export interface LoadResult {
   data: AppData;
   /** True when stored data was unreadable and has been set aside. */
   recovered: boolean;
+  /**
+   * True when the stored data was written by a newer version of the app than this one. The app then
+   * must not start and must not save: saving would replace data it cannot read with an empty planner.
+   */
+  newer?: boolean;
+}
+
+/** The version written inside stored text, or null when the text is not app data. */
+export function storedVersion(text: string | null): number | null {
+  if (text === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isRec(parsed) && typeof parsed.version === 'number' ? parsed.version : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Parses stored text. Unreadable text is reported, never silently replaced. */
 export function parseStored(text: string | null): LoadResult & { unreadable: string | null } {
   if (text === null) return { data: emptyData(), recovered: false, unreadable: null };
+  if ((storedVersion(text) ?? 0) > DATA_VERSION) return { data: emptyData(), recovered: false, unreadable: null, newer: true };
   try {
     return { data: sanitize(JSON.parse(text)), recovered: false, unreadable: null };
   } catch {

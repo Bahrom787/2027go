@@ -9,7 +9,7 @@ import { Field } from './controls';
  * Puts one study or work session into the schedule. The day is never pushed over its limit:
  * when the session does not fit, the person is told and nothing is added.
  */
-export function PlanSession({ title, label, projectId = null }: { title: string; label: string; projectId?: string | null }) {
+export function PlanSession({ title, label, projectId = null, goalId = null }: { title: string; label: string; projectId?: string | null; goalId?: string | null }) {
   const { data, dispatch, today, i18n, limitFor } = useStore();
   const { t } = i18n;
   const day = clampToYear(today);
@@ -28,7 +28,7 @@ export function PlanSession({ title, label, projectId = null }: { title: string;
     if (!isValidISO(plan.date) || clampToYear(plan.date) !== plan.date || plan.date < day) return setPlan({ ...plan, error: t('spi.errDate') });
     if (!(minutes >= 10 && minutes <= 180)) return setPlan({ ...plan, error: t('spi.errMinutes') });
     if (dayLoad(data.tasks, plan.date) + minutes > limitFor(plan.date)) return setPlan({ ...plan, error: t('spi.errFull') });
-    dispatch({ type: 'task/add', task: { ...TASK_EXTRAS, id: newId(), goalId: null, projectId, title, date: plan.date, minutes, slot: 'day', time: null, status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null } });
+    dispatch({ type: 'task/add', task: { ...TASK_EXTRAS, id: newId(), goalId, projectId, title, date: plan.date, minutes, slot: 'day', time: null, status: 'planned', doneMinutes: null, origin: 'manual', locked: false, patternDate: null } });
     setAdded(plan.date);
     setPlan(null);
   };

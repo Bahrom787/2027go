@@ -59,7 +59,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(12);
+    expect(v2.version).toBe(13);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -70,7 +70,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 12, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 13, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -91,7 +91,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'map', 'month', 'next', 'notices', 'prayers', 'projects', 'review', 'study', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'knowledge', 'map', 'month', 'next', 'notices', 'prayers', 'projects', 'review', 'study', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -180,7 +180,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 12 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 13 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -337,7 +337,7 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...rest, version: 9, settings: { ...rest.settings, widgets: rest.settings.widgets.filter((w) => w.id !== 'prayers') } }));
     const upgraded = sanitize(old);
     expect(upgraded.spirit).toEqual(emptySpirit());
-    expect(upgraded.version).toBe(12);
+    expect(upgraded.version).toBe(13);
     // Everything the person already had stays as it was; the new tile is added at the end.
     expect({ ...upgraded, settings: { ...upgraded.settings, widgets: [] } }).toEqual({ ...now, settings: { ...now.settings, widgets: [] } });
     expect(upgraded.settings.widgets.map((w) => w.id)).toContain('prayers');
@@ -385,7 +385,7 @@ describe('storage', () => {
     old.goals = (old.goals as Record<string, unknown>[]).map(({ state, milestones, metrics, history, ...rest }) => rest);
     old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'review') };
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(12);
+    expect(upgraded.version).toBe(13);
     expect(upgraded.reviews).toEqual([]);
     expect(upgraded.goals).toEqual(now.goals);
     expect(upgraded.goals.every((g) => g.state === 'active' && g.milestones.length === 0 && g.metrics.length === 0 && g.history.length === 0)).toBe(true);
@@ -428,13 +428,60 @@ describe('storage', () => {
     old.tasks = (old.tasks as Record<string, unknown>[]).map(({ projectId, ...rest }) => rest);
     old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'projects') };
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(12);
+    expect(upgraded.version).toBe(13);
     expect(upgraded.dev).toEqual({ projects: [], skills: [], grants: [], github: { enabled: false, user: '' } });
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.tasks.every((t) => t.projectId === null)).toBe(true);
     expect(upgraded.goals).toEqual(now.goals);
     expect({ ...upgraded.settings, widgets: [] }).toEqual({ ...now.settings, widgets: [] });
-    expect(upgraded.settings.widgets.at(-1)?.id).toBe('projects');
+    expect(upgraded.settings.widgets.map((w) => w.id)).toContain('projects');
+  });
+
+  it('upgrades version 12 data: the knowledge centre appears empty and nothing else changes', () => {
+    const now = sample();
+    const old = JSON.parse(JSON.stringify({ ...now, version: 12 })) as Record<string, unknown>;
+    delete old.kb;
+    old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'knowledge') };
+    const upgraded = sanitize(old);
+    expect(upgraded.version).toBe(13);
+    expect(upgraded.kb).toEqual({ materials: [], bookmarks: [], quotes: [], notes: [], cards: [], reviewed: {} });
+    expect(upgraded.tasks).toEqual(now.tasks);
+    expect(upgraded.goals).toEqual(now.goals);
+    expect(upgraded.dev).toEqual(now.dev);
+    expect({ ...upgraded.settings, widgets: [] }).toEqual({ ...now.settings, widgets: [] });
+    expect(upgraded.settings.widgets.at(-1)?.id).toBe('knowledge');
+  });
+
+  it('keeps the knowledge centre through save and load, unlinks what points nowhere and drops what is not text', () => {
+    const now = sample();
+    const kb = {
+      materials: [
+        { id: 'm1', kind: 'pdf', title: ' Физика ', author: 'Автор', category: 'Наука', tags: ['a', 'a', ' b ', 5], source: 'магазин', note: '', state: 'done', parts: 10, position: 99, size: 1234, fileName: 'a.pdf', chars: 500, goalId: 'no-such-goal', addedAt: '2026-12-30', openedAt: '2027-01-04', finishedAt: '2027-01-05', evil: '<script>' },
+        { id: 'm2', kind: 'virus', title: 'Бумажная', state: 'odd', size: 999, fileName: 'x.exe', finishedAt: '2027-01-05' },
+        { id: 'm1', kind: 'txt', title: 'Повтор' },
+        { id: 'm3', kind: 'txt', title: '   ' },
+      ],
+      bookmarks: [{ id: 'b1', materialId: 'm1', part: 3, label: 'Важное', createdAt: '2027-01-04' }, { id: 'b2', materialId: 'gone', part: 1, label: 'Сирота' }],
+      quotes: [{ id: 'q1', materialId: 'm1', part: 2, text: ' Слова ', note: '', tags: [], createdAt: '2027-01-04' }, { id: 'q2', materialId: 'gone', part: 7, text: 'Без источника' }, { id: 'q3', text: '' }],
+      notes: [{ id: 'n1', kind: 'summary', title: 'Конспект', body: 'См. [[Другая]]', category: '', tags: [], materialId: 'gone', pinned: true, createdAt: '2027-01-04', updatedAt: '2027-01-05' }, { id: 'n2', title: 'Другая', kind: 'odd' }],
+      cards: [{ id: 'c1', front: 'Вопрос', back: 'Ответ', deck: 'Физика', noteId: 'n1', materialId: 'gone', createdAt: '2027-01-04', due: '2027-01-06', interval: 9999, reviews: 3, lastAt: '2027-01-04', paused: false, lapses: 7 }, { id: 'c2', front: 'Без ответа', back: ' ' }],
+      reviewed: { '2027-01-04': 5, 'not-a-date': 3, '2027-01-05': -1 },
+    };
+    const loaded = sanitize(JSON.parse(JSON.stringify({ ...now, kb })));
+    expect(loaded.kb.materials).toEqual([
+      { id: 'm1', kind: 'pdf', title: 'Физика', author: 'Автор', category: 'Наука', tags: ['a', 'b'], source: 'магазин', note: '', state: 'done', parts: 10, position: 10, size: 1234, fileName: 'a.pdf', chars: 500, goalId: null, addedAt: '2026-12-30', openedAt: '2027-01-04', finishedAt: '2027-01-05' },
+      { id: 'm2', kind: 'paper', title: 'Бумажная', author: '', category: '', tags: [], source: '', note: '', state: 'planned', parts: 0, position: 0, size: 0, fileName: '', chars: 0, goalId: null, addedAt: '2027-01-01', openedAt: null, finishedAt: null },
+    ]);
+    expect(loaded.kb.bookmarks.map((b) => b.id)).toEqual(['b1']);
+    expect(loaded.kb.quotes).toEqual([
+      { id: 'q1', materialId: 'm1', part: 2, text: 'Слова', note: '', tags: [], createdAt: '2027-01-04' },
+      { id: 'q2', materialId: null, part: null, text: 'Без источника', note: '', tags: [], createdAt: '2027-01-01' },
+    ]);
+    expect(loaded.kb.notes.map((n) => [n.id, n.kind, n.materialId, n.pinned])).toEqual([['n1', 'summary', null, true], ['n2', 'note', null, false]]);
+    expect(loaded.kb.cards).toEqual([{ id: 'c1', front: 'Вопрос', back: 'Ответ', deck: 'Физика', noteId: 'n1', materialId: null, createdAt: '2027-01-04', due: '2027-01-06', interval: 365, reviews: 3, lastAt: '2027-01-04', paused: false }]);
+    expect(loaded.kb.reviewed).toEqual({ '2027-01-04': 5 });
+    // A second pass changes nothing: what was saved is what is read.
+    expect(sanitize(JSON.parse(JSON.stringify(loaded))).kb).toEqual(loaded.kb);
   });
 
   it('keeps projects, stages, notes, skills and grants through save and load, and never keeps a token or an odd address', async () => {

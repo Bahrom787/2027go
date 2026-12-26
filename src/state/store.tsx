@@ -1,15 +1,19 @@
+import { refreshApp } from '../pwa/pwa';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
 import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
 import { isScheduled } from '../domain/tasks';
 import type { AppData, ISODate, Task } from '../domain/types';
-import { createI18n, type I18n } from '../i18n';
+import { createI18n, loadLocale, type I18n } from '../i18n';
 import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
-export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'settings';
+export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'kb' | 'settings';
+export type KbTab = 'library' | 'notes' | 'cards' | 'quotes';
+/** What the knowledge centre should open: a material at a place, or a note. */
+export type KbTarget = { type: 'material'; id: string; part?: number } | { type: 'note'; id: string };
 export type DevTab = 'projects' | 'skills' | 'grants' | 'portfolio';
 export type CalendarMode = 'day' | 'week' | 'timeline' | 'agenda' | 'month' | 'year';
 export type GoalsTab = 'goals' | 'reviews';
@@ -46,6 +50,11 @@ interface Store {
   devTab: DevTab;
   setDevTab: (tab: DevTab) => void;
   /** The project whose page is open in the developer centre; null for the list. */
+  kbTab: KbTab;
+  setKbTab: (tab: KbTab) => void;
+  kbTarget: KbTarget | null;
+  /** Opens a material or a note of the knowledge centre from anywhere in the app; null closes it. */
+  openKb: (target: KbTarget | null) => void;
   devProject: string | null;
   openProject: (id: string | null) => void;
   /** The week or month the reviews page shows. */
@@ -62,7 +71,7 @@ export function useStore(): Store {
   return store;
 }
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'settings'];
 const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {
@@ -93,12 +102,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [initial, setInitial] = useState<LoadResult | null>(null);
   useEffect(() => {
     let alive = true;
-    void readStored().then((result) => alive && setInitial(result));
+    // The texts of the saved language are loaded before the first screen, so it never flashes in another language.
+    void readStored().then((result) => loadLocale(result.data.settings.locale).then(() => alive && setInitial(result)));
     return () => {
       alive = false;
     };
   }, []);
   if (!initial) return <div className="boot" aria-busy="true" />;
+  // Data written by a newer version of the app is left exactly as it is: this version neither shows nor saves anything.
+  if (initial.newer) {
+    return (
+      <div className="boot newer" role="alert">
+        <h1>2027</h1>
+        <p>Данные на этом устройстве сохранены более новой версией приложения. Чтобы ничего не повредить, эта версия их не открывает и не изменяет. Обновите приложение.</p>
+        <p lang="en">The data on this device was saved by a newer version of the app. To damage nothing, this version neither opens nor changes it. Update the app.</p>
+        <button type="button" className="button primary" onClick={() => void refreshApp()}>Обновить приложение · Update the app</button>
+      </div>
+    );
+  }
   return <LoadedStore initial={initial}>{children}</LoadedStore>;
 }
 
@@ -174,6 +195,8 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const [goalsTab, setGoalsTab] = useState<GoalsTab>('goals');
   const [devTab, setDevTab] = useState<DevTab>('projects');
   const [devProject, openProject] = useState<string | null>(null);
+  const [kbTab, setKbTab] = useState<KbTab>('library');
+  const [kbTarget, setKbTarget] = useState<KbTarget | null>(null);
   const [reviewAt, setReviewAt] = useState<{ kind: 'week' | 'month'; date: ISODate } | null>(null);
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
     const next = { view, date: date ?? route.date, mode: mode ?? route.mode };
@@ -181,6 +204,13 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     const hash = `#/${next.view}/${next.date}/${next.mode}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
     window.scrollTo(0, 0);
+  };
+  const openKb = (target: KbTarget | null) => {
+    setKbTarget(target);
+    if (target) {
+      setKbTab(target.type === 'note' ? 'notes' : 'library');
+      go('kb');
+    }
   };
   const openReview = (kind: 'week' | 'month', date: ISODate) => {
     setReviewAt({ kind, date });
@@ -215,12 +245,22 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
     root.dataset.motion = settings.reduceMotion ? 'off' : 'on';
   }, [settings]);
 
-  const i18n = useMemo(() => createI18n(settings.locale), [settings.locale]);
+  // A language is switched once its texts are loaded; until then the screen stays in the previous one.
+  const [locale, setLocale] = useState(settings.locale);
+  useEffect(() => {
+    if (settings.locale === locale) return;
+    let live = true;
+    void loadLocale(settings.locale).then(() => live && setLocale(settings.locale));
+    return () => {
+      live = false;
+    };
+  }, [settings.locale, locale]);
+  const i18n = useMemo(() => createI18n(locale), [locale]);
   const scheduled = useMemo(() => data.tasks.filter(isScheduled), [data.tasks]);
   const tasksByDate = useMemo(() => groupByDate(scheduled), [scheduled]);
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = otherTab ? 'otherTab' : saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject };
+  const store: Store = { kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

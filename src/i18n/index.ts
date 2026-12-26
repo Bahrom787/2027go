@@ -1,6 +1,5 @@
 import { toLocalDate } from '../domain/dates';
 import type { ISODate, Locale } from '../domain/types';
-import { en } from './en';
 import { ru } from './ru';
 
 export type PluralForms = { one: string; other: string; few?: string; many?: string };
@@ -8,7 +7,15 @@ export type Key = keyof typeof ru;
 export type Dictionary = { [K in Key]: (typeof ru)[K] extends string ? string : PluralForms };
 type Params = Record<string, string | number>;
 
-const dictionaries: Record<Locale, Dictionary> = { ru, en };
+// Russian, the default language, is part of the app's main file. English is a separate file that is
+// loaded when it is first needed, so that people who never switch do not carry it at every start.
+const dictionaries: Partial<Record<Locale, Dictionary>> = { ru };
+
+/** Makes the texts of a language ready. Resolves at once for a language that is already loaded. */
+export async function loadLocale(locale: Locale): Promise<void> {
+  if (dictionaries[locale]) return;
+  if (locale === 'en') dictionaries.en = (await import('./en')).en;
+}
 const pluralRules: Record<Locale, Intl.PluralRules> = {
   ru: new Intl.PluralRules('ru'),
   en: new Intl.PluralRules('en'),
@@ -30,7 +37,8 @@ export interface I18n {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function createI18n(locale: Locale): I18n {
-  const dict = dictionaries[locale];
+  // Until `loadLocale` has finished the texts are shown in Russian; the store waits for it before switching.
+  const dict: Dictionary = dictionaries[locale] ?? ru;
   const t = (key: Key, params: Params = {}) => {
     const entry: string | PluralForms = dict[key];
     let text: string;

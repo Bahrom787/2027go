@@ -1,3 +1,4 @@
+import { knowledgeFacts } from './kb';
 import { addDays, daysInMonth, isInYear, monthOf, toISO, weekStart, YEAR } from './dates';
 import { capacityOn, isRestDay, modeOn } from './day';
 import { summarize, type Progress } from './progress';
@@ -48,6 +49,7 @@ export interface ReviewFacts {
   metrics: { goal: Goal; metric: Metric; from: number; to: number }[];
   /** Projects worked on in the period: minutes from done tasks and journal entries, and stages finished. */
   projects: { project: DevProject; minutes: number; stages: string[] }[];
+  knowledge: ReturnType<typeof knowledgeFacts>;
   mocks: MockResult[];
   practicesDone: number;
   sleep: { nights: number; averageMinutes: number } | null;
@@ -93,6 +95,7 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
     goals,
     milestones: data.goals.flatMap((goal) => goal.milestones.filter((m) => m.done && m.doneAt !== null && inside(m.doneAt)).map((milestone) => ({ goal, milestone }))),
     metrics,
+    knowledge: knowledgeFacts(data.kb, period.start, period.end),
     projects: data.dev.projects
       .map((project) => ({ project, minutes: projectMinutes(project, data.tasks, period.start, period.end), stages: project.stages.filter((s) => s.state === 'done' && s.doneAt !== null && inside(s.doneAt)).map((s) => s.title) }))
       .filter((x) => x.minutes > 0 || x.stages.length > 0),
@@ -114,6 +117,6 @@ export function reviewFacts(data: AppData, period: Period, today: ISODate): Revi
         }
       : null,
   };
-  const hasData = facts.plan.sessions + facts.released + facts.milestones.length + facts.metrics.length + facts.projects.length + facts.mocks.length + facts.practicesDone + nights.length + sessions.length > 0;
+  const hasData = facts.plan.sessions + facts.released + facts.milestones.length + facts.metrics.length + facts.projects.length + facts.knowledge.cards + facts.knowledge.finished.length + facts.knowledge.notes + facts.knowledge.quotes + facts.mocks.length + facts.practicesDone + nights.length + sessions.length > 0;
   return { ...facts, hasData };
 }

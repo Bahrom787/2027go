@@ -1,3 +1,4 @@
+import { currentReading, dueCards, readPercent } from '../domain/kb';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { missedTasks } from '../domain/adaptive';
 import { addDays, clampToYear, isInYear, monthOf, weekOf, yearDays } from '../domain/dates';
@@ -26,7 +27,10 @@ import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 export function HomeView() {
-  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview, setDevTab, openProject } = useStore();
+  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview, setDevTab, openProject, openKb, setKbTab } = useStore();
+  const hiddenKb = data.settings.hiddenSections.includes('kb');
+  const reading = currentReading(data.kb.materials);
+  const cardsDue = data.settings.hiddenSections.includes('kb.cards') ? 0 : dueCards(data.kb.cards, today).length;
   const hiddenDev = data.settings.hiddenSections.includes('dev');
   const { t } = i18n;
   const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
@@ -91,6 +95,32 @@ export function HomeView() {
   const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0 || backupDue;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    // The tile appears once there is something to continue or to review; an empty library gets no tile.
+    knowledge: hiddenKb || (!reading && data.kb.cards.length === 0) ? null : (
+        <div className="tile-inner">
+          <header>
+            <h2 id="tile-knowledge">{t('widget.knowledge')}</h2>
+            <button type="button" className="link" onClick={() => { openKb(null); go('kb'); }}>{t('home.kb.open')}</button>
+          </header>
+          <ul className="mini-goals">
+            {reading && (
+              <li>
+                <span className="muted">{t('home.kb.continue')}</span>
+                {reading.kind === 'paper'
+                  ? <span>{reading.title}</span>
+                  : <button type="button" className="link" onClick={() => openKb({ type: 'material', id: reading.id })}>{reading.title}</button>}
+                {readPercent(reading) !== null && <ProgressBar percent={readPercent(reading) ?? 0} label={t('kb.progressOf', { title: reading.title })} />}
+              </li>
+            )}
+            {data.kb.cards.length > 0 && !data.settings.hiddenSections.includes('kb.cards') && (
+              <li>
+                <span>{cardsDue > 0 ? t('home.kb.cards', { n: cardsDue }) : t('home.kb.noCards')}</span>
+                {cardsDue > 0 && <button type="button" className="link" onClick={() => { openKb(null); setKbTab('cards'); go('kb'); }}>{t('home.kb.review')}</button>}
+              </li>
+            )}
+          </ul>
+        </div>
+    ),
     projects: hiddenDev || !['active', 'idea'].some((state) => data.dev.projects.some((p) => p.state === state)) ? null : (
         <div className="tile-inner">
           <header>

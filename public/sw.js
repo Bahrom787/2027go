@@ -1,0 +1,45 @@
+/*
+ * Keeps the files of the app on the device so that it opens without a network.
+ *
+ * What this worker does not do: it never reads or writes the person's data (that lives in IndexedDB),
+ * it answers only requests for this app's own files, and it never contacts another site.
+ * A request to any other address (the GitHub integration) passes by untouched.
+ *
+ * The version and the list of files below are filled in when the app is built.
+ */
+const VERSION = '__VERSION__';
+const ASSETS = __ASSETS__;
+const PREFIX = '2027go-';
+const CACHE = `${PREFIX}${VERSION}`;
+
+self.addEventListener('install', (event) => {
+  // Every file is fetched afresh; if one fails, nothing is kept and the old version stays in charge.
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })))));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  );
+});
+
+// A new version takes over only when the person agrees to it in the app.
+self.addEventListener('message', (event) => {
+  if (event.data === 'skip-waiting') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  if (new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const kept = (await cache.match(request, { ignoreSearch: true, ignoreVary: true })) ?? (request.mode === 'navigate' ? await cache.match('./index.html') : undefined);
+      return kept ?? fetch(request);
+    })(),
+  );
+});

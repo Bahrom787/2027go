@@ -1,4 +1,4 @@
-import type { Dev, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
@@ -8,6 +8,7 @@ export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], slee
 
 export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
 
+export const emptyKnowledge = (): Knowledge => ({ materials: [], bookmarks: [], quotes: [], notes: [], cards: [], reviewed: {} });
 export const emptyDev = (): Dev => ({ projects: [], skills: [], grants: [], github: { enabled: false, user: '' } });
 
 /** What every goal starts with besides its schedule. */
@@ -40,6 +41,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'prayers', visible: true, size: 2 },
   { id: 'review', visible: true, size: 2 },
   { id: 'projects', visible: true, size: 2 },
+  { id: 'knowledge', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -67,7 +69,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 12, dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 13, kb: emptyKnowledge(), dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 
