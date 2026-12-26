@@ -127,6 +127,8 @@ export type Action =
   | { type: 'template/apply'; id: string; date: ISODate; ids: string[]; at: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'data/replace'; data: AppData }
+  /** Puts the result of a synchronisation in place exactly as it is: nothing is planned anew. */
+  | { type: 'data/merge'; data: AppData }
   | { type: 'data/erase' };
 
 function replan(data: AppData, today: ISODate): AppData {
@@ -502,6 +504,8 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
     case 'data/replace':
       // A configuration file may carry goals without a schedule: plan them. Existing history is kept as is.
       return replan(action.data, today);
+    case 'data/merge':
+      return action.data;
     case 'data/erase':
       return emptyData();
   }

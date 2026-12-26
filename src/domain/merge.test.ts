@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeData, resolveConflicts, stable } from './merge';
+import { countChanges, mergeData, resolveConflicts, stable } from './merge';
 
 interface Doc {
   version: number;
@@ -63,7 +63,7 @@ describe('three-way merge', () => {
     theirs.kb.notes[0]!.body = 'Их текст';
     const result = mergeData(base(), mine, theirs);
     expect(result.data.kb.notes[0]!.body).toBe('Мой текст');
-    expect(result.conflicts).toEqual([{ path: 'kb.notes', id: 'n1', kind: 'changed-both', fields: ['body'], mine: { id: 'n1', title: 'Сила', body: 'Мой текст' }, theirs: { id: 'n1', title: 'Сила', body: 'Их текст' } }]);
+    expect(result.conflicts).toEqual([{ path: 'kb.notes', id: 'n1', key: 'id', kind: 'changed-both', fields: ['body'], mine: { id: 'n1', title: 'Сила', body: 'Мой текст' }, theirs: { id: 'n1', title: 'Сила', body: 'Их текст' } }]);
   });
 
   it('takes a deletion when the record was not touched on the other side, and asks when it was', () => {
@@ -78,7 +78,7 @@ describe('three-way merge', () => {
     const changed = base();
     changed.tasks[0]!.done = true;
     const asked = mergeData(base(), mine, changed);
-    expect(asked.conflicts).toEqual([{ path: 'tasks', id: 'a', kind: 'deleted-here-changed-there', fields: [], mine: null, theirs: { id: 'a', title: 'Алгебра', date: '2027-01-04', done: true } }]);
+    expect(asked.conflicts).toEqual([{ path: 'tasks', id: 'a', key: 'id', kind: 'deleted-here-changed-there', fields: [], mine: null, theirs: { id: 'a', title: 'Алгебра', date: '2027-01-04', done: true } }]);
     expect(asked.data.tasks.map((t) => t.id)).toEqual(['b']);
     const other = mergeData(base(), changed, mine);
     expect(other.conflicts[0]).toMatchObject({ kind: 'changed-here-deleted-there', id: 'a' });
@@ -100,7 +100,7 @@ describe('three-way merge', () => {
     theirs.tasks = [{ id: 'a', title: 'Алгебра', date: '2027-01-10' }, { id: 'y', title: 'Только там', date: '2027-01-09' }];
     const result = mergeData(null, mine, theirs);
     expect(result.data.tasks.map((t) => t.id)).toEqual(['a', 'x', 'y']);
-    expect(result.conflicts).toEqual([{ path: 'tasks', id: 'a', kind: 'changed-both', fields: ['date'], mine: { id: 'a', title: 'Алгебра', date: '2027-01-04' }, theirs: { id: 'a', title: 'Алгебра', date: '2027-01-10' } }]);
+    expect(result.conflicts).toEqual([{ path: 'tasks', id: 'a', key: 'id', kind: 'changed-both', fields: ['date'], mine: { id: 'a', title: 'Алгебра', date: '2027-01-04' }, theirs: { id: 'a', title: 'Алгебра', date: '2027-01-10' } }]);
   });
 
   it('merges lists of records inside a record, and keeps the other fields of a conflicting record merged', () => {
@@ -171,5 +171,58 @@ describe('three-way merge', () => {
     const one = mergeData(base(), mine, theirs).data;
     const two = mergeData(base(), theirs, mine).data;
     expect(stable(one)).toBe(stable(two));
+  });
+
+  it('sums what two devices added to the same count and takes the larger of a marker, when told to', () => {
+    const start = { kb: { reviewed: { '2027-01-04': 3 } as Record<string, number>, materials: [{ id: 'm', title: 'Книга', position: 10 }] } };
+    const mine = { kb: { reviewed: { '2027-01-04': 8 }, materials: [{ id: 'm', title: 'Книга', position: 40 }] } };
+    const theirs = { kb: { reviewed: { '2027-01-04': 5, '2027-01-05': 2 }, materials: [{ id: 'm', title: 'Книга', position: 25 }] } };
+    const plain = mergeData(start, mine, theirs);
+    expect(plain.conflicts.map((c) => c.path)).toEqual(['kb.reviewed.2027-01-04', 'kb.materials']);
+    const ruled = mergeData(start, mine, theirs, { sum: [/^kb\.reviewed\./], maxFields: { 'kb.materials': ['position'] } });
+    expect(ruled.conflicts).toEqual([]);
+    expect(ruled.data).toEqual({ kb: { reviewed: { '2027-01-04': 10, '2027-01-05': 2 }, materials: [{ id: 'm', title: 'Книга', position: 40 }] } });
+  });
+
+  it('merges a list kept one record a day by the day, also inside a record', () => {
+    const start = { sleep: [{ date: '2027-01-03', bed: '23:00' }], goals: [{ id: 'g', log: [{ date: '2027-01-03', value: 5 }] }] };
+    const mine = { sleep: [...start.sleep, { date: '2027-01-04', bed: '22:30' }], goals: [{ id: 'g', log: [...start.goals[0]!.log, { date: '2027-01-04', value: 6 }] }] };
+    const theirs = { sleep: [{ date: '2027-01-03', bed: '22:45' }, { date: '2027-01-05', bed: '22:00' }], goals: [{ id: 'g', log: [...start.goals[0]!.log, { date: '2027-01-05', value: 7 }] }] };
+    const result = mergeData(start, mine, theirs);
+    expect(result.conflicts).toEqual([]);
+    expect(result.data.sleep).toEqual([{ date: '2027-01-03', bed: '22:45' }, { date: '2027-01-04', bed: '22:30' }, { date: '2027-01-05', bed: '22:00' }]);
+    expect(result.data.goals[0]!.log.map((e) => e.value)).toEqual([5, 6, 7]);
+    // The same day changed differently on both sides is a conflict that names the day.
+    const clash = mergeData(start, { ...start, sleep: [{ date: '2027-01-03', bed: '21:00' }] }, theirs);
+    expect(clash.conflicts).toMatchObject([{ path: 'sleep', id: '2027-01-03', key: 'date', fields: ['bed'] }]);
+    expect(resolveConflicts(clash.data, clash.conflicts, ['theirs']).sleep[0]).toEqual({ date: '2027-01-03', bed: '22:45' });
+  });
+
+  it('counts the records that differ between two states', () => {
+    const before = base();
+    const after = base();
+    expect(countChanges(before, after)).toBe(0);
+    after.tasks[0]!.title = 'Алгебра, глава 2';
+    after.tasks.push({ id: 'c', title: 'Каратэ', date: '2027-01-06' });
+    after.kb.notes = [];
+    after.settings.theme = 'dark';
+    expect(countChanges(before, after)).toBe(4);
+  });
+  it('keeps an order changed on one device while the other changed something else in the same list', () => {
+    const tile = (id: string, visible = true) => ({ id, visible });
+    const base = { tiles: [tile('a'), tile('b'), tile('c')] };
+    const moved = { tiles: [tile('c'), tile('a'), tile('b')] };
+    const hidden = { tiles: [tile('a'), tile('b', false), tile('c')] };
+    // Whichever device merges, both changes survive: the new order and the hidden tile.
+    expect(mergeData(base, hidden, moved).data.tiles).toEqual([tile('c'), tile('a'), tile('b', false)]);
+    expect(mergeData(base, moved, hidden).data.tiles).toEqual([tile('c'), tile('a'), tile('b', false)]);
+    // A tile added here stays, after the other device's order.
+    const added = { tiles: [...hidden.tiles, tile('d')] };
+    expect(mergeData(base, added, moved).data.tiles.map((x) => x.id)).toEqual(['c', 'a', 'b', 'd']);
+    // Both moved differently: this device's order is kept, nothing is lost and nothing is asked.
+    const other = { tiles: [tile('b'), tile('c'), tile('a')] };
+    const both = mergeData(base, moved, other);
+    expect(both.data.tiles.map((x) => x.id)).toEqual(['c', 'a', 'b']);
+    expect(both.conflicts).toEqual([]);
   });
 });

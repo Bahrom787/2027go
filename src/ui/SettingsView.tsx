@@ -10,6 +10,8 @@ import { isTime } from '../domain/time';
 import { files } from '../storage/db';
 import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
+import { SyncPanel } from './SyncPanel';
+import { stopSync } from '../storage/syncEngine';
 import { AutoBackupPanel } from './AutoBackupPanel';
 import { clearKeys } from '../integrations/aiStore';
 import { disableAuto } from '../storage/autobackup';
@@ -511,6 +513,7 @@ export function SettingsView() {
                   void clearGithub();
                   void clearKeys();
                   void disableAuto();
+                  void stopSync();
                   dispatch({ type: 'data/erase' });
                   setLimit('180');
                   setReserve('180');
@@ -531,6 +534,8 @@ export function SettingsView() {
           </p>
         )}
       </section>
+
+      <SyncPanel />
 
       <AppPanel />
 

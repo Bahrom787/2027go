@@ -1134,3 +1134,4 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
   .chart details { display: none; }
   body { background: #fff; }
 }
+.sync-code { font: 600 1rem/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }

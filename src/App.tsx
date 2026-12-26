@@ -3,6 +3,7 @@ import { usePwa } from './ui/AppPanel';
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type ComponentType } from 'react';
 import { hotkeyOf } from './domain/aiBase';
 import { useAutoBackup } from './ui/AutoBackupPanel';
+import { local } from './storage/db';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
 import { CalendarView } from './ui/CalendarView';
@@ -28,6 +29,18 @@ function Shell() {
   const { data, today, i18n, route, go, storageNotice, aiOpen, setAiOpen } = useStore();
   const pwa = usePwa();
   useAutoBackup();
+  // The code of synchronisation is loaded only on a device where the person has switched it on.
+  const [SyncRunner, setSyncRunner] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void import('./ui/useSync').then((module) => live && setSyncRunner(() => module.default));
+    void local.get('sync').then((setup) => setup && load());
+    window.addEventListener('2027:sync-on', load);
+    return () => {
+      live = false;
+      window.removeEventListener('2027:sync-on', load);
+    };
+  }, []);
   const { enabled: aiOn, hotkey } = data.ai;
   // The assistant's code is loaded only when the person has switched the assistant on: in a quiet moment after that,
   // or at once if the panel is asked for earlier. It is kept in state rather than behind Suspense, so that opening
@@ -119,6 +132,7 @@ function Shell() {
             </button>
           </div>
         )}
+        {SyncRunner && <SyncRunner />}
         <Reminders />
         {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
         <Suspense fallback={<p className="muted">{t('app.loading')}</p>}>

@@ -33,3 +33,9 @@ Thumbs.db
 
 # выгрузки календаря содержат личное расписание
 *.ics
+
+# локальная среда Cloudflare
+.wrangler/
+.dev.vars
+/wrangler.jsonc
+/wrangler.toml
