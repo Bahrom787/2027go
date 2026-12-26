@@ -8,6 +8,7 @@ import type { ToolTab } from '../domain/tools';
 import type { AiMode, AppData, ISODate, ReviewKind, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
 import { readStored, trackSave, writeStored } from '../storage/db';
+import { setClockFormat } from '../domain/time';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
@@ -353,6 +354,9 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
       live = false;
     };
   }, [settings.locale, locale]);
+  // The clock format is set before the screens draw, so a 12-hour choice never flashes as 24 hours.
+  const timeFormat = data.settings.timeFormat;
+  useMemo(() => setClockFormat(timeFormat, locale), [timeFormat, locale]);
   const i18n = useMemo(() => createI18n(locale), [locale]);
   const scheduled = useMemo(() => data.tasks.filter(isScheduled), [data.tasks]);
   const tasksByDate = useMemo(() => groupByDate(scheduled), [scheduled]);

@@ -3,14 +3,14 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import { fatigueSignal } from '../domain/tools';
 import { local } from '../storage/db';
 import { missedTasks } from '../domain/adaptive';
-import { addDays, clampToYear, isInYear, monthOf, weekOf, yearDays } from '../domain/dates';
+import { addDays, clampToYear, isInYear, monthOf, yearDays, weekDays, weekdayOf } from '../domain/dates';
 import { blocksOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/day';
 import { DEFAULT_WIDGETS, newId, TASK_EXTRAS } from '../domain/defaults';
 import { overlapsOn } from '../domain/events';
 import { dayStats, summarize, yearPosition } from '../domain/progress';
 import { dueToday } from '../domain/study';
 import { upcomingDeadlines } from '../domain/tasks';
-import { fromMinutes, toMinutes } from '../domain/time';
+import { clock as clockText, toMinutes } from '../domain/time';
 import { AdmissionTile } from './AdmissionTile';
 import { currentStage, devDates, stageProgress } from '../domain/dev';
 import { isActive, milestonesDue } from '../domain/goals';
@@ -137,7 +137,7 @@ export function HomeView() {
   const nowMinutes = toMinutes(clock.slice(0, 5).replace('.', ':'));
   const next = day === today ? blocksOn(data, day).find((b) => b.start > nowMinutes) : blocksOn(data, day)[0];
   const stats = dayStats(tasks, day, today, limitFor(day));
-  const week = weekOf(day).filter(isInYear);
+  const week = weekDays(day, data.settings.weekStart).filter(isInYear);
   const month = monthOf(day);
   const monthItems = data.monthPlans[String(month)] ?? [];
   const missed = missedTasks(data, today);
@@ -302,7 +302,7 @@ export function HomeView() {
                 .sort((a, b) => a.start - b.start)
                 .map((item) => (
                   <li key={item.key} className={item.task ? `agenda-task ${item.task.status}` : 'agenda-event'}>
-                    <span className="agenda-time">{fromMinutes(item.start)}</span>
+                    <span className="agenda-time">{clockText(item.start)}</span>
                     {item.task ? (
                       <label>
                         <input
@@ -354,7 +354,7 @@ export function HomeView() {
             <>
               <p className="figure small">{next.event.title}</p>
               <p className="muted">
-                {next.event.start}–{next.event.end}
+                {clockText(next.event.start)}–{clockText(next.event.end)}
               </p>
             </>
           ) : (
@@ -400,11 +400,11 @@ export function HomeView() {
         <div className="tile-inner">
           <h2 id="tile-week">{t('home.week')}</h2>
           <div className="week">
-            {weekOf(day).map((d, index) => {
+            {weekDays(day, data.settings.weekStart).map((d) => {
               const s = dayStats(tasksByDate.get(d), d, today, limitFor(d));
               return (
                 <button key={d} type="button" className={`week-day ${s.state}${d === today ? ' today' : ''}`} disabled={!isInYear(d)} onClick={() => go('calendar', d, 'day')}>
-                  <span className="week-name">{i18n.weekdaysShort[index]}</span>
+                  <span className="week-name">{i18n.weekdaysShort[weekdayOf(d)]}</span>
                   <span className="week-num">{Number(d.slice(8))}</span>
                   <span className="week-dot" aria-hidden="true" />
                 </button>
@@ -525,7 +525,7 @@ export function HomeView() {
         <div>
           <h1>{i18n.date(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
           <p className="subhead">
-            {today === day ? clock : position.daysUntilStart > 0 ? t('year.before', { n: position.daysUntilStart }) : t('year.after')}
+            {today === day ? clockText(nowMinutes) : position.daysUntilStart > 0 ? t('year.before', { n: position.daysUntilStart }) : t('year.after')}
             {mode !== 'normal' && <span className="tag mode">{t(`mode.${mode}`)}</span>}
           </p>
         </div>

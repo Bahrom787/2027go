@@ -1,5 +1,5 @@
-import { addDays, diffDays, weekdayOf, weekOf, weekStart } from './dates';
-import type { Habit, HabitStage, ISODate, Life } from './types';
+import { addDays, diffDays, weekdayOf, weekOf, weekStart, weekDays } from './dates';
+import type { Habit, HabitStage, ISODate, Life, WeekStartDay } from './types';
 
 export const RHYTHM_KINDS = ['daily', 'weekdays', 'perWeek', 'interval'] as const;
 
@@ -62,10 +62,10 @@ export const HISTORY_WEEKS = 5;
  * The last weeks of a habit, day by day, Monday first. An unmarked day is only "open":
  * there are no streaks to lose and nothing is counted against the person.
  */
-export function historyOf(habit: Habit, life: Pick<Life, 'marks'>, today: ISODate, weeks: number = HISTORY_WEEKS): { date: ISODate; state: HistoryState }[][] {
-  const first = addDays(weekStart(today), -7 * (weeks - 1));
+export function historyOf(habit: Habit, life: Pick<Life, 'marks'>, today: ISODate, weeks: number = HISTORY_WEEKS, start: WeekStartDay = 'monday'): { date: ISODate; state: HistoryState }[][] {
+  const first = addDays(weekDays(today, start)[0]!, -7 * (weeks - 1));
   return Array.from({ length: weeks }, (_, w) =>
-    weekOf(addDays(first, 7 * w)).map((date) => {
+    weekDays(addDays(first, 7 * w), start).map((date) => {
       const state: HistoryState = isMarked(life, habit.id, date) ? 'done' : date > today ? 'ahead' : isPaused(habit, date) ? 'paused' : isDueOn(habit, date, life) ? 'open' : 'off';
       return { date, state };
     }),

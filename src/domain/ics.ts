@@ -36,6 +36,8 @@ export function toICS(data: Pick<AppData, 'events' | 'holidays'>, timeZone: stri
       }
       if (off.length > 0) lines.push(`EXDATE;TZID=${timeZone}:${off.map((d) => stamp(d, event.start)).join(',')}`);
     }
+    // The reminder travels as an alarm, so the device's own calendar reminds even when this app is closed.
+    if (event.remindMinutes !== null) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(event.title)}`, `TRIGGER:-PT${event.remindMinutes}M`, 'END:VALARM');
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
@@ -55,6 +57,14 @@ function readStamp(value: string, timeZone: string): { date: ISODate; time: stri
 }
 
 const CATEGORIES: readonly EventCategory[] = ['study', 'commute', 'sport', 'family', 'home', 'meal', 'rest', 'spiritual', 'admission', 'personal'];
+
+/** A display alarm before the start, `-PT15M` or `-PT1H`, as minutes; anything else is not kept. */
+function alarmMinutes(trigger: string | undefined): number | null {
+  const m = /^-PT(?:(\d+)H)?(?:(\d+)M)?$/.exec((trigger ?? '').trim());
+  if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+  const minutes = Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0);
+  return minutes <= 1440 ? minutes : null;
+}
 
 export interface IcsImport {
   events: ScheduleEvent[];
@@ -86,7 +96,7 @@ export function fromICS(text: string, timeZone: string, newId: () => string, now
         const repeating = rule.FREQ === 'WEEKLY' || rule.FREQ === 'DAILY';
         const base = {
           id: newId(), title, category: CATEGORIES.includes(current.CATEGORIES as EventCategory) ? (current.CATEGORIES as EventCategory) : ('personal' as const),
-          start: start.time, end: end.time, remindMinutes: null, createdAt: now.toISOString(), updatedAt: now.toISOString(),
+          start: start.time, end: end.time, remindMinutes: alarmMinutes(current.TRIGGER), createdAt: now.toISOString(), updatedAt: now.toISOString(),
         };
         if (repeating && until >= YEAR_START && start.date <= YEAR_END) {
           const weekdays: Weekday[] =
