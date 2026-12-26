@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { makePdf, TEXT_BOOK } from './files';
 import { addGoal, expect, openCalendar, openView, test } from './support';
 
 const pick = (page: Page, name: string | RegExp) => page.locator('.segmented label').filter({ hasText: name }).click();
@@ -90,7 +91,58 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
     await pick(app, new RegExp(`^${tab}$`));
     await check(`dev: ${tab}`);
   }
+  // The knowledge centre: the library with a text and a PDF, the reader in both modes, notes, cards, quotes and search.
+  await openView(app, 'Знания');
+  await check('kb: empty library');
+  const file = app.getByLabel('Файл PDF, EPUB, TXT или сохранённая страница');
+  await file.setInputFiles({ name: 'Дневник внимания.txt', mimeType: 'text/plain', buffer: Buffer.from(TEXT_BOOK) });
+  await app.getByLabel('Теги').fill('внимание, отдых');
+  await check('kb: material form');
+  await app.getByRole('button', { name: 'Добавить в библиотеку' }).click();
+  await file.setInputFiles({ name: 'Physics notes.pdf', mimeType: 'application/pdf', buffer: makePdf(['Energy is conserved']) });
+  await app.getByRole('button', { name: 'Добавить в библиотеку' }).click();
+  await check('kb: library');
+  await app.getByRole('button', { name: 'Читать: Дневник внимания' }).click();
+  await expect(app.locator('.reader-text')).toBeVisible();
+  await app.getByRole('button', { name: 'Закладка здесь' }).click();
+  await app.getByRole('button', { name: 'Поставить закладку' }).click();
+  await check('kb: reader');
+  await app.getByRole('button', { name: 'К библиотеке' }).click();
+  await app.getByRole('button', { name: 'Читать: Physics notes' }).click();
+  await expect(app.getByRole('img', { name: 'Страница 1: Physics notes' })).toBeVisible();
+  await check('kb: pdf page');
+  await app.getByRole('button', { name: 'К библиотеке' }).click();
+  await pick(app, /^Заметки$/);
+  await app.getByRole('button', { name: 'Новая заметка' }).click();
+  await app.getByLabel('Название').fill('Сила');
+  await app.getByLabel('Текст').fill('См. [[Импульс]] и ещё.');
+  await check('kb: note form');
+  await app.getByRole('button', { name: 'Сохранить заметку' }).click();
+  await check('kb: note');
+  await app.getByRole('button', { name: 'Все заметки' }).click();
+  await check('kb: notes');
+  await pick(app, /^Карточки$/);
+  await app.getByRole('button', { name: 'Новая карточка' }).click();
+  await app.getByLabel('Вопрос').fill('abundant');
+  await app.getByLabel('Ответ').fill('обильный');
+  await app.getByRole('button', { name: 'Сохранить карточку' }).click();
+  await check('kb: cards');
+  await app.getByRole('button', { name: 'Начать повторение' }).click();
+  await app.getByRole('button', { name: 'Показать ответ' }).click();
+  await check('kb: card sitting');
+  await app.getByRole('button', { name: 'Закончить на сегодня' }).click();
+  await pick(app, /^Цитаты$/);
+  await app.getByRole('button', { name: 'Новая цитата' }).click();
+  await app.getByLabel('Текст цитаты').fill('Отдых — часть работы.');
+  await app.getByRole('button', { name: 'Сохранить цитату' }).click();
+  await check('kb: quotes');
+  await app.getByLabel('Поиск по базе знаний').fill('отдых');
+  await expect(app.getByRole('heading', { name: 'Найдено' })).toBeVisible();
+  await check('kb: search');
+  await app.getByLabel('Поиск по базе знаний').fill('');
+
   await openView(app, 'Настройки');
+  await app.getByRole('checkbox', { name: 'Защитить копию паролем' }).check();
   await check('settings');
 
   // The same screens that carry the most colour, in the dark theme.
@@ -112,6 +164,14 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
   await check('dev, dark');
   await pick(app, /^Навыки$/);
   await check('dev: skills, dark');
+  await openView(app, 'Знания');
+  await pick(app, /^Библиотека$/);
+  await check('kb, dark');
+  await app.getByRole('button', { name: 'Читать: Дневник внимания' }).click();
+  await check('kb: reader, dark');
+  await app.getByRole('button', { name: 'К библиотеке' }).click();
+  await pick(app, /^Карточки$/);
+  await check('kb: cards, dark');
 
   expect(found).toEqual({});
 });

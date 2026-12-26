@@ -435,7 +435,7 @@ test('the app mentions a backup after a few days of use, shows when the last one
   const panel = app.locator('.panel', { has: app.getByRole('heading', { name: 'Данные и приватность', exact: true }) });
   await expect(panel).toContainText('ещё не сохранялась на этом устройстве');
   await expect(panel).toContainText('Данные хранятся только в этом браузере');
-  await expect(panel).toContainText('Не входят файлы, прикреплённые к задачам, и токен GitHub');
+  await expect(panel).toContainText('Токен GitHub не входит ни в одну копию');
   const download = app.waitForEvent('download');
   await panel.getByRole('button', { name: 'Сохранить копию в файл' }).click();
   await download;

@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     channel: process.env.PW_CHANNEL || undefined,
+    // The service worker is switched on only in the scenarios that test it: elsewhere every test starts from the network, with nothing kept from an earlier one.
+    serviceWorkers: 'block',
     locale: 'ru-RU',
     timezoneId: 'Asia/Tashkent',
     trace: 'retain-on-failure',
