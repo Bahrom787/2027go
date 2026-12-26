@@ -1,11 +1,11 @@
 // This section loads on demand and brings the Russian texts of such sections with it.
 import '../i18n/ru.more';
 import { lazy, Suspense, useEffect, useState, type FormEvent, useDeferredValue } from 'react';
-import { addDays, clampToYear, isInYear, isValidISO } from '../domain/dates';
+import { addDays, clampToYear, isInYear, isValidISO, weekdayOrder } from '../domain/dates';
 import { routineOf } from '../domain/day';
 import { newId } from '../domain/defaults';
 import { HISTORY_WEEKS, historyOf, isPaused, marksBetween, RHYTHM_KINDS } from '../domain/habits';
-import { fromMinutes, isTime } from '../domain/time';
+import { clock, fromMinutes, isTime } from '../domain/time';
 import type { Habit, HabitRhythm, JournalEntry, Level, LifeNote, Weekday } from '../domain/types';
 import { hardStretch, loadReport, sleepAverage, sleepMinutes, sleepSeries } from '../domain/wellbeing';
 import type { Key } from '../i18n';
@@ -230,11 +230,11 @@ function Habits() {
           {habit.note && <p className="muted">{habit.note}</p>}
           <section className="habit-grid" aria-label={t('hab.history', { title: habit.title })}>
             <div className="habit-week head" aria-hidden="true">
-              {i18n.weekdaysShort.map((name) => (
-                <span key={name}>{name}</span>
+              {weekdayOrder(data.settings.weekStart).map((d) => (
+                <span key={d}>{i18n.weekdaysShort[d]}</span>
               ))}
             </div>
-            {historyOf(habit, life, day).map((week) => (
+            {historyOf(habit, life, day, undefined, data.settings.weekStart).map((week) => (
               <div key={week[0]!.date} className="habit-week">
                 {week.map(({ date, state }) => {
                   const label = `${i18n.date(date, { day: 'numeric', month: 'long' })}: ${t(`hab.state.${state}`)}`;
@@ -512,7 +512,7 @@ function Sleep({ openPlans }: { openPlans: (reason: Reason) => void }) {
                     <strong>
                       {i18n.date(e.date, { weekday: 'short', day: 'numeric', month: 'long' })}: {i18n.duration(sleepMinutes(e))}
                     </strong>
-                    <span className="muted">{[`${e.bed} – ${e.wake}`, e.quality && t(`life.quality.${e.quality}` as Key), e.napMinutes > 0 && t('sleep.napOf', { time: i18n.duration(e.napMinutes) }), e.note].filter(Boolean).join(' · ')}</span>
+                    <span className="muted">{[`${clock(e.bed)} – ${clock(e.wake)}`, e.quality && t(`life.quality.${e.quality}` as Key), e.napMinutes > 0 && t('sleep.napOf', { time: i18n.duration(e.napMinutes) }), e.note].filter(Boolean).join(' · ')}</span>
                   </span>
                   <button type="button" className="icon-button" aria-label={t('sleep.remove', { date: i18n.date(e.date, { day: 'numeric', month: 'long' }) })} onClick={() => dispatch({ type: 'sleep/delete', date: e.date })}>
                     <Icon name="close" size={16} />

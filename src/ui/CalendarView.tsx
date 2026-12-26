@@ -1,12 +1,12 @@
 // This section loads on demand and brings the Russian texts of such sections with it.
 import '../i18n/ru.more';
 import { useRef, useState } from 'react';
-import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, weekdayOf, weekOf, YEAR, YEAR_END, YEAR_START, yearDays } from '../domain/dates';
+import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, YEAR, YEAR_END, YEAR_START, yearDays, weekDays, weekdayOrder, daysBefore } from '../domain/dates';
 import { layoutDay, modeOn, routineOf, sleepConflictOn } from '../domain/day';
 import { newId } from '../domain/defaults';
 import { eventsOn, isHoliday, overlapsOn } from '../domain/events';
 import { dayStats, summarize } from '../domain/progress';
-import { fromMinutes } from '../domain/time';
+import { clock, fromMinutes } from '../domain/time';
 import type { ISODate, ScheduleEvent, Task } from '../domain/types';
 import { useStore, type CalendarMode } from '../state/store';
 import { ProgressBar, Segmented } from './controls';
@@ -50,7 +50,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
     return {
       type: 'button' as const,
       className: 'grip',
-      'aria-label': t('cal.move', { title, time: fromMinutes(start) }),
+      'aria-label': t('cal.move', { title, time: clock(start) }),
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         origin.current = e.clientY;
@@ -78,7 +78,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
       <div className="timeline" style={{ height: top(to) }}>
         {hours.map((h) => (
           <div key={h} className="hour" style={{ top: top(h) }}>
-            <span>{fromMinutes(h)}</span>
+            <span>{clock(h)}</span>
           </div>
         ))}
         <div className="night" style={{ top: top(routine.close), height: top(to) - top(routine.close) }}>
@@ -93,7 +93,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
             <button type="button" className="block-title" aria-label={t('event.open', { title: b.event.title, start: b.event.start, end: b.event.end })} onClick={() => onEvent(b.event, date)}>
               <strong>{b.event.title}</strong>
               <span>
-                {b.event.start}–{b.event.end}
+                {clock(b.event.start)}–{clock(b.event.end)}
               </span>
             </button>
             <button
@@ -124,7 +124,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
               <button type="button" className="block-title" onClick={() => setEditing(p.task)}>
                 <strong>{title}</strong>
                 <span>
-                  {fromMinutes(p.start)}–{fromMinutes(p.end)}
+                  {clock(p.start)}–{clock(p.end)}
                 </span>
               </button>
               <button {...handle(`t${p.task.id}`, title, p.start, p.end - p.start, (start) => dispatch({ type: 'task/update', id: p.task.id, patch: { time: fromMinutes(start) } }))}>
@@ -218,7 +218,7 @@ function DayTemplates({ date }: { date: ISODate }) {
 function TimelineWeek({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
   const { data, today, i18n, go, tasksByDate } = useStore();
   const goals = new Map(data.goals.map((g) => [g.id, g]));
-  const days = weekOf(date).filter(isInYear).map((d) => ({ d, ...layoutDay(data, d, tasksByDate.get(d) ?? []) }));
+  const days = weekDays(date, data.settings.weekStart).filter(isInYear).map((d) => ({ d, ...layoutDay(data, d, tasksByDate.get(d) ?? []) }));
   const routine = routineOf(data);
   const all = days.flatMap((x) => [...x.blocks, ...x.placed]);
   const from = Math.floor(Math.min(routine.wake, ...all.map((s) => s.start)) / 60) * 60;
@@ -238,7 +238,7 @@ function TimelineWeek({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) 
         <div className="tl-hours" style={{ height: top(to) }}>
           {hours.map((h) => (
             <span key={h} style={{ top: top(h) }}>
-              {fromMinutes(h)}
+              {clock(h)}
             </span>
           ))}
         </div>
@@ -259,7 +259,7 @@ function TimelineWeek({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) 
                   type="button"
                   className={`block task ${p.task.status}`}
                   style={{ top: top(p.start), height: Math.max(14, (p.end - p.start) * scale), ...(goal ? { ['--gh' as string]: goal.hue } : {}) }}
-                  title={`${fromMinutes(p.start)}–${fromMinutes(p.end)} ${title}`}
+                  title={`${clock(p.start)}–${clock(p.end)} ${title}`}
                   onClick={() => go('calendar', d, 'day')}
                 >
                   <strong>{title}</strong>
@@ -323,7 +323,7 @@ function Agenda({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
               <ul className="agenda">
                 {events.map((b) => (
                   <li key={b.event.id} className="agenda-event">
-                    <span className="agenda-time">{b.event.start}</span>
+                    <span className="agenda-time">{clock(b.event.start)}</span>
                     <button type="button" className="link plain" onClick={() => onEvent(b.event, d)}>
                       {b.event.title}
                     </button>
@@ -332,7 +332,7 @@ function Agenda({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                 ))}
                 {tasks.map(({ task, start }) => (
                   <li key={task.id} className={`agenda-task ${task.status}`}>
-                    <span className="agenda-time">{start === null ? '—' : fromMinutes(start)}</span>
+                    <span className="agenda-time">{start === null ? '—' : clock(start)}</span>
                     <button type="button" className="link plain" onClick={() => setEditing(task)}>
                       {taskTitle(task, goals)}
                     </button>
@@ -373,7 +373,7 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
     <>
       <p className="hint">{t('cal.dropHint')}</p>
       <div className="week-grid">
-        {weekOf(date)
+        {weekDays(date, data.settings.weekStart)
           .filter(isInYear)
           .map((d) => {
             const tasks = tasksByDate.get(d) ?? [];
@@ -398,7 +398,7 @@ function WeekGrid({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
                   {eventsOn(data, d).map((event) => (
                     <li key={event.id} className="chip-row" style={drag.style(`e${d}|${event.id}`)}>
                       <button type="button" className={`chip-event cat-${event.category}`} onClick={() => onEvent(event, d)}>
-                        <span>{event.start}</span> {event.title}
+                        <span>{clock(event.start)}</span> {event.title}
                       </button>
                       <button {...drag.handle(`e${d}|${event.id}`, t('drag.day', { title: event.title }))}>
                         <Icon name="grip" size={14} />
@@ -447,12 +447,12 @@ function MonthPage({ month }: { month: number }) {
     <div className="month-page">
       <section className="month" aria-label={i18n.months[month - 1]}>
         <div className="month-grid large">
-          {i18n.weekdaysShort.map((w) => (
+          {weekdayOrder(data.settings.weekStart).map((w) => (
             <span key={w} className="month-wd" aria-hidden="true">
-              {w}
+              {i18n.weekdaysShort[w]}
             </span>
           ))}
-          {Array.from({ length: weekdayOf(days[0]!) }, (_, i) => (
+          {Array.from({ length: daysBefore(days[0]!, data.settings.weekStart) }, (_, i) => (
             <span key={`pad${i}`} />
           ))}
           {days.map((d) => (
@@ -552,7 +552,7 @@ function MonthPage({ month }: { month: number }) {
 }
 
 export function CalendarView() {
-  const { today, i18n, route, go, openReview } = useStore();
+  const { today, i18n, route, go, openReview, data } = useStore();
   const { t } = i18n;
   const { date, mode } = route;
   const [eventForm, setEventForm] = useState<{ event: ScheduleEvent | null; date: ISODate } | null>(null);
@@ -566,7 +566,7 @@ export function CalendarView() {
     const target = Math.min(12, Math.max(1, month + direction));
     return toISO(YEAR, target, Math.min(Number(date.slice(8)), daysInMonth(target)));
   };
-  const week = weekOf(date).filter(isInYear);
+  const week = weekDays(date, data.settings.weekStart).filter(isInYear);
   const short = (d: ISODate) => i18n.date(d, { day: 'numeric', month: 'short' });
   const title =
     mode === 'day'

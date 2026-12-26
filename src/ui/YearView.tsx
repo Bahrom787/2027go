@@ -1,4 +1,4 @@
-import { monthDays, weekdayOf, yearDays } from '../domain/dates';
+import { monthDays, yearDays, daysBefore, weekdayOrder } from '../domain/dates';
 import { dayStats, summarize, yearPosition, type DayState } from '../domain/progress';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
@@ -61,7 +61,7 @@ export function YearView() {
       <div className="months">
         {i18n.months.map((name, index) => {
           const days = monthDays(index + 1);
-          const offset = weekdayOf(days[0]!);
+          const offset = daysBefore(days[0]!, data.settings.weekStart);
           const monthTasks = days.flatMap((d) => tasksByDate.get(d) ?? []);
           const month = summarize(monthTasks, today);
           return (
@@ -75,9 +75,9 @@ export function YearView() {
                 {month.plannedMinutes > 0 && <span className="muted">{t('year.monthPercent', { n: Math.round(month.percent) })}</span>}
               </header>
               <div className="month-grid">
-                {i18n.weekdaysShort.map((w) => (
+                {weekdayOrder(data.settings.weekStart).map((w) => (
                   <span key={w} className="month-wd" aria-hidden="true">
-                    {w}
+                    {i18n.weekdaysShort[w]}
                   </span>
                 ))}
                 {Array.from({ length: offset }, (_, i) => (

@@ -9,6 +9,28 @@ import { Icon } from './Icon';
 const SHOWN_KEY = '2027go:reminders-shown';
 
 /**
+ * A system notification, always silent. Through the service worker where there is one: Chrome on Android allows
+ * notifications only that way. Otherwise the page's own notification. A refusal of the browser is not an error:
+ * the reminder is on the screen anyway.
+ */
+async function showSystem(text: string, tag: string): Promise<void> {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration) {
+      await registration.showNotification('2027', { body: text, tag, silent: true, icon: '/icons/icon-192.png' });
+      return;
+    }
+  } catch {
+    // falls through to the page's own notification
+  }
+  try {
+    new Notification('2027', { body: text, tag, silent: true });
+  } catch {
+    // the browser does not allow notifications from a page
+  }
+}
+
+/**
  * Silent reminders. They appear as a note on the screen and, when the person allowed it,
  * as a system notification that never makes a sound. They work while the app is open.
  */
@@ -35,10 +57,10 @@ export function Reminders() {
     if (due.length === 0) return;
     const titleOf = (r: Reminder) => (r.kind === 'prayer' ? t(`pray.${r.title}` as Key) : r.title);
     const text = (r: Reminder) =>
-      r.kind === 'windDown' ? t('remind.windDown') : r.start > minute ? t('remind.in', { title: titleOf(r), time: i18n.duration(r.start - minute) }) : t('remind.now', { title: titleOf(r) });
+      r.kind === 'windDown' ? t('remind.windDown') : r.kind === 'deadline' ? t('remind.deadline', { title: r.title }) : r.kind === 'review' ? t(r.title === 'month' ? 'remind.review.month' : 'remind.review.week') : r.start > minute ? t('remind.in', { title: titleOf(r), time: i18n.duration(r.start - minute) }) : t('remind.now', { title: titleOf(r) });
     for (const r of due) {
       shown.current.add(r.key);
-      if (notify.system && 'Notification' in window && Notification.permission === 'granted') new Notification(text(r), { silent: true, tag: r.key });
+      if (notify.system && 'Notification' in window && Notification.permission === 'granted') void showSystem(text(r), r.key);
     }
     try {
       sessionStorage.setItem(SHOWN_KEY, JSON.stringify([...shown.current].filter((key) => key.startsWith(today))));

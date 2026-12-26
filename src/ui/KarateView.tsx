@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { clock } from '../domain/time';
 import { KARATE_INDEX, KARATE_SECTIONS, loadSection, loadTerms, loadTimeline } from '../content/karate';
 import { addDays, clampToYear, isValidISO } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -596,7 +597,7 @@ function Journal() {
               <li key={`${d}${e.id}`}>
                 <span className="grow">
                   <strong>{e.title}</strong>
-                  <span className="muted">{i18n.date(d, { weekday: 'short', day: 'numeric', month: 'long' })}, {e.start}–{e.end}</span>
+                  <span className="muted">{i18n.date(d, { weekday: 'short', day: 'numeric', month: 'long' })}, {clock(e.start)}–{clock(e.end)}</span>
                 </span>
               </li>
             ))}

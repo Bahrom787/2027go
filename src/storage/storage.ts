@@ -15,7 +15,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 17;
+export const DATA_VERSION = 18;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -67,6 +67,8 @@ function notifyFrom(raw: unknown): NotifySettings {
     tasks: r.tasks !== false,
     events: r.events !== false,
     windDown: r.windDown !== false,
+    reviews: r.reviews === true,
+    deadlines: r.deadlines === true,
     system: r.system === true,
     quietFrom: isTime(r.quietFrom) ? r.quietFrom : d.quietFrom,
     quietTo: isTime(r.quietTo) ? r.quietTo : d.quietTo,
@@ -89,6 +91,8 @@ function settingsFrom(raw: unknown): Settings {
     hiddenSections: [...new Set(list(r.hiddenSections).filter((x): x is string => typeof x === 'string' && HIDEABLE.includes(x)))],
     reserveMinutes: clamp(r.reserveMinutes, 0, 600, DEFAULT_SETTINGS.reserveMinutes),
     timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
+    weekStart: oneOf(r.weekStart, ['monday', 'sunday'] as const, DEFAULT_SETTINGS.weekStart),
+    timeFormat: oneOf(r.timeFormat, ['24', '12'] as const, DEFAULT_SETTINGS.timeFormat),
     reduceMotion: r.reduceMotion === true,
     look: lookFrom(r.look),
     widgets: widgetsFrom(r.widgets),
@@ -790,6 +794,8 @@ export function migrate(raw: Rec): Rec {
   // 16 → 17: the look of the app (from the sanitising pass) and an optional password protection, off.
   // A copy of version 16 that the protection has already re-encrypted carries its protection along.
   if (data.version === 16) data = { ...data, version: 17, vault: data.vault ?? null };
+  // Version 18: the first day of the week and the clock format (Monday and 24 hours until the person changes them).
+  if (data.version === 17) data = { ...data, version: 18 };
   return data;
 }
 
@@ -810,7 +816,7 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 17,
+    version: 18,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,

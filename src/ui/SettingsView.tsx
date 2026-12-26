@@ -8,7 +8,7 @@ import type { AppData, Holiday } from '../domain/types';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
-import { isTime } from '../domain/time';
+import { clock, isTime } from '../domain/time';
 import { files } from '../storage/db';
 import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
@@ -219,6 +219,24 @@ export function SettingsView() {
             </select>
           )}
         </Field>
+        <div className="form-row">
+          <Field label={t('settings.weekStart')} hint={t('settings.weekStartHint')}>
+            {(id) => (
+              <select id={id} value={settings.weekStart} onChange={(e) => dispatch({ type: 'settings/update', patch: { weekStart: e.target.value as 'monday' | 'sunday' } })}>
+                <option value="monday">{t('settings.weekStart.monday')}</option>
+                <option value="sunday">{t('settings.weekStart.sunday')}</option>
+              </select>
+            )}
+          </Field>
+          <Field label={t('settings.timeFormat')}>
+            {(id) => (
+              <select id={id} value={settings.timeFormat} onChange={(e) => dispatch({ type: 'settings/update', patch: { timeFormat: e.target.value as '24' | '12' } })}>
+                <option value="24">{t('settings.timeFormat.24')}</option>
+                <option value="12">{t('settings.timeFormat.12')}</option>
+              </select>
+            )}
+          </Field>
+        </div>
       </section>
       {editProfile && (
         <Modal title={t('settings.profile')} onClose={() => setEditProfile(false)}>
@@ -286,7 +304,7 @@ export function SettingsView() {
 
       <section className="panel">
         <h2>{t('settings.notify')}</h2>
-        {(['tasks', 'events', 'windDown'] as const).map((key) => (
+        {(['tasks', 'events', 'windDown', 'deadlines', 'reviews'] as const).map((key) => (
           <label key={key} className="toggle">
             <input type="checkbox" checked={settings.notify[key]} onChange={(e) => setNotify({ [key]: e.target.checked })} />
             <span>{t(`notify.${key}`)}</span>
@@ -305,6 +323,7 @@ export function SettingsView() {
           </Field>
         </div>
         <p className="hint">{t('notify.hint')}</p>
+        <p className="hint">{t('notify.platforms')}</p>
       </section>
 
       <section className="panel">
@@ -316,7 +335,7 @@ export function SettingsView() {
             {data.templates.map((x) => (
               <li key={x.id}>
                 <span>{x.title}</span>
-                <span className="muted">{x.items.map((i) => `${i.start} ${i.title}`).join(', ')}</span>
+                <span className="muted">{x.items.map((i) => `${clock(i.start)} ${i.title}`).join(', ')}</span>
                 <span className="spacer" />
                 <button type="button" className="icon-button" aria-label={t('month.remove', { text: x.title })} onClick={() => dispatch({ type: 'template/delete', id: x.id })}>
                   <Icon name="close" size={18} />

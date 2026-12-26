@@ -75,7 +75,9 @@ export const DEFAULT_SETTINGS: Settings = {
   look: { ...DEFAULT_LOOK, navOrder: [...DEFAULT_LOOK.navOrder], primary: [...DEFAULT_LOOK.primary], layouts: [] },
   widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })),
   analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })),
-  notify: { tasks: true, events: true, windDown: true, system: false, quietFrom: '22:00', quietTo: '07:00' },
+  weekStart: 'monday',
+  timeFormat: '24',
+  notify: { tasks: true, events: true, windDown: true, reviews: false, deadlines: false, system: false, quietFrom: '22:00', quietTo: '07:00' },
 };
 
 /** Fields every task has beyond its schedule; used when a task is created or upgraded. */
@@ -85,7 +87,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 17, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), vault: null, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 18, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), vault: null, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

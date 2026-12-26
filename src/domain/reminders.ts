@@ -1,3 +1,4 @@
+import { daysInMonth, monthOf, weekdayOf } from './dates';
 import { blocksOn, layoutDay, routineOf, type DayData } from './day';
 import { habitsOn } from './habits';
 import { isOpen } from './tasks';
@@ -9,7 +10,7 @@ import type { ISODate, Life, NotifySettings, Spirit, Task } from './types';
 export interface Reminder {
   /** Unique per day, so a reminder is shown once. */
   key: string;
-  kind: 'task' | 'event' | 'windDown' | 'habit' | 'prayer';
+  kind: 'task' | 'event' | 'windDown' | 'habit' | 'prayer' | 'deadline' | 'review';
   title: string;
   /** Minute of the day the reminder is due. */
   at: number;
@@ -57,6 +58,20 @@ export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit }, da
   if (notify.windDown && data.profile && data.profile.windDownMinutes > 0) {
     const { close } = routineOf(data);
     list.push({ key: `${date}|w`, kind: 'windDown', title: '', at: close, start: close });
+  }
+  // Deadlines (exam days and admission deadlines become tasks with a deadline): one quiet note on the morning of
+  // the day, an hour after waking (or at nine without a profile).
+  if (notify.deadlines) {
+    const morning = data.profile ? (routineOf(data).wake + 60) % 1440 : 9 * 60;
+    for (const task of tasks) {
+      if (task.deadline === date && isOpen(task)) list.push({ key: `${date}|d|${task.id}`, kind: 'deadline', title: titleOf(task), at: morning, start: morning });
+    }
+  }
+  // A review can be written on the last evening of the week (Monday weeks) and of the month: a note, never a demand.
+  if (notify.reviews) {
+    const evening = data.profile ? Math.max(0, routineOf(data).close - 60) : 20 * 60;
+    if (weekdayOf(date) === 6) list.push({ key: `${date}|rw`, kind: 'review', title: 'week', at: evening, start: evening });
+    if (Number(date.slice(8)) === daysInMonth(monthOf(date))) list.push({ key: `${date}|rm`, kind: 'review', title: 'month', at: evening, start: evening });
   }
   return list.sort((a, b) => a.at - b.at);
 }
