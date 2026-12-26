@@ -17,8 +17,10 @@
 export interface Conflict {
   /** Where the value lives, e.g. `tasks` or `kb.notes`. */
   path: string;
-  /** The record's id; empty for a plain value. */
+  /** The record's id (or its date, for lists kept by date); empty for a plain value. */
   id: string;
+  /** Which field identifies the record in its list. */
+  key: 'id' | 'date' | '';
   kind: 'changed-both' | 'changed-here-deleted-there' | 'deleted-here-changed-there';
   /** For a record changed on both devices: the fields whose values differ. The other fields are already merged. */
   fields: string[];
@@ -35,9 +37,26 @@ export interface MergeResult<T> {
   kept: number;
 }
 
+/** Places where a question would be pointless: both devices' additions are added up, or the further marker wins. */
+export interface MergeRules {
+  /** Paths of numbers that both devices add to (a count of the day): the two increases are summed. */
+  sum?: RegExp[];
+  /** Fields of records, by the path of their list, where the larger value is taken. */
+  maxFields?: Record<string, string[]>;
+}
+
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isRecordList = (v: unknown): v is (Rec & { id: string })[] => Array.isArray(v) && v.length > 0 && v.every((x) => isRec(x) && typeof x.id === 'string');
+type Key = 'id' | 'date';
+/** How the records of a list are told apart: by `id`, or by `date` where there is one record a day (sleep, values of an indicator). */
+function listKey(v: unknown): Key | null {
+  if (!Array.isArray(v) || v.length === 0 || !v.every(isRec)) return null;
+  for (const key of ['id', 'date'] as const) {
+    const seen = new Set(v.map((x) => x[key]));
+    if (v.every((x) => typeof x[key] === 'string') && seen.size === v.length) return key;
+  }
+  return null;
+}
 
 /** Text that is the same for equal values whatever the order of their fields. */
 export function stable(value: unknown): string {
@@ -52,15 +71,22 @@ interface Run {
   conflicts: Conflict[];
   taken: number;
   kept: number;
+  rules: MergeRules;
 }
-const list = (v: unknown) => (isRecordList(v) ? v : []);
-const bothLists = (a: unknown, b: unknown) => (isRecordList(a) || isRecordList(b)) && (Array.isArray(a) || a === undefined) && (Array.isArray(b) || b === undefined);
+const list = (v: unknown, key: Key) => (listKey(v) === key ? (v as Rec[]) : []);
+const empty = (v: unknown) => v === undefined || (Array.isArray(v) && v.length === 0);
+/** The key two values can be merged by as lists of records; null when they are not such lists. */
+function sharedKey(a: unknown, b: unknown): Key | null {
+  const key = listKey(a) ?? listKey(b);
+  if (!key) return null;
+  return (empty(a) || listKey(a) === key) && (empty(b) || listKey(b) === key) ? key : null;
+}
 
 /**
  * Merges one record changed on both devices, field by field. Fields changed on one side only are taken;
  * fields changed on both sides in different ways are listed, and `prefer` decides whose value stands.
  */
-function mergeRecord(was: Rec | undefined, here: Rec, there: Rec, prefer: 'mine' | 'theirs'): { value: Rec; fields: string[] } {
+function mergeRecord(was: Rec | undefined, here: Rec, there: Rec, prefer: 'mine' | 'theirs', larger: string[] = []): { value: Rec; fields: string[] } {
   const value: Rec = {};
   const fields: string[] = [];
   for (const key of new Set([...Object.keys(here), ...Object.keys(there)])) {
@@ -74,11 +100,15 @@ function mergeRecord(was: Rec | undefined, here: Rec, there: Rec, prefer: 'mine'
     else {
       chosen = prefer === 'mine' ? a : b;
       let merged = false;
-      if (bothLists(a, b)) {
-        // A list of records inside a record (stages of a goal, steps of a project) is merged record by record;
+      const inside = sharedKey(a, b);
+      if (larger.includes(key) && typeof a === 'number' && typeof b === 'number') {
+        chosen = Math.max(a, b);
+        merged = true;
+      } else if (inside) {
+        // A list of records inside a record (stages of a goal, values of an indicator) is merged record by record;
         // if that leaves nothing to ask about, the field is not a conflict.
-        const sub: Run = { conflicts: [], taken: 0, kept: 0 };
-        const inner = mergeList(key, list(w), list(a), list(b), sub);
+        const sub: Run = { conflicts: [], taken: 0, kept: 0, rules: {} };
+        const inner = mergeList(key, inside, list(w, inside), list(a, inside), list(b, inside), sub);
         if (sub.conflicts.length === 0) {
           chosen = inner;
           merged = true;
@@ -91,13 +121,14 @@ function mergeRecord(was: Rec | undefined, here: Rec, there: Rec, prefer: 'mine'
   return { value, fields };
 }
 
-function mergeList(path: string, base: (Rec & { id: string })[], mine: (Rec & { id: string })[], theirs: (Rec & { id: string })[], run: Run): unknown[] {
-  const b = new Map(base.map((x) => [x.id, x]));
-  const m = new Map(mine.map((x) => [x.id, x]));
-  const t = new Map(theirs.map((x) => [x.id, x]));
+function mergeList(path: string, key: Key, base: Rec[], mine: Rec[], theirs: Rec[], run: Run): unknown[] {
+  const b = new Map(base.map((x) => [x[key] as string, x]));
+  const m = new Map(mine.map((x) => [x[key] as string, x]));
+  const t = new Map(theirs.map((x) => [x[key] as string, x]));
+  const larger = run.rules.maxFields?.[path] ?? [];
   const out: unknown[] = [];
   // This device's order is kept; records that exist only on the other device follow in their order.
-  for (const id of [...m.keys(), ...[...t.keys()].filter((key) => !m.has(key))]) {
+  for (const id of [...m.keys(), ...[...t.keys()].filter((other) => !m.has(other))]) {
     const was = b.get(id);
     const here = m.get(id);
     const there = t.get(id);
@@ -110,9 +141,9 @@ function mergeList(path: string, base: (Rec & { id: string })[], mine: (Rec & { 
         out.push(here);
         run.kept++;
       } else {
-        const kept = mergeRecord(was, here, there, 'mine');
+        const kept = mergeRecord(was, here, there, 'mine', larger);
         out.push(kept.value);
-        if (kept.fields.length > 0) run.conflicts.push({ path, id, kind: 'changed-both', fields: kept.fields, mine: kept.value, theirs: mergeRecord(was, here, there, 'theirs').value });
+        if (kept.fields.length > 0) run.conflicts.push({ path, id, key, kind: 'changed-both', fields: kept.fields, mine: kept.value, theirs: mergeRecord(was, here, there, 'theirs', larger).value });
         else run.taken++;
       }
     } else if (here) {
@@ -122,14 +153,14 @@ function mergeList(path: string, base: (Rec & { id: string })[], mine: (Rec & { 
       } else if (same(was, here)) run.taken++; // deleted there, untouched here: the deletion is taken
       else {
         out.push(here);
-        run.conflicts.push({ path, id, kind: 'changed-here-deleted-there', fields: [], mine: here, theirs: null });
+        run.conflicts.push({ path, id, key, kind: 'changed-here-deleted-there', fields: [], mine: here, theirs: null });
       }
     } else if (there) {
       if (!was) {
         out.push(there);
         run.taken++;
       } else if (same(was, there)) run.kept++; // deleted here, untouched there: the deletion stays
-      else run.conflicts.push({ path, id, kind: 'deleted-here-changed-there', fields: [], mine: null, theirs: there });
+      else run.conflicts.push({ path, id, key, kind: 'deleted-here-changed-there', fields: [], mine: null, theirs: there });
     }
   }
   return out;
@@ -145,7 +176,14 @@ function mergeValue(path: string, base: unknown, mine: unknown, theirs: unknown,
     run.kept++;
     return mine;
   }
-  if (bothLists(mine, theirs)) return mergeList(path, list(base), list(mine), list(theirs), run);
+  const key = sharedKey(mine, theirs);
+  if (key) return mergeList(path, key, list(base, key), list(mine, key), list(theirs, key), run);
+  if (typeof mine === 'number' && typeof theirs === 'number' && run.rules.sum?.some((rule) => rule.test(path))) {
+    // Both devices added to the same count: the increases are summed.
+    const was = typeof base === 'number' ? base : 0;
+    run.taken++;
+    return was + (mine - was) + (theirs - was);
+  }
   if (isRec(mine) && isRec(theirs)) {
     const was = isRec(base) ? base : {};
     const out: Rec = {};
@@ -155,7 +193,7 @@ function mergeValue(path: string, base: unknown, mine: unknown, theirs: unknown,
     }
     return out;
   }
-  run.conflicts.push({ path, id: '', kind: 'changed-both', fields: [], mine, theirs });
+  run.conflicts.push({ path, id: '', key: '', kind: 'changed-both', fields: [], mine, theirs });
   return mine;
 }
 
@@ -163,8 +201,8 @@ function mergeValue(path: string, base: unknown, mine: unknown, theirs: unknown,
  * Merges this device's data with the other device's. `base` is null at the very first synchronisation:
  * then records that exist on one side only are all kept, and records that differ are conflicts.
  */
-export function mergeData<T>(base: T | null, mine: T, theirs: T): MergeResult<T> {
-  const run: Run = { conflicts: [], taken: 0, kept: 0 };
+export function mergeData<T>(base: T | null, mine: T, theirs: T, rules: MergeRules = {}): MergeResult<T> {
+  const run: Run = { conflicts: [], taken: 0, kept: 0, rules };
   const data = mergeValue('', base ?? undefined, mine, theirs, run) as T;
   return { data, conflicts: run.conflicts, taken: run.taken, kept: run.kept };
 }
@@ -182,9 +220,10 @@ export function resolveConflicts<T>(data: T, conflicts: Conflict[], choices: ('m
       if (depth === keys.length) {
         if (!conflict.id) return conflict.theirs;
         const list = Array.isArray(node) ? node : [];
-        const without = list.filter((x) => !(isRec(x) && x.id === conflict.id));
+        const field = conflict.key || 'id';
+        const without = list.filter((x) => !(isRec(x) && x[field] === conflict.id));
         if (conflict.theirs === null) return without;
-        const at = list.findIndex((x) => isRec(x) && x.id === conflict.id);
+        const at = list.findIndex((x) => isRec(x) && x[field] === conflict.id);
         return at < 0 ? [...list, conflict.theirs] : list.map((x, n) => (n === at ? conflict.theirs : x));
       }
       const rec = isRec(node) ? node : {};
@@ -194,4 +233,27 @@ export function resolveConflicts<T>(data: T, conflicts: Conflict[], choices: ('m
     out = set(out, 0);
   });
   return out as T;
+}
+
+/**
+ * How many records differ between two states: added, changed or removed ones, and plain values that differ.
+ * Used to tell the person how much is waiting to be sent.
+ */
+export function countChanges(before: unknown, after: unknown): number {
+  if (same(before, after)) return 0;
+  const key = sharedKey(before, after);
+  if (key) {
+    const was = new Map(list(before, key).map((x) => [x[key] as string, x]));
+    const now = new Map(list(after, key).map((x) => [x[key] as string, x]));
+    let count = 0;
+    for (const [id, record] of now) if (!was.has(id) || !same(was.get(id), record)) count++;
+    for (const id of was.keys()) if (!now.has(id)) count++;
+    return count;
+  }
+  if (isRec(before) && isRec(after)) {
+    let count = 0;
+    for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) count += countChanges(before[field], after[field]);
+    return count;
+  }
+  return 1;
 }
