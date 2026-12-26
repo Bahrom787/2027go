@@ -196,6 +196,8 @@ export interface Task {
   attachments: Attachment[];
   /** Tasks created together as one repeating task share this id; null for a single task. */
   seriesId: string | null;
+  /** The project of the developer centre this task belongs to; null for a task of no project. */
+  projectId: string | null;
 }
 
 /** A session the generator could not place without overloading a day. */
@@ -206,7 +208,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'map';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'map';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -656,6 +658,82 @@ export interface Spirit {
   texts: ImportedText[];
 }
 
+/** A stage of a project: a step of its roadmap, often a version. */
+export interface DevStage {
+  id: string;
+  title: string;
+  /** The version this stage leads to, such as 0.3.0; empty when it has none. */
+  version: string;
+  due: ISODate | null;
+  state: 'planned' | 'active' | 'done';
+  doneAt: ISODate | null;
+  note: string;
+  steps: Subtask[];
+}
+
+/** A page of a project: documentation, an architecture note, or a dated journal entry with the time spent. */
+export interface DevNote {
+  id: string;
+  kind: 'doc' | 'architecture' | 'journal';
+  title: string;
+  text: string;
+  date: ISODate;
+  /** Minutes of work a journal entry records; 0 for other pages. */
+  minutes: number;
+}
+
+export interface DevProject {
+  id: string;
+  name: string;
+  summary: string;
+  state: 'idea' | 'active' | 'paused' | 'done' | 'archived';
+  /** `owner/name` on GitHub; null for a project without a repository. */
+  repo: string | null;
+  goalId: string | null;
+  stages: DevStage[];
+  notes: DevNote[];
+  /** What is ready for showing the project to others; keys are the items of the portfolio checklist. */
+  portfolio: { show: boolean; pitch: string; checks: Record<string, boolean> };
+  createdAt: ISODate;
+}
+
+export type SkillArea = 'frontend' | 'react' | 'backend' | 'python' | 'ai' | 'ml' | 'algorithms' | 'databases' | 'git' | 'architecture';
+
+/** A topic on the learning map. The level is the person's own judgement; nothing grades it. */
+export interface Skill {
+  id: string;
+  area: SkillArea;
+  title: string;
+  level: 'todo' | 'learning' | 'confident';
+  note: string;
+  /** Where to learn it: a link or a book. */
+  source: string;
+}
+
+/** A grant or a programme the person looks into. Nothing here is supplied by the app: every fact is entered by the person. */
+export interface Grant {
+  id: string;
+  name: string;
+  organizer: string;
+  /** The official page the facts were read on. */
+  link: string;
+  deadline: ISODate | null;
+  /** True only when the person has checked the date on the official page. */
+  deadlineConfirmed: boolean;
+  checked: ISODate | null;
+  state: 'research' | 'preparing' | 'submitted' | 'result' | 'dropped';
+  note: string;
+  documents: Subtask[];
+}
+
+export interface Dev {
+  projects: DevProject[];
+  skills: Skill[];
+  grants: Grant[];
+  /** The GitHub integration: off until the person switches it on. The access token is never kept here. */
+  github: { enabled: boolean; user: string };
+}
+
 /** The person's own words about a week or a month. The numbers of a review are never stored: they are read from the data. */
 export interface Review {
   /** `w-2027-01-04` for the week that starts on that Monday, `m-2027-01` for a month. */
@@ -670,7 +748,7 @@ export interface Review {
 }
 
 export interface AppData {
-  version: 11;
+  version: 12;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
   profile: Profile | null;
   onboarded: boolean;
@@ -687,6 +765,7 @@ export interface AppData {
   life: Life;
   karate: Karate;
   spirit: Spirit;
+  dev: Dev;
   reviews: Review[];
   tasks: Task[];
   unplaced: Unplaced[];

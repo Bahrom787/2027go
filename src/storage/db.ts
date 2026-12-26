@@ -102,6 +102,16 @@ export async function writeStored(data: AppData): Promise<boolean> {
   }
 }
 
+/**
+ * Small records that belong to this device only and never travel in a backup file:
+ * the GitHub access token, the last answers of GitHub, the day of the last backup.
+ */
+export const local = {
+  get: <T,>(key: string): Promise<T | undefined> => run<T | undefined>('readonly', (store) => store.get(`local:${key}`)).catch(() => undefined),
+  set: (key: string, value: unknown) => run('readwrite', (store) => store.put(value, `local:${key}`)).then(() => true, () => false),
+  remove: (key: string) => run('readwrite', (store) => store.delete(`local:${key}`)).then(() => true, () => false),
+};
+
 /** Files live beside the data, keyed by id: task attachments (not part of backup files) and added Quran texts (which are). */
 export const files = {
   put: (id: string, file: Blob) => run('readwrite', (store) => store.put(file, id), FILES).then(() => true, () => false),

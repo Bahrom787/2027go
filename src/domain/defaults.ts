@@ -1,4 +1,4 @@
-import type { Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Dev, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
@@ -7,6 +7,8 @@ export const emptyAdmission = (): Admission => ({ universities: [], programs: []
 export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], sleep: [], notes: [], showStats: true });
 
 export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
+
+export const emptyDev = (): Dev => ({ projects: [], skills: [], grants: [], github: { enabled: false, user: '' } });
 
 /** What every goal starts with besides its schedule. */
 export const GOAL_EXTRAS = { state: 'active' as const, milestones: [], metrics: [], history: [] };
@@ -37,6 +39,7 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'habits', visible: true, size: 2 },
   { id: 'prayers', visible: true, size: 2 },
   { id: 'review', visible: true, size: 2 },
+  { id: 'projects', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
 ];
 
@@ -58,13 +61,13 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** Fields every task has beyond its schedule; used when a task is created or upgraded. */
-export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'archived' | 'deletedAt' | 'attachments' | 'seriesId'> = {
-  note: '', priority: 2, tags: [], subtasks: [], deadline: null, remindMinutes: null, inbox: false, archived: false, deletedAt: null, attachments: [], seriesId: null,
+export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' | 'deadline' | 'remindMinutes' | 'inbox' | 'archived' | 'deletedAt' | 'attachments' | 'seriesId' | 'projectId'> = {
+  note: '', priority: 2, tags: [], subtasks: [], deadline: null, remindMinutes: null, inbox: false, archived: false, deletedAt: null, attachments: [], seriesId: null, projectId: null,
 };
 
 export function emptyData(): AppData {
   return {
-    version: 11, reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 12, dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

@@ -9,6 +9,7 @@ import { HomeView } from './ui/HomeView';
 import { TasksView } from './ui/TasksView';
 
 // Screens that are not the first thing seen load when they are opened, so the start stays light.
+const DevView = lazy(() => import('./ui/DevView').then((m) => ({ default: m.DevView })));
 const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.GoalsView })));
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
 const SettingsView = lazy(() => import('./ui/SettingsView').then((m) => ({ default: m.SettingsView })));
@@ -16,7 +17,7 @@ const StudyView = lazy(() => import('./ui/StudyView').then((m) => ({ default: m.
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
 const PRIMARY = 4;
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'settings'];
 
 function Shell() {
   const { data, today, i18n, route, go, storageNotice } = useStore();
@@ -51,7 +52,7 @@ function Shell() {
         <ul className={more ? 'open' : undefined}>
           {views.map((view, index) => (
             <li key={view} className={index >= PRIMARY ? 'extra' : undefined}>
-              <button type="button" aria-current={shown === view ? 'page' : undefined} onClick={() => { setMore(false); go(view); }}>
+              <button type="button" data-view={view} aria-current={shown === view ? 'page' : undefined} onClick={() => { setMore(false); go(view); }}>
                 <Icon name={view} size={22} />
                 <span>{t(`nav.${view}`)}</span>
               </button>
@@ -67,11 +68,16 @@ function Shell() {
           )}
         </ul>
       </nav>
-      <main className="main">
+      <main className="main" data-screen={screen}>
         {storageNotice && (
-          <p className="notice error" role="alert">
-            {t(`notice.${storageNotice}`)}
-          </p>
+          <div className="notice error storage-notice" role="alert">
+            <span>{t(`notice.${storageNotice}`)}</span>
+            {storageNotice === 'otherTab' && (
+              <button type="button" className="button small" onClick={() => window.location.reload()}>
+                {t('notice.reload')}
+              </button>
+            )}
+          </div>
         )}
         <Reminders />
         {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
@@ -82,6 +88,7 @@ function Shell() {
           {screen === 'study' && <StudyView />}
           {screen === 'goals' && <GoalsView />}
           {screen === 'life' && <LifeView />}
+          {screen === 'dev' && <DevView />}
           {screen === 'settings' && <SettingsView />}
         </Suspense>
       </main>

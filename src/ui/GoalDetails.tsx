@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
+import { clampToYear, isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
 import { metricProgress, metricValue } from '../domain/goals';
 import type { Goal, Metric, Milestone } from '../domain/types';
@@ -105,7 +105,7 @@ function MetricForm({ goal, metric, onDone }: { goal: Goal; metric: Metric | nul
 
 /** Stages, indicators and the history of one goal. */
 export function GoalDetails({ goal }: { goal: Goal }) {
-  const { dispatch, i18n } = useStore();
+  const { dispatch, today, i18n } = useStore();
   const { t } = i18n;
   const [milestoneForm, setMilestoneForm] = useState<{ item: Milestone | null } | null>(null);
   const [metricForm, setMetricForm] = useState<{ item: Metric | null } | null>(null);
@@ -114,12 +114,20 @@ export function GoalDetails({ goal }: { goal: Goal }) {
   const save = (milestone: Milestone) => dispatch({ type: 'goal/milestone', goalId: goal.id, milestone });
   const number = (value: number) => value.toLocaleString(i18n.locale === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 2 });
   const day = (date: string) => i18n.date(date, { day: 'numeric', month: 'long' });
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const [history, setHistory] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+  const todayDate = clampToYear(today);
   const measure = (metric: Metric) => {
     const text = (values[metric.id] ?? '').trim();
     const value = Number(text.replace(',', '.'));
-    if (text === '' || !Number.isFinite(value)) return;
-    dispatch({ type: 'goal/measure', goalId: goal.id, metricId: metric.id, value });
+    const date = dates[metric.id] || todayDate;
+    if (text === '' || !Number.isFinite(value)) return setProblem({ id: metric.id, text: t('mt.errValue') });
+    // A value belongs to a day that has already come: today or an earlier day of the year.
+    if (!isValidISO(date) || !isInYear(date) || date > todayDate) return setProblem({ id: metric.id, text: t('mt.errDate') });
+    dispatch({ type: 'goal/measure', goalId: goal.id, metricId: metric.id, value, date });
     setValues({ ...values, [metric.id]: '' });
+    setProblem(null);
   };
 
   return (
@@ -195,10 +203,34 @@ export function GoalDetails({ goal }: { goal: Goal }) {
                 <p>{metric.log.length === 0 ? t('mt.noEntries') : t('mt.now', { value: number(metricValue(metric)), unit, date: day(metric.log.at(-1)!.date) })}</p>
                 {progress !== null && <ProgressBar percent={progress} label={t('mt.progressOf', { name: metric.name })} />}
                 {metric.log.length >= 2 && <MetricChart metric={metric} label={t('mt.chartOf', { name: metric.name, n: metric.log.length })} />}
-                <form className="quick" onSubmit={(event) => { event.preventDefault(); measure(metric); }}>
+                <form className="quick" noValidate onSubmit={(event) => { event.preventDefault(); measure(metric); }}>
                   <input inputMode="decimal" value={values[metric.id] ?? ''} maxLength={12} placeholder={t('mt.value')} aria-label={t('mt.valueOf', { name: metric.name })} onChange={(e) => setValues({ ...values, [metric.id]: e.target.value })} />
+                  <input type="date" min={YEAR_START} max={todayDate} value={dates[metric.id] ?? todayDate} aria-label={t('mt.dateOf', { name: metric.name })} onChange={(e) => setDates({ ...dates, [metric.id]: e.target.value })} />
                   <button type="submit" className="button small">{t('mt.record')}</button>
                 </form>
+                {problem?.id === metric.id && <p className="error" role="alert">{problem.text}</p>}
+                <p className="hint">{t('mt.pastHint')}</p>
+                {metric.log.length > 0 && (
+                  <>
+                    <button type="button" className="button small" aria-expanded={history === metric.id} aria-label={t('mt.entriesOf', { name: metric.name })} onClick={() => setHistory(history === metric.id ? null : metric.id)}>
+                      {t('mt.entries', { n: metric.log.length })}
+                    </button>
+                    {history === metric.id && (
+                      <ul className="facts metric-entries">
+                        {[...metric.log].reverse().map((entry) => (
+                          <li key={entry.date}>
+                            <span className="muted">{i18n.date(entry.date, { day: 'numeric', month: 'long' })}</span>
+                            <span>
+                              {number(entry.value)}{unit}{' '}
+                              <button type="button" className="link" aria-label={t('mt.fixOf', { name: metric.name, date: i18n.date(entry.date, { day: 'numeric', month: 'long' }) })} onClick={() => { setValues({ ...values, [metric.id]: String(entry.value) }); setDates({ ...dates, [metric.id]: entry.date }); }}>{t('mt.fix')}</button>{' '}
+                              <button type="button" className="link" aria-label={t('mt.dropOf', { name: metric.name, date: i18n.date(entry.date, { day: 'numeric', month: 'long' }) })} onClick={() => dispatch({ type: 'goal/measureDelete', goalId: goal.id, metricId: metric.id, date: entry.date })}>{t('mt.drop')}</button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
               </li>
             );
           })}

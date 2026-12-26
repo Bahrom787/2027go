@@ -9,7 +9,9 @@ import { dueToday } from '../domain/study';
 import { upcomingDeadlines } from '../domain/tasks';
 import { fromMinutes, toMinutes } from '../domain/time';
 import { AdmissionTile } from './AdmissionTile';
+import { currentStage, devDates, stageProgress } from '../domain/dev';
 import { isActive, milestonesDue } from '../domain/goals';
+import { useBackupAge } from './backup';
 import { periodOf, reviewFacts } from '../domain/review';
 import { HabitList } from './HabitList';
 import { PrayerList } from './PrayerList';
@@ -24,7 +26,8 @@ import { CarryOverDialog, PlansChanged } from './PlansChanged';
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 export function HomeView() {
-  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview } = useStore();
+  const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview, setDevTab, openProject } = useStore();
+  const hiddenDev = data.settings.hiddenSections.includes('dev');
   const { t } = i18n;
   const [dialog, setDialog] = useState<'plans' | 'carry' | null>(null);
   const [quick, setQuick] = useState('');
@@ -81,10 +84,36 @@ export function HomeView() {
   const reviewDue = dueNow.cards.length + dueNow.mistakes.length;
   const deadlines = upcomingDeadlines(data.tasks, addDays(day, 14));
   const stagesDue = milestonesDue(data.goals, addDays(day, 14));
+  const devDue = hiddenDev ? [] : devDates(data.dev.projects, data.dev.grants, day, addDays(day, 14));
+  const backup = useBackupAge(now);
+  const backupDue = backup.due && (data.tasks.length > 0 || data.goals.length > 0);
   const weekFacts = reviewFacts(data, periodOf('week', day), today);
-  const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0;
+  const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0 || backupDue;
 
   const tiles: Record<WidgetId, ReactNode> = {
+    projects: hiddenDev || !['active', 'idea'].some((state) => data.dev.projects.some((p) => p.state === state)) ? null : (
+        <div className="tile-inner">
+          <header>
+            <h2 id="tile-projects">{t('widget.projects')}</h2>
+            <button type="button" className="link" onClick={() => { setDevTab('projects'); openProject(null); go('dev'); }}>
+              {t('home.allProjects')}
+            </button>
+          </header>
+          <ul className="mini-goals">
+            {data.dev.projects.filter((p) => p.state === 'active').slice(0, 4).map((p) => {
+              const progress = stageProgress(p);
+              const stage = currentStage(p);
+              return (
+                <li key={p.id}>
+                  <button type="button" className="link" onClick={() => { setDevTab('projects'); openProject(p.id); go('dev'); }}>{p.name}</button>
+                  <span className="muted">{stage ? stage.title : t('stg.none')}</span>
+                  {progress.percent !== null && <ProgressBar percent={progress.percent} label={t('stg.progressOf', { name: p.name })} />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+    ),
     review: (
         <div className="tile-inner">
           <header>
@@ -228,6 +257,14 @@ export function HomeView() {
               <p key={a.id + b.id}>{t('cal.overlap', { a: a.title, b: b.title })}</p>
             ))}
             {layout.unplaced.length > 0 && <p>{t('cal.noTimeHint')}</p>}
+            {backupDue && (
+              <div className="actions">
+                <p>{backup.days === null ? t('bk.noticeNever') : t('bk.notice', { n: backup.days })}</p>
+                <button type="button" className="button small" onClick={() => go('settings')}>
+                  {t('bk.toSettings')}
+                </button>
+              </div>
+            )}
             {missed.length > 0 && (
               <div className="actions">
                 <p>{t('carry.text', { n: missed.length })}</p>
@@ -330,7 +367,7 @@ export function HomeView() {
     deadlines: (
         <div className="tile-inner">
           <h2 id="tile-deadlines">{t('widget.deadlines')}</h2>
-          {deadlines.length + stagesDue.length === 0 ? (
+          {deadlines.length + stagesDue.length + devDue.length === 0 ? (
             <p className="muted">{t('home.noDeadlines')}</p>
           ) : (
             <ul className="agenda">
@@ -339,6 +376,13 @@ export function HomeView() {
                   <span className={task.deadline! < day ? 'agenda-time late' : 'agenda-time'}>{i18n.date(task.deadline!, { day: 'numeric', month: 'short' })}</span>
                   <span>{taskTitle(task, goals)}</span>
                   <span className="muted">{t(`status.${task.status}`)}</span>
+                </li>
+              ))}
+              {devDue.slice(0, 4).map((item) => (
+                <li key={`${item.kind}${item.title}${item.date}`} className="agenda-event">
+                  <span className="agenda-time">{i18n.date(item.date, { day: 'numeric', month: 'short' })}</span>
+                  <span>{item.title}</span>
+                  <span className="muted">{item.kind === 'stage' ? t('dev.stageOf', { name: item.of }) : t(item.confirmed ? 'gr.deadlineOf' : 'gr.deadlineOfUnconfirmed')}</span>
                 </li>
               ))}
               {stagesDue.slice(0, 4).map(({ goal, milestone }) => (

@@ -82,7 +82,7 @@ test('cards come back for review at growing intervals and nothing is punished', 
     await cards.getByRole('button', { name: 'Добавить карточку' }).click();
   }
   await expect(cards).toContainText('всего 2, сегодня к повторению 2');
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   await expect(app.locator('.tile', { hasText: 'Повторение' })).toContainText('Сегодня к повторению: 2.');
   await app.getByRole('button', { name: 'Открыть учёбу' }).click();
   await app.getByRole('button', { name: 'Начать повторение' }).click();
@@ -130,7 +130,7 @@ test('school subjects: add one, fill its topics, record a test, delete it with e
 
 test('a task of its own repeats on chosen weekdays; future repeats can be removed together', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await app.getByRole('button', { name: 'Добавить задачу' }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByLabel('Название').fill('Полить цветы');

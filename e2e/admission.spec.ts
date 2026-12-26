@@ -72,7 +72,7 @@ test('tracker: document states make the progress of each university; the home sc
   await card.getByLabel('Личные заметки').fill('Узнать про общежитие');
   await card.getByRole('button', { name: 'Сохранить заметки' }).click();
   await saved(app);
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   const tile = app.locator('.tile', { hasText: 'Поступление' });
   await expect(tile).toContainText('Tsinghua University: Второй раунд');
   await expect(tile).toContainText('осталось 55 дней');
@@ -134,7 +134,7 @@ test('a deadline becomes a task with a due date and does not touch the schedule'
   await expect(deadlines.getByRole('button', { name: /Добавить в задачи/ })).toHaveCount(0);
   await openCalendar(app, 'День');
   await expect(app.locator('.block.task')).toHaveCount(0);
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await pick(app, 'Входящие');
   const card = app.locator('.task-card', { hasText: 'Tsinghua University: Второй раунд' });
   await expect(card).toHaveCount(1);
@@ -148,7 +148,7 @@ test('a deadline becomes a task with a due date and does not touch the schedule'
   await dialog.getByLabel('Дата', { exact: true }).fill('2027-03-20');
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
   await block(app, 'Сроки').getByRole('button', { name: 'Добавить в задачи: Собеседование' }).click();
-  await app.getByRole('button', { name: 'Задачи' }).click();
+  await openView(app, 'Задачи');
   await pick(app, 'Входящие');
   await expect(app.locator('.task-card', { hasText: 'Собеседование (не подтверждено)' })).toHaveCount(1);
 });

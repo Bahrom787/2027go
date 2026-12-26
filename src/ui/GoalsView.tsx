@@ -94,6 +94,7 @@ export function GoalsView() {
                     </button>
                   </div>
                   {goal.note && <p className="goal-note">{goal.note}</p>}
+                  {data.dev.projects.some((p) => p.goalId === goal.id) && <p className="muted">{t('goals.projects', { names: data.dev.projects.filter((p) => p.goalId === goal.id).map((p) => p.name).join(', ') })}</p>}
 
                   {/* Three separate measures: time given to the goal, stages reached, and indicators. They are never blended into one number. */}
                   <div className="goal-measure">

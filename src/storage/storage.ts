@@ -1,9 +1,10 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { emptyDev, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { isInYear, isTimeZone, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
+import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, AppData, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, AppData, Dev, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -11,7 +12,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 11;
+export const DATA_VERSION = 12;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -40,6 +41,7 @@ export const HIDEABLE: readonly string[] = [
   'calendar', 'tasks', 'goals', 'study', 'life',
   'study.sat', 'study.ielts', 'study.subjects', 'study.admission',
   'life.habits', 'life.feeling', 'life.sleep', 'life.load', 'life.notes', 'life.karate', 'life.spirit',
+  'dev', 'dev.projects', 'dev.skills', 'dev.grants', 'dev.portfolio',
 ];
 
 function widgetsFrom(raw: unknown): WidgetConfig[] {
@@ -93,6 +95,51 @@ const uniqueById = (items: Rec[]) => {
   const seen = new Set<string>();
   return items.filter((item) => !seen.has(str(item.id)) && seen.add(str(item.id)));
 };
+
+const stepsFrom = (raw: unknown) => uniqueById(list(raw).filter(isRec).filter((x) => str(x.id) && str(x.text).trim())).map((x) => ({ id: str(x.id), text: str(x.text).trim(), done: x.done === true }));
+
+/** Projects, the learning map and grants. Only plain text and dates are kept; a repository is kept only as `owner/name`. */
+export function devFrom(raw: unknown, goalIds: Set<string>): Dev {
+  const r = isRec(raw) ? raw : {};
+  const named = (v: unknown, key: string) => uniqueById(list(v).filter(isRec).filter((x) => str(x.id) && str(x[key]).trim()));
+  const github = isRec(r.github) ? r.github : {};
+  const user = str(github.user).trim();
+  return {
+    projects: named(r.projects, 'name').map((p) => {
+      const portfolio = isRec(p.portfolio) ? p.portfolio : {};
+      const checks = isRec(portfolio.checks) ? portfolio.checks : {};
+      const repo = str(p.repo).trim();
+      return {
+        id: str(p.id), name: str(p.name).trim(), summary: str(p.summary),
+        state: oneOf(p.state, PROJECT_STATES, 'active'),
+        repo: isRepoName(repo) ? repo : null,
+        goalId: typeof p.goalId === 'string' && goalIds.has(p.goalId) ? p.goalId : null,
+        stages: named(p.stages, 'title').map((s) => {
+          const state = oneOf(s.state, ['planned', 'active', 'done'] as const, 'planned');
+          return { id: str(s.id), title: str(s.title).trim(), version: str(s.version).trim(), due: yearDate(s.due), state, doneAt: state === 'done' && isValidISO(s.doneAt) ? s.doneAt : null, note: str(s.note), steps: stepsFrom(s.steps) };
+        }),
+        notes: named(p.notes, 'title').map((n) => {
+          const kind = oneOf(n.kind, ['doc', 'architecture', 'journal'] as const, 'doc');
+          return { id: str(n.id), kind, title: str(n.title).trim(), text: str(n.text), date: anyDate(n.date, YEAR_START), minutes: kind === 'journal' ? clamp(n.minutes, 0, 1440, 0) : 0 };
+        }),
+        portfolio: { show: portfolio.show === true, pitch: str(portfolio.pitch), checks: Object.fromEntries(PORTFOLIO_CHECKS.map((key) => [key, checks[key] === true])) },
+        createdAt: anyDate(p.createdAt, YEAR_START),
+      };
+    }),
+    skills: named(r.skills, 'title').map((x) => ({ id: str(x.id), area: oneOf(x.area, SKILL_AREAS, 'frontend'), title: str(x.title).trim(), level: oneOf(x.level, ['todo', 'learning', 'confident'] as const, 'todo'), note: str(x.note), source: str(x.source).trim() })),
+    grants: named(r.grants, 'name').map((g) => {
+      const deadline = yearDate(g.deadline);
+      return {
+        id: str(g.id), name: str(g.name).trim(), organizer: str(g.organizer).trim(), link: str(g.link).trim(), deadline,
+        // A date counts as confirmed only together with the day it was checked.
+        deadlineConfirmed: deadline !== null && g.deadlineConfirmed === true && isValidISO(g.checked),
+        checked: isValidISO(g.checked) ? g.checked : null,
+        state: oneOf(g.state, GRANT_STATES, 'research'), note: str(g.note), documents: stepsFrom(g.documents),
+      };
+    }),
+    github: { enabled: github.enabled === true && isGithubUser(user), user: isGithubUser(user) ? user : '' },
+  };
+}
 
 /** The person's notes on weeks and months; a note for a period that does not exist is dropped. */
 function reviewsFrom(raw: unknown): Review[] {
@@ -188,6 +235,7 @@ function taskFrom(raw: unknown, goalIds: Set<string>): Task | null {
       .map((a): Attachment | null => (isRec(a) && str(a.id) && str(a.name) ? { id: str(a.id), name: str(a.name), size: clamp(a.size, 0, 1e9, 0), type: str(a.type) } : null))
       .filter(present),
     seriesId: typeof raw.seriesId === 'string' && raw.seriesId ? raw.seriesId : null,
+    projectId: typeof raw.projectId === 'string' && raw.projectId ? raw.projectId : null,
   };
 }
 
@@ -519,6 +567,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  *   (defaults come from the sanitising pass).
  * - 6 → 7: the admission centre appears, empty.
  * - 7 → 8: habits, the wellbeing journal, the sleep log and personal notes appear, empty.
+ * - 11 → 12: the developer centre appears, empty, with the GitHub integration off; tasks belong to no project.
  * - 10 → 11: goals gain stages, indicators, a state and a history (all goals stay active); reviews appear, empty.
  * - 9 → 10: the spiritual centre appears: no place set, reminders off, nothing imported.
  * - 8 → 9: the karate records appear, empty; a habit may have a length; sections may be hidden (defaults from the sanitising pass).
@@ -547,6 +596,7 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 8) data = { ...data, version: 9, karate: emptyKarate() };
   if (data.version === 9) data = { ...data, version: 10, spirit: emptySpirit() };
   if (data.version === 10) data = { ...data, version: 11, reviews: [] };
+  if (data.version === 11) data = { ...data, version: 12, dev: emptyDev() };
   return data;
 }
 
@@ -564,8 +614,11 @@ export function sanitize(input: unknown): AppData {
   };
   const goals = unique(list(raw.goals).map(goalFrom).filter(present));
   const goalIds = new Set(goals.map((g) => g.id));
+  const dev = devFrom(raw.dev, goalIds);
+  const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 11,
+    version: 12,
+    dev,
     reviews: reviewsFrom(raw.reviews),
     spirit: spiritFrom(raw.spirit),
     karate: karateFrom(raw.karate),
@@ -580,7 +633,8 @@ export function sanitize(input: unknown): AppData {
     dayModes: dayModesFrom(raw.dayModes),
     monthPlans: monthPlansFrom(raw.monthPlans),
     templates: unique(list(raw.templates).map(templateFrom).filter(present)),
-    tasks: unique(list(raw.tasks).map((t) => taskFrom(t, goalIds)).filter(present)),
+    // A task of a project that no longer exists stays, as a task of no project.
+    tasks: unique(list(raw.tasks).map((t) => taskFrom(t, goalIds)).filter(present)).map((t) => (t.projectId && !projectIds.has(t.projectId) ? { ...t, projectId: null } : t)),
     unplaced: list(raw.unplaced).map((u) => unplacedFrom(u, goalIds)).filter(present),
     settings: settingsFrom(raw.settings),
   };

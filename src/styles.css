@@ -953,3 +953,40 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .milestone-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 .milestone-head > .muted { grid-column: 1 / -1; grid-row: 2; }
 .goal-history li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); justify-content: start; }
+
+/* Developer centre: project board, skill map, GitHub lists. */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.board-column { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; padding: 0.85rem; border-radius: var(--radius); background: var(--sunken); }
+.board-column h3 { margin: 0; font-size: 0.9375rem; }
+.board-column ul { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.board-column li { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem 0.7rem; border-radius: var(--radius-s); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.board-column .row-open { display: flex; flex-direction: column; gap: 0.15rem; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.skill-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.skill-area { display: flex; flex-direction: column; gap: 0.2rem; width: 100%; min-height: 2.75rem; padding: 0.65rem 0.8rem; text-align: left; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.skill-area.on { border-color: var(--accent); background: var(--accent-soft); }
+.skill-area .muted { font-size: 0.8125rem; }
+.run { flex: none; font-size: 0.8125rem; padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--line); }
+.run-ok { border-color: color-mix(in oklch, var(--ok, var(--accent)) 50%, transparent); }
+.run-bad { border-color: color-mix(in oklch, var(--danger) 50%, transparent); color: var(--danger); }
+.hint-list { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; color: var(--muted); }
+.dev-view .rows a, .dev-view .facts a { overflow-wrap: anywhere; }
+.dev-view .article-head h2 { overflow-wrap: anywhere; }
+.metric-entries { padding: 0.5rem 0; }
+.milestones > li > select { align-self: flex-start; max-width: 100%; }
+@media (max-width: 767px) {
+  .board { grid-template-columns: minmax(0, 1fr); }
+}
+
+.storage-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.dev-view a, .review a { color: var(--accent); }
+@media (max-width: 639px) {
+  .skill-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skill-area strong { overflow-wrap: anywhere; }
+}
+
+/* A long label may take two lines instead of pushing the page wider than the screen. */
+.button.wrap { max-width: 100%; white-space: normal; padding-block: 0.5rem; text-align: start; }
+/* A project has no colour of its own, so its title starts at the edge of the card. */
+.dev-view .goal h2::before { display: none; }
+/* Cards of one row of the skill map are of one height. */
+.skill-areas > li { display: flex; }

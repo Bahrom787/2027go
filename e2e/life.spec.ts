@@ -43,7 +43,7 @@ test('a habit is marked from the habits page, the home screen and the calendar d
   await expect(app.locator('.study-view')).not.toContainText(/пропущен|провал|серия прервана|штраф начислен/i);
   await expectNoSidewaysScroll(app);
 
-  await app.getByRole('button', { name: 'Главная' }).click();
+  await openView(app, 'Главная');
   const tile = app.locator('.tile', { hasText: 'Привычки сегодня' });
   await expect(tile.getByRole('checkbox', { name: 'Снять отметку: Чтение' })).toBeChecked();
   await tile.getByRole('checkbox', { name: 'Снять отметку: Чтение' }).uncheck();
@@ -262,7 +262,7 @@ test('the personal section fits every width from 320 to 3840 px', async ({ app }
       await pick(app, tab);
       await expectNoSidewaysScroll(app);
     }
-    await app.getByRole('button', { name: 'Главная' }).click();
+    await openView(app, 'Главная');
     await expectNoSidewaysScroll(app);
     await openView(app, 'Личное');
   }

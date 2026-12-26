@@ -4,12 +4,14 @@ import pkg from './package.json' with { type: 'json' };
 
 /**
  * Privacy guard: the production build ships a Content-Security-Policy that
- * forbids every outgoing connection and every media (audio/video) source.
+ * forbids every outgoing connection except the GitHub API (used only by the integration
+ * the person switches on) and every media (audio/video) source.
  * It is applied only to the build because the dev server needs a websocket.
  */
 const CSP = [
   "default-src 'self'",
-  "connect-src 'none'",
+  // The only outside address: GitHub, read only, and only after the person switches the integration on.
+  "connect-src https://api.github.com",
   "media-src 'none'",
   "object-src 'none'",
   "img-src 'self' data:",

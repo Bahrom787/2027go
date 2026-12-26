@@ -19,7 +19,7 @@ test('setup builds the year plan and reports a sleep conflict honestly', async (
   await app.getByRole('checkbox', { name: /Математика/ }).check();
   await app.getByRole('button', { name: 'Готово, составить план' }).click();
 
-  await app.getByRole('button', { name: 'Цели' }).click();
+  await openView(app, 'Цели');
   await expect(app.getByRole('heading', { name: 'Математика' })).toBeVisible();
   await saved(app);
   await app.reload();
@@ -29,7 +29,7 @@ test('setup builds the year plan and reports a sleep conflict honestly', async (
 
 test('a goal fills the year, done sessions drive the progress, data survives a restart', async ({ app }) => {
   await app.getByRole('button', { name: 'Пропустить настройку' }).click();
-  await app.getByRole('button', { name: 'Цели' }).click();
+  await openView(app, 'Цели');
   await app.getByRole('button', { name: 'Новая цель' }).click();
   const dialog = app.getByRole('dialog');
   await dialog.getByLabel('Название').fill('Английский');
@@ -46,7 +46,7 @@ test('a goal fills the year, done sessions drive the progress, data survives a r
   await app.getByRole('checkbox', { name: 'Отметить выполненной: Английский' }).first().check();
   await saved(app);
   await app.reload();
-  await app.getByRole('button', { name: 'Цели' }).click();
+  await openView(app, 'Цели');
   await expect(app.getByText('1 из 156 занятий')).toBeVisible();
 });
 
@@ -65,7 +65,7 @@ test('a backup can be saved, everything erased, and the backup restored', async 
   await expect(app.getByRole('heading', { level: 1, name: 'Настроим 2027 под вас' })).toBeVisible();
 
   await app.locator('input[type=file]').setInputFiles(file);
-  await app.getByRole('button', { name: 'Цели' }).click();
+  await openView(app, 'Цели');
   await expect(app.getByRole('heading', { name: 'Чтение книг' })).toBeVisible();
 });
 
@@ -74,7 +74,7 @@ for (const version of [1, 2] as const) {
     const file = testInfo.outputPath(`config-v${version}.json`);
     writeFileSync(file, JSON.stringify(sampleConfig(version)));
     await app.locator('input[type=file]').setInputFiles(file);
-    await app.getByRole('button', { name: 'Цели' }).click();
+    await openView(app, 'Цели');
     await expect(app.getByRole('heading', { name: 'Испанский' })).toBeVisible();
     await expect(app.getByText('0 из 104 занятий')).toBeVisible();
   });
@@ -109,7 +109,7 @@ test('the personal configuration file loads', async ({ app }) => {
   test.skip(!file || !existsSync(file), 'PERSONAL_CONFIG is not set');
   const expected = JSON.parse(readFileSync(file!, 'utf8')).data;
   await app.locator('input[type=file]').setInputFiles(file!);
-  await app.getByRole('button', { name: 'Цели' }).click();
+  await openView(app, 'Цели');
   await expect(app.locator('.goal')).toHaveCount(expected.goals.length);
   await openView(app, 'Настройки');
   await expect(app.locator('.profile-summary')).toBeVisible();
