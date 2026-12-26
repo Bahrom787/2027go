@@ -1,4 +1,5 @@
 import { addDays, isInYear, isValidISO, weekStart } from './dates';
+import { plainOrEmpty } from './vault';
 import { capacityOn, isRestDay, modeOn } from './day';
 import { SESSION_MAX, SESSION_MIN, TASK_EXTRAS } from './defaults';
 import { currentStage } from './dev';
@@ -118,11 +119,11 @@ export function buildContext(data: AppData, parts: readonly AiPart[], today: ISO
   }
   if (has('wellbeing')) {
     const sleep = [...data.life.sleep].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).map((e) => `${e.date}: лёг ${e.bed}, встал ${e.wake}`);
-    const journal = [...data.life.journal].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((e) => `${e.date}: ${cut(line([e.text, e.good].filter(Boolean).join(' ')), 300)}`);
+    const journal = [...data.life.journal].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((e) => `${e.date}: ${cut(line([e.text, e.good].map(plainOrEmpty).filter(Boolean).join(' ')), 300)}`);
     out.push(`## Самочувствие (личные записи)\nСон: ${sleep.length ? sleep.join('; ') : 'записей нет'}.\nДневник: ${journal.length ? journal.join(' | ') : 'записей нет'}.`);
   }
   if (has('notes')) {
-    const notes = data.life.notes.slice(0, 10).map((n) => `«${cut(line(n.title), 60)}»: ${cut(line(n.text), 400)}`);
+    const notes = data.life.notes.slice(0, 10).map((n) => `«${cut(line(n.title), 60)}»: ${cut(line(plainOrEmpty(n.text)), 400) || '(защищено паролем)'}`);
     out.push(`## Личные заметки\n${notes.length ? notes.join('\n') : 'Нет.'}`);
   }
   return { text: cut(out.join('\n\n'), AI_LIMITS.context), tasks, goals };

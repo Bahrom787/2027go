@@ -10,7 +10,8 @@ import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domai
 import { stateChange, withChange } from '../domain/goals';
 import { AI_LIMITS } from '../domain/aiBase';
 import { gradeCard, renameLinks } from '../domain/kb';
-import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant, Tools } from '../domain/types';
+import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant, Tools, Vault } from '../domain/types';
+import type { ProtectedTexts } from '../domain/vault';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -136,7 +137,11 @@ export type Action =
   | { type: 'data/replace'; data: AppData }
   /** Puts the result of a synchronisation in place exactly as it is: nothing is planned anew. */
   | { type: 'data/merge'; data: AppData }
-  | { type: 'data/erase' };
+  | { type: 'data/erase' }
+  /** Undo and redo: the data as it was before or after an earlier change, exactly. */
+  | { type: 'history/restore'; data: AppData }
+  /** Switching the password protection on, off or to a new password: the protected texts, re-encrypted in one go. */
+  | { type: 'vault/apply'; vault: Vault | null; texts: ProtectedTexts };
 
 function replan(data: AppData, today: ISODate): AppData {
   const { tasks, unplaced } = planYear(data, today);
@@ -522,6 +527,10 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       return replan(action.data, today);
     case 'data/merge':
       return action.data;
+    case 'history/restore':
+      return action.data;
+    case 'vault/apply':
+      return { ...data, vault: action.vault, tools: { ...data.tools, diary: action.texts.diary, capsules: action.texts.capsules }, life: { ...data.life, journal: action.texts.journal, notes: action.texts.notes } };
     case 'data/erase':
       return emptyData();
   }

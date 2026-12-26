@@ -1,4 +1,4 @@
-import { DEFAULT_ANALYTICS, emptyTools, emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DEFAULT_ANALYTICS, DEFAULT_LOOK, NAV_VIEWS, emptyTools, emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { AI_LIMITS, AI_MODES, AI_PARTS, isHotkey } from '../domain/aiBase';
 import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
@@ -8,14 +8,14 @@ import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
   Accent, Admission, Ai, AiMessage, AiPart, AnalyticsWidget, AppData, ReviewSnapshot, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
-  Sourced, Study, Subtask, Task, ToolArea, Tools, Unplaced, Weekday, WidgetConfig,
+  Sourced, Study, Subtask, Task, ToolArea, Tools, Unplaced, Weekday, WidgetConfig, Look, NavView, Vault,
 } from '../domain/types';
 
 export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 16;
+export const DATA_VERSION = 17;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,7 +34,7 @@ const present = <T,>(v: T | null): v is T => v !== null;
 const epoch = new Date(0).toISOString();
 
 const SLOTS: readonly Slot[] = ['morning', 'day', 'evening'];
-const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite'];
+const ACCENTS: readonly Accent[] = ['ultramarine', 'emerald', 'plum', 'amber', 'rose', 'graphite', 'custom'];
 export const EVENT_CATEGORIES: readonly EventCategory[] = [
   'study', 'commute', 'sport', 'family', 'home', 'meal', 'rest', 'spiritual', 'admission', 'personal',
 ];
@@ -49,7 +49,7 @@ export const HIDEABLE: readonly string[] = [
   'tools', 'tools.dump', 'tools.diary', 'tools.decisions', 'tools.timeline', 'tools.achievements', 'tools.capsules', 'tools.vision', 'tools.whatif', 'tools.shopping',
 ];
 
-function widgetsFrom(raw: unknown): WidgetConfig[] {
+export function widgetsFrom(raw: unknown): WidgetConfig[] {
   const seen = new Set<string>();
   const known = new Map(DEFAULT_WIDGETS.map((w) => [w.id as string, w]));
   const kept = list(raw)
@@ -79,7 +79,7 @@ function settingsFrom(raw: unknown): Settings {
   const r = isRec(raw) ? raw : {};
   return {
     locale: oneOf(r.locale, ['ru', 'en'] as const, DEFAULT_SETTINGS.locale),
-    theme: oneOf(r.theme, ['system', 'light', 'dark'] as const, DEFAULT_SETTINGS.theme),
+    theme: oneOf(r.theme, ['system', 'light', 'dark', 'oled'] as const, DEFAULT_SETTINGS.theme),
     accent: oneOf(r.accent, ACCENTS, DEFAULT_SETTINGS.accent),
     density: oneOf(r.density, ['comfortable', 'compact'] as const, DEFAULT_SETTINGS.density),
     textSize: oneOf(r.textSize, ['small', 'medium', 'large'] as const, DEFAULT_SETTINGS.textSize),
@@ -90,10 +90,53 @@ function settingsFrom(raw: unknown): Settings {
     reserveMinutes: clamp(r.reserveMinutes, 0, 600, DEFAULT_SETTINGS.reserveMinutes),
     timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
     reduceMotion: r.reduceMotion === true,
+    look: lookFrom(r.look),
     widgets: widgetsFrom(r.widgets),
     analytics: analyticsFrom(r.analytics),
     notify: notifyFrom(r.notify),
   };
+}
+
+const NAV: readonly NavView[] = NAV_VIEWS;
+/** The look of the app: unknown values fall back to the defaults; the menu always holds every section exactly once. */
+export function lookFrom(raw: unknown): Look {
+  const r = isRec(raw) ? raw : {};
+  const d = DEFAULT_LOOK;
+  const order = [...new Set(list(r.navOrder).filter((v): v is NavView => NAV.includes(v as NavView)))];
+  const navOrder = [...order, ...NAV.filter((v) => !order.includes(v))];
+  const primary = [...new Set(list(r.primary).filter((v): v is NavView => NAV.includes(v as NavView)))].slice(0, 4);
+  const seen = new Set<string>();
+  const layouts = list(r.layouts)
+    .filter(isRec)
+    .filter((l) => str(l.id) && str(l.name).trim() && !seen.has(str(l.id)) && seen.add(str(l.id)))
+    .slice(0, 10)
+    .map((l) => ({ id: str(l.id).slice(0, 80), name: str(l.name).trim().slice(0, 60), widgets: widgetsFrom(l.widgets) }));
+  return {
+    scheme: oneOf(r.scheme, ['neutral', 'cool', 'warm', 'forest', 'custom'] as const, d.scheme),
+    tintHue: Math.round(clamp(r.tintHue, 0, 359, d.tintHue)),
+    accentHue: Math.round(clamp(r.accentHue, 0, 359, d.accentHue)),
+    background: oneOf(r.background, ['plain', 'soft', 'organic'] as const, d.background),
+    glass: Math.round(clamp(r.glass, 0, 80, d.glass)),
+    blur: Math.round(clamp(r.blur, 0, 24, d.blur)),
+    radius: Math.round(clamp(r.radius, 50, 150, d.radius)),
+    font: oneOf(r.font, ['onest', 'system', 'serif', 'rounded'] as const, d.font),
+    heading: oneOf(r.heading, ['unbounded', 'onest', 'system', 'serif'] as const, d.heading),
+    light: r.light === true,
+    sidebar: oneOf(r.sidebar, ['full', 'compact'] as const, d.sidebar),
+    navOrder,
+    primary: primary.length >= 1 ? primary : [...d.primary],
+    layouts,
+  };
+}
+
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/** The password protection: kept only when every part is well formed; otherwise the protection is off. */
+export function vaultFrom(raw: unknown): Vault | null {
+  if (!isRec(raw)) return null;
+  const salt = str(raw.salt);
+  const check = str(raw.check);
+  if (!B64.test(salt) || salt.length < 16 || !check.startsWith('enc1:')) return null;
+  return { salt, check, iterations: Math.round(clamp(raw.iterations, 100_000, 5_000_000, 600_000)), lockMinutes: [1, 5, 15, 60].includes(Number(raw.lockMinutes)) ? Number(raw.lockMinutes) : 15 };
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -742,6 +785,8 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 14) data = { ...data, version: 15 };
   // 15 → 16: the person's tools of stage 9 appear empty.
   if (data.version === 15) data = { ...data, version: 16, tools: emptyTools() };
+  // 16 → 17: the look of the app (from the sanitising pass) and an optional password protection, off.
+  if (data.version === 16) data = { ...data, version: 17, vault: null };
   return data;
 }
 
@@ -762,12 +807,13 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 16,
+    version: 17,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,
     reviews: reviewsFrom(raw.reviews),
     tools: toolsFrom(raw.tools, goalIds),
+    vault: vaultFrom(raw.vault),
     spirit: spiritFrom(raw.spirit),
     karate: karateFrom(raw.karate),
     study: studyFrom(raw.study),

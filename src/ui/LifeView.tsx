@@ -10,6 +10,7 @@ import type { Habit, HabitRhythm, JournalEntry, Level, LifeNote, Weekday } from 
 import { hardStretch, loadReport, sleepAverage, sleepMinutes, sleepSeries } from '../domain/wellbeing';
 import type { Key } from '../i18n';
 import { type LifeTab, useStore } from '../state/store';
+import { OpenGate, Protected, useVault } from './vault';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { HabitList } from './HabitList';
 import { Icon } from './Icon';
@@ -272,19 +273,37 @@ function Habits() {
 }
 
 function Feeling() {
+  const { data } = useStore();
+  return (
+    <Protected>
+      <OpenGate texts={data.life.journal.flatMap((e) => [e.stress, e.good, e.gratitude, e.text])}>
+        <FeelingOpen />
+      </OpenGate>
+    </Protected>
+  );
+}
+
+function FeelingOpen() {
   const { data, dispatch, today, i18n } = useStore();
+  const { read, seal } = useVault();
   const { t } = i18n;
   const { life } = data;
   const day = clampToYear(today);
   const blank = (date: string): JournalEntry => ({ id: newId(), date, mood: null, energy: null, stress: '', good: '', gratitude: '', text: '' });
-  const [entry, setEntry] = useState<JournalEntry>(() => life.journal.find((e) => e.date === day) ?? blank(day));
+  const readable = (e: JournalEntry): JournalEntry => ({ ...e, stress: read(e.stress), good: read(e.good), gratitude: read(e.gratitude), text: read(e.text) });
+  const found = (date: string) => life.journal.find((e) => e.date === date);
+  const [entry, setEntry] = useState<JournalEntry>(() => {
+    const e = found(day);
+    return e ? readable(e) : blank(day);
+  });
   const [saved, setSaved] = useState(false);
   const set = (patch: Partial<JournalEntry>) => {
     setEntry({ ...entry, ...patch });
     setSaved(false);
   };
   const pickDate = (date: string) => {
-    setEntry(life.journal.find((e) => e.date === date) ?? blank(date));
+    const e = found(date);
+    setEntry(e ? readable(e) : blank(date));
     setSaved(false);
   };
   const empty = entry.mood === null && entry.energy === null && ![entry.stress, entry.good, entry.gratitude, entry.text].some((x) => x.trim());
@@ -300,10 +319,10 @@ function Feeling() {
       <Block title={t('feel.entry')}>
         <form
           className="stack"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
             if (!isValidISO(entry.date) || empty) return;
-            dispatch({ type: 'life/save', list: 'journal', item: { ...entry, stress: entry.stress.trim(), good: entry.good.trim(), gratitude: entry.gratitude.trim(), text: entry.text.trim() } });
+            dispatch({ type: 'life/save', list: 'journal', item: { ...entry, stress: await seal(entry.stress.trim()), good: await seal(entry.good.trim()), gratitude: await seal(entry.gratitude.trim()), text: await seal(entry.text.trim()) } });
             setSaved(true);
           }}
         >
@@ -337,7 +356,7 @@ function Feeling() {
                 <span className="grow">
                   <strong>{i18n.date(e.date, { weekday: 'short', day: 'numeric', month: 'long' })}</strong>
                   <span className="muted">{[e.mood && t(`life.mood.${e.mood}` as Key), e.energy && t(`life.energy.${e.energy}` as Key)].filter(Boolean).join(' · ')}</span>
-                  {[e.good, e.gratitude, e.stress, e.text].filter(Boolean).map((x) => (
+                  {[e.good, e.gratitude, e.stress, e.text].map(read).filter(Boolean).map((x) => (
                     <span key={x} className="clip">
                       {x}
                     </span>
@@ -609,8 +628,20 @@ function Load({ openPlans }: { openPlans: (reason: Reason) => void }) {
 }
 
 function Notes() {
+  const { data } = useStore();
+  return (
+    <Protected>
+      <OpenGate texts={data.life.notes.map((n) => n.text)}>
+        <NotesOpen />
+      </OpenGate>
+    </Protected>
+  );
+}
+
+function NotesOpen() {
   const { data, dispatch, today, i18n } = useStore();
   const { t } = i18n;
+  const { read, seal } = useVault();
   const blank = (): LifeNote => ({ id: newId(), title: '', text: '', updatedAt: clampToYear(today) });
   const [note, setNote] = useState<LifeNote>(blank);
   const editing = data.life.notes.some((n) => n.id === note.id);
@@ -620,10 +651,10 @@ function Notes() {
       <Block title={t(editing ? 'note.edit' : 'note.new')}>
         <form
           className="stack"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
             if (!note.title.trim() && !note.text.trim()) return;
-            dispatch({ type: 'life/save', list: 'notes', item: { ...note, title: note.title.trim() || t('note.untitled'), updatedAt: clampToYear(today) } });
+            dispatch({ type: 'life/save', list: 'notes', item: { ...note, title: note.title.trim() || t('note.untitled'), text: await seal(note.text), updatedAt: clampToYear(today) } });
             setNote(blank());
           }}
         >
@@ -652,9 +683,9 @@ function Notes() {
                 <span className="grow">
                   <strong>{n.title}</strong>
                   <span className="muted">{i18n.date(n.updatedAt, { day: 'numeric', month: 'long' })}</span>
-                  {n.text && <span className="clip">{n.text}</span>}
+                  {n.text && <span className="clip">{read(n.text)}</span>}
                 </span>
-                <button type="button" className="icon-button" aria-label={t('note.open', { title: n.title })} onClick={() => setNote(n)}>
+                <button type="button" className="icon-button" aria-label={t('note.open', { title: n.title })} onClick={() => setNote({ ...n, text: read(n.text) })}>
                   <Icon name="edit" size={16} />
                 </button>
                 <button type="button" className="icon-button" aria-label={t('month.remove', { text: n.title })} onClick={() => { dispatch({ type: 'life/delete', list: 'notes', id: n.id }); if (note.id === n.id) setNote(blank()); }}>

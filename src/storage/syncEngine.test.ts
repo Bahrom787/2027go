@@ -596,7 +596,7 @@ describe('reviews and analytics between devices', () => {
     };
     const base = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })] }));
     const theirs = sanitize(old({ ...emptyData(), onboarded: true, reviews: [review({ snapshot: null })], tasks: [task('t1', 'С телефона')] }));
-    expect(theirs.version).toBe(16);
+    expect(theirs.version).toBe(17);
     const merged = mergeData(base, mine, theirs);
     expect(merged.conflicts).toEqual([]);
     expect(merged.data.reviews).toEqual([review()]);

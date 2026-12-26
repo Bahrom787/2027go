@@ -3,10 +3,13 @@ import { usePwa, useAutoBackup } from './ui/hooks';
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type ComponentType } from 'react';
 import { hotkeyOf } from './domain/aiBase';
 import { local } from './storage/db';
+import { lockIfIdle, markActive } from './storage/vault';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
 import { Icon } from './ui/Icon';
 import { Skeleton } from './ui/Skeleton';
+import { VaultKeeper } from './ui/vault';
+import { Shortcuts } from './ui/Shortcuts';
 import { Reminders } from './ui/Reminders';
 import { HomeView } from './ui/HomeView';
 
@@ -24,7 +27,6 @@ const ToolsView = lazy(() => import('./ui/ToolsView').then((m) => ({ default: m.
 const CommandPalette = lazy(() => import('./ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 
 /** How many sections fit in the bottom bar of a phone next to "More". */
-const PRIMARY = 4;
 const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
 
 function Shell() {
@@ -70,6 +72,23 @@ function Shell() {
   }, [aiOn, hotkey, aiOpen, setAiOpen]);
   const [more, setMore] = useState(false);
   const [palette, setPalette] = useState(false);
+  // Password protection: any touch or key keeps it unlocked; left alone longer than chosen, it locks again.
+  const vault = data.vault;
+  useEffect(() => {
+    if (!vault) return;
+    const active = () => markActive();
+    const check = () => lockIfIdle(vault);
+    window.addEventListener('pointerdown', active, { passive: true });
+    window.addEventListener('keydown', active);
+    document.addEventListener('visibilitychange', check);
+    const timer = window.setInterval(check, 20_000);
+    return () => {
+      window.removeEventListener('pointerdown', active);
+      window.removeEventListener('keydown', active);
+      document.removeEventListener('visibilitychange', check);
+      window.clearInterval(timer);
+    };
+  }, [vault]);
   // Ctrl+K (⌘K on a Mac) opens search and commands from anywhere, by the physical key, in any keyboard layout.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -85,7 +104,11 @@ function Shell() {
   const percent = summarize(data.tasks, today).percent;
   const position = yearPosition(today);
 
-  const views = VIEWS.filter((view) => !data.settings.hiddenSections.includes(view));
+  const look = data.settings.look;
+  // The menu follows the person's order; a phone shows the chosen sections in its bar and the rest under "More".
+  const views = look.navOrder.filter((view) => VIEWS.includes(view) && !data.settings.hiddenSections.includes(view));
+  const onBar = (view: View) => look.primary.includes(view);
+  const extras = views.filter((view) => !onBar(view));
   const shown = views.includes(route.view) ? route.view : 'home';
   // The menu follows the choice at once; the screen follows as soon as its code is there, and until then the open one stays.
   const screen = useDeferredValue(shown);
@@ -101,6 +124,7 @@ function Shell() {
 
   return (
     <div className="app">
+      <button type="button" className="skip-link" onClick={() => document.getElementById('main')?.focus()}>{t('a11y.skip')}</button>
       <nav className="nav" aria-label={t('nav.label')}>
         <div className="brand">
           {/* The wordmark fills with colour as the year's plan gets done. */}
@@ -115,8 +139,8 @@ function Shell() {
         </div>
         {/* A phone shows the first four sections in the bar and keeps the rest under "More". */}
         <ul className={more ? 'open' : undefined}>
-          {views.map((view, index) => (
-            <li key={view} className={index >= PRIMARY ? 'extra' : undefined}>
+          {views.map((view) => (
+            <li key={view} className={onBar(view) ? undefined : 'extra'}>
               <button type="button" data-view={view} aria-current={shown === view ? 'page' : undefined} onClick={() => { setMore(false); go(view); }}>
                 <Icon name={view} size={22} />
                 <span>{t(`nav.${view}`)}</span>
@@ -129,9 +153,9 @@ function Shell() {
               <span>{t('cp.open')}</span>
             </button>
           </li>
-          {views.length > PRIMARY && (
+          {extras.length > 0 && (
             <li className="more">
-              <button type="button" aria-expanded={more} aria-current={!more && views.indexOf(shown) >= PRIMARY ? 'page' : undefined} onClick={() => setMore(!more)}>
+              <button type="button" aria-expanded={more} aria-current={!more && !onBar(shown) ? 'page' : undefined} onClick={() => setMore(!more)}>
                 <Icon name={more ? 'close' : 'more'} size={22} />
                 <span>{t(more ? 'common.close' : 'nav.more')}</span>
               </button>
@@ -139,7 +163,7 @@ function Shell() {
           )}
         </ul>
       </nav>
-      <main className="main" data-screen={screen}>
+      <main className="main" id="main" tabIndex={-1} data-screen={screen}>
         {storageNotice && (
           <div className="notice error storage-notice" role="alert">
             <span>{t(`notice.${storageNotice}`)}</span>
@@ -159,6 +183,8 @@ function Shell() {
           </div>
         )}
         {SyncRunner && <SyncRunner />}
+        {data.vault && <VaultKeeper />}
+        <Shortcuts />
         <Reminders />
         {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
         <Suspense fallback={<Skeleton />}>

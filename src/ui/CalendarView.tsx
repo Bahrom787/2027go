@@ -10,6 +10,7 @@ import { fromMinutes } from '../domain/time';
 import type { ISODate, ScheduleEvent, Task } from '../domain/types';
 import { useStore, type CalendarMode } from '../state/store';
 import { ProgressBar, Segmented } from './controls';
+import { useSwipe } from './useSwipe';
 import { DayCell } from './DayCell';
 import { DayView } from './DayView';
 import { taskTitle } from './taskTitle';
@@ -579,6 +580,11 @@ export function CalendarView() {
           : '2027';
   const atStart = mode === 'month' ? month === 1 : date <= YEAR_START;
   const atEnd = mode === 'month' ? month === 12 : date >= YEAR_END;
+  // A finger swipe turns the page like the arrows do; the year view has nothing to turn.
+  const swipe = useSwipe(
+    () => { if (!atEnd && mode !== 'year') go('calendar', shift(1)); },
+    () => { if (!atStart && mode !== 'year') go('calendar', shift(-1)); },
+  );
 
   return (
     <section className={mode === 'day' ? 'view' : 'view wide'}>
@@ -630,6 +636,7 @@ export function CalendarView() {
         )}
       </div>
 
+      <div className="swipe-area" {...swipe}>
       {mode === 'day' && (
         <div className="day-layout">
           <DayTimeline date={date} onEvent={openEvent} />
@@ -646,6 +653,7 @@ export function CalendarView() {
         </div>
       )}
       {mode === 'year' && <YearView />}
+      </div>
 
       {eventForm && <EventForm event={eventForm.event} date={eventForm.date} onClose={() => setEventForm(null)} />}
       {plans && <PlansChanged date={date} onClose={() => setPlans(false)} />}
