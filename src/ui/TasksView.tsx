@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useState, type FormEvent } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO, monthOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
@@ -6,7 +8,7 @@ import type { Task, TaskStatus } from '../domain/types';
 import { useStore } from '../state/store';
 import { files } from '../storage/db';
 import { Segmented } from './controls';
-import { taskTitle } from './DayView';
+import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { STATUSES, TaskForm } from './TaskForm';
 import { useDropDrag } from './useDropDrag';

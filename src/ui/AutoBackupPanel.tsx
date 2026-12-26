@@ -5,21 +5,6 @@ import { canEncrypt, PASSWORD_MIN } from '../storage/crypto';
 import { Field } from './controls';
 import { downloadBlob } from './download';
 
-/** Makes today's automatic copy when the app opens and again when the day changes while it stays open. */
-export function useAutoBackup() {
-  const { data, today } = useStore();
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => setTick((n) => n + 1), 30 * 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  // The copy is made from the data as it is at that moment; later edits of the same day wait for tomorrow's copy.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a copy is made once a day, not on every change of the data
-  useEffect(() => {
-    void runAuto(data, today);
-  }, [today, tick]);
-}
-
 /** Settings of automatic encrypted copies: on or off, the password, the folder, and the copies that exist. */
 export function AutoBackupPanel() {
   const { data, today, i18n } = useStore();

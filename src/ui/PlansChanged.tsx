@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useMemo, useState } from 'react';
 import { applyRequest, carryOver, rebalance, type PlanRequest, type Proposal } from '../domain/adaptive';
 import { addDays, clampToYear, isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
@@ -8,7 +10,7 @@ import { isTime, toMinutes } from '../domain/time';
 import type { AppData } from '../domain/types';
 import { useStore } from '../state/store';
 import { Field } from './controls';
-import { taskTitle } from './DayView';
+import { taskTitle } from './taskTitle';
 import { Modal } from './Modal';
 
 export type Reason = 'event' | 'cancel' | 'low' | 'rest' | 'normal';

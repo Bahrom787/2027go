@@ -1,5 +1,5 @@
 import { currentReading, dueCards, readPercent } from '../domain/kb';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { fatigueSignal } from '../domain/tools';
 import { local } from '../storage/db';
 import { missedTasks } from '../domain/adaptive';
@@ -22,10 +22,11 @@ import type { WidgetConfig, WidgetId } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
 import { DayCell } from './DayCell';
-import { taskTitle } from './DayView';
+import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { useDropDrag } from './useDropDrag';
-import { CarryOverDialog, PlansChanged } from './PlansChanged';
+const PlansChanged = lazy(() => import('./PlansChanged').then((m) => ({ default: m.PlansChanged })));
+const CarryOverDialog = lazy(() => import('./PlansChanged').then((m) => ({ default: m.CarryOverDialog })));
 
 /** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 /**
@@ -531,9 +532,11 @@ export function HomeView() {
           ))}
       </div>
 
-      {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}
-      {dialog === 'light' && <PlansChanged date={day} initial="low" onClose={() => setDialog(null)} />}
-      {dialog === 'carry' && <CarryOverDialog onClose={() => setDialog(null)} />}
+      <Suspense fallback={null}>
+        {dialog === 'plans' && <PlansChanged date={day} onClose={() => setDialog(null)} />}
+        {dialog === 'light' && <PlansChanged date={day} initial="low" onClose={() => setDialog(null)} />}
+        {dialog === 'carry' && <CarryOverDialog onClose={() => setDialog(null)} />}
+      </Suspense>
     </section>
   );
 }

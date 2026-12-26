@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_EXTRAS, newId } from '../domain/defaults';

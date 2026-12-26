@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useRef, useState, useEffect } from 'react';
 import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN } from '../domain/defaults';
 import { clampToYear, isInYear, isTimeZone, isValidISO, todayISO, YEAR_END, YEAR_START } from '../domain/dates';

@@ -1,17 +1,14 @@
 import { applyUpdate } from './pwa/pwa';
-import { usePwa } from './ui/AppPanel';
+import { usePwa, useAutoBackup } from './ui/hooks';
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type ComponentType } from 'react';
 import { hotkeyOf } from './domain/aiBase';
-import { useAutoBackup } from './ui/AutoBackupPanel';
 import { local } from './storage/db';
 import { summarize, yearPosition } from './domain/progress';
 import { StoreProvider, useStore, type View } from './state/store';
-import { CalendarView } from './ui/CalendarView';
 import { Icon } from './ui/Icon';
-import { ProfileForm } from './ui/ProfileForm';
+import { Skeleton } from './ui/Skeleton';
 import { Reminders } from './ui/Reminders';
 import { HomeView } from './ui/HomeView';
-import { TasksView } from './ui/TasksView';
 
 // Screens that are not the first thing seen load when they are opened, so the start stays light.
 const KnowledgeView = lazy(() => import('./ui/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
@@ -20,6 +17,9 @@ const GoalsView = lazy(() => import('./ui/GoalsView').then((m) => ({ default: m.
 const LifeView = lazy(() => import('./ui/LifeView').then((m) => ({ default: m.LifeView })));
 const SettingsView = lazy(() => import('./ui/SettingsView').then((m) => ({ default: m.SettingsView })));
 const StudyView = lazy(() => import('./ui/StudyView').then((m) => ({ default: m.StudyView })));
+const CalendarView = lazy(() => import('./ui/CalendarView').then((m) => ({ default: m.CalendarView })));
+const TasksView = lazy(() => import('./ui/TasksView').then((m) => ({ default: m.TasksView })));
+const ProfileForm = lazy(() => import('./ui/ProfileForm').then((m) => ({ default: m.ProfileForm })));
 const ToolsView = lazy(() => import('./ui/ToolsView').then((m) => ({ default: m.ToolsView })));
 const CommandPalette = lazy(() => import('./ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 
@@ -91,7 +91,13 @@ function Shell() {
   const screen = useDeferredValue(shown);
 
   // First run: set the app up for the person before showing an empty planner.
-  if (!data.onboarded) return <ProfileForm mode="onboarding" />;
+  if (!data.onboarded) {
+    return (
+      <Suspense fallback={<Skeleton />}>
+        <ProfileForm mode="onboarding" />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="app">
@@ -155,7 +161,7 @@ function Shell() {
         {SyncRunner && <SyncRunner />}
         <Reminders />
         {/* One boundary for every screen: the screen is a deferred value, so the open one stays until the next is ready. */}
-        <Suspense fallback={<p className="muted">{t('app.loading')}</p>}>
+        <Suspense fallback={<Skeleton />}>
           {screen === 'home' && <HomeView />}
           {screen === 'calendar' && <CalendarView />}
           {screen === 'tasks' && <TasksView />}

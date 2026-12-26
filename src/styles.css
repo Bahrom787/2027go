@@ -1168,3 +1168,11 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .palette-option.active { background: var(--accent-soft); }
 .palette-label { overflow-wrap: anywhere; }
 .palette-hint { font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Stage 10: loading shapes instead of a line of text. */
+.skeleton { display: flex; flex-direction: column; gap: 1rem; padding-block: 0.5rem; }
+.skeleton > span { display: block; border-radius: var(--radius); background: linear-gradient(90deg, var(--sunken) 0%, color-mix(in oklch, var(--sunken) 55%, var(--surface)) 50%, var(--sunken) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton-line { height: 2.2rem; width: min(22rem, 70%); }
+.skeleton-block { height: 9rem; }
+.skeleton-block.short { height: 5rem; width: 70%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END } from '../domain/dates';
 import { habitsOn } from '../domain/habits';
 import { dayStats, yearPosition } from '../domain/progress';
-import type { Goal, Slot, Task } from '../domain/types';
+import type { Slot, Task } from '../domain/types';
 import { useStore } from '../state/store';
 import { ProgressBar } from './controls';
 import { devDates } from '../domain/dev';
@@ -15,9 +15,8 @@ import { TaskForm } from './TaskForm';
 
 const SLOTS: readonly Slot[] = ['morning', 'day', 'evening'];
 
-export function taskTitle(task: Task, goals: Map<string, Goal>): string {
-  return task.title || (task.goalId ? (goals.get(task.goalId)?.title ?? '') : '');
-}
+export { taskTitle } from './taskTitle';
+import { taskTitle } from './taskTitle';
 
 export function DayView() {
   const { data, dispatch, today, i18n, route, go, tasksByDate, limitFor } = useStore();

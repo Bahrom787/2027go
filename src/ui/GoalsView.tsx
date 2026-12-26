@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useState } from 'react';
 import { milestoneProgress, metricProgress, metricValue, previewState, type StatePreview } from '../domain/goals';
 import { summarize } from '../domain/progress';

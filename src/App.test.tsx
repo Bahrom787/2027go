@@ -29,14 +29,14 @@ async function start() {
 
 async function openCalendar(user: ReturnType<typeof userEvent.setup>, mode: 'День' | 'Год') {
   await user.click(screen.getByRole('button', { name: 'Календарь' }));
-  await user.click(screen.getByRole('radio', { name: mode }));
+  await user.click(await screen.findByRole('radio', { name: mode }));
 }
 
 async function addGoal(title: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Цели' }));
   await user.click(await screen.findByRole('button', { name: 'Новая цель' }));
-  const dialog = screen.getByRole('dialog');
+  const dialog = await screen.findByRole('dialog');
   await user.type(within(dialog).getByLabelText('Название'), title);
   await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
   return user;
@@ -80,7 +80,7 @@ describe('the app', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Цели' }));
     await user.click(await screen.findByRole('button', { name: 'Новая цель' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     // Monday, Wednesday, Friday by 30 minutes, from today (4 January) to the end of the year.
     expect(within(dialog).getByText('Получится 156 занятий, всего 78 ч.')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
@@ -113,7 +113,7 @@ describe('the app', () => {
     const user = await addGoal('Английский');
     await openCalendar(user, 'День');
     await user.click(screen.getByRole('button', { name: 'Изменить: Английский' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Название'), 'Разговорный клуб');
     const minutes = within(dialog).getByLabelText('План, мин');
     await user.clear(minutes);
@@ -129,7 +129,7 @@ describe('the app', () => {
     const user = userEvent.setup();
     await openCalendar(user, 'День');
     await user.click(screen.getByRole('button', { name: 'Добавить задачу' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Название'), 'Генеральная уборка');
     const minutes = within(dialog).getByLabelText('План, мин');
     await user.clear(minutes);
@@ -172,7 +172,7 @@ describe('the app', () => {
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Главная' }));
     await user.click(screen.getByRole('button', { name: 'Планы изменились' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: 'Нужен отдых' }));
     expect(within(dialog).getByText('«Английский»: пн, 4 янв. → вт, 5 янв.')).toBeTruthy();
     // Nothing has moved yet.
@@ -192,7 +192,7 @@ describe('the app', () => {
     await openCalendar(user, 'День');
     for (const [title, from, to] of [['Школа', '08:00', '15:00'], ['Врач', '14:00', '16:00']] as const) {
       await user.click(screen.getByRole('button', { name: 'Событие' }));
-      const dialog = screen.getByRole('dialog');
+      const dialog = await screen.findByRole('dialog');
       await user.type(within(dialog).getByLabelText('Название'), title);
       for (const [label, value] of [['Начало', from], ['Конец', to]] as const) {
         const input = within(dialog).getByLabelText(label);
@@ -209,14 +209,14 @@ describe('the app', () => {
     await start();
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Задачи' }));
-    await user.click(screen.getByRole('radio', { name: 'Канбан' }));
+    await user.click(await screen.findByRole('radio', { name: 'Канбан' }));
     const planned = screen.getByRole('region', { name: 'Запланировано' });
     expect(within(planned).getAllByRole('listitem')).toHaveLength(3);
     await user.selectOptions(within(planned).getAllByRole('combobox')[0]!, 'В процессе');
     expect(within(screen.getByRole('region', { name: 'В процессе' })).getAllByRole('listitem')).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Календарь' }));
-    await user.click(screen.getByRole('radio', { name: 'Месяц' }));
+    await user.click(await screen.findByRole('radio', { name: 'Месяц' }));
     await user.type(screen.getByRole('textbox', { name: 'Новая цель месяца' }), 'Определить уровень английского');
     await user.click(screen.getByRole('button', { name: 'Добавить' }));
     await user.click(screen.getByRole('checkbox', { name: 'Отметить: Определить уровень английского' }));

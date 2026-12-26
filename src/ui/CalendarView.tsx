@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useRef, useState } from 'react';
 import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, weekdayOf, weekOf, YEAR, YEAR_END, YEAR_START, yearDays } from '../domain/dates';
 import { layoutDay, modeOn, routineOf, sleepConflictOn } from '../domain/day';
@@ -9,7 +11,8 @@ import type { ISODate, ScheduleEvent, Task } from '../domain/types';
 import { useStore, type CalendarMode } from '../state/store';
 import { ProgressBar, Segmented } from './controls';
 import { DayCell } from './DayCell';
-import { DayView, taskTitle } from './DayView';
+import { DayView } from './DayView';
+import { taskTitle } from './taskTitle';
 import { EventForm } from './EventForm';
 import { Icon } from './Icon';
 import { PlansChanged } from './PlansChanged';

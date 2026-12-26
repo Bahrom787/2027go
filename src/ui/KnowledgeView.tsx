@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react';
 import { newId } from '../domain/defaults';
 import { categoriesOf, KB_LIMITS, MATERIAL_STATES, parseTags, readPercent, searchKb, searchSections, type Hit, type Section } from '../domain/kb';

@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clampToYear } from '../domain/dates';
 import { newId } from '../domain/defaults';

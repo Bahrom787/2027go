@@ -1,3 +1,5 @@
+// This section loads on demand and brings the Russian texts of such sections with it.
+import '../i18n/ru.more';
 import { lazy, Suspense, useEffect, useState, type FormEvent, useDeferredValue } from 'react';
 import { addDays, clampToYear, isInYear, isValidISO } from '../domain/dates';
 import { routineOf } from '../domain/day';
