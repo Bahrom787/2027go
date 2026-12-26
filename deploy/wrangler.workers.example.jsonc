@@ -1,0 +1,19 @@
+// Copy to the root of the repository as wrangler.jsonc when the app is deployed as a Worker (not as a Pages project).
+// Put your own database id in; it is not a secret. The setup code is a secret and does NOT go here:
+//   npx wrangler secret put SYNC_SETUP_CODE
+{
+  "name": "app-2027",
+  "main": "deploy/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Only the synchronisation server runs code; every other request is a static file and is not counted as a Worker request.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "sync-2027", "database_id": "PUT-YOUR-DATABASE-ID-HERE" }],
+  // Branch previews would publish every branch at an address of its own; only main is published.
+  "preview_urls": false,
+  "workers_dev": true
+}
