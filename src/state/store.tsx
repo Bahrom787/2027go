@@ -4,13 +4,14 @@ import { clampToYear, isInYear, isValidISO, todayISO } from '../domain/dates';
 import { capacityOn } from '../domain/day';
 import { groupByDate, groupByGoal } from '../domain/progress';
 import { isScheduled } from '../domain/tasks';
+import type { ToolTab } from '../domain/tools';
 import type { AiMode, AppData, ISODate, ReviewKind, Task } from '../domain/types';
 import { createI18n, loadLocale, type I18n } from '../i18n';
 import { readStored, writeStored } from '../storage/db';
 import type { LoadResult } from '../storage/storage';
 import { reduce, type Action } from './reducer';
 
-export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'kb' | 'settings';
+export type View = 'home' | 'calendar' | 'tasks' | 'goals' | 'study' | 'life' | 'dev' | 'kb' | 'tools' | 'settings';
 export type KbTab = 'library' | 'notes' | 'cards' | 'quotes';
 /** What the knowledge centre should open: a material at a place, or a note. */
 export type KbTarget = { type: 'material'; id: string; part?: number } | { type: 'note'; id: string };
@@ -52,6 +53,11 @@ interface Store {
   /** The project whose page is open in the developer centre; null for the list. */
   kbTab: KbTab;
   setKbTab: (tab: KbTab) => void;
+  toolsTab: ToolTab;
+  setToolsTab: (tab: ToolTab) => void;
+  /** Opens a tool; with an id, that record is shown first. */
+  openTools: (tab: ToolTab, id?: string) => void;
+  toolsTarget: string | null;
   kbTarget: KbTarget | null;
   /** Opens a material or a note of the knowledge centre from anywhere in the app; null closes it. */
   openKb: (target: KbTarget | null) => void;
@@ -85,7 +91,7 @@ export function useStore(): Store {
   return store;
 }
 
-const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'settings'];
+const VIEWS: readonly View[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
 const MODES: readonly CalendarMode[] = ['day', 'week', 'timeline', 'agenda', 'month', 'year'];
 
 function parseHash(hash: string, fallbackDate: ISODate): Route {
@@ -210,6 +216,8 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const [devTab, setDevTab] = useState<DevTab>('projects');
   const [devProject, openProject] = useState<string | null>(null);
   const [kbTab, setKbTab] = useState<KbTab>('library');
+  const [toolsTab, setToolsTab] = useState<ToolTab>('dump');
+  const [toolsTarget, setToolsTarget] = useState<string | null>(null);
   const [kbTarget, setKbTarget] = useState<KbTarget | null>(null);
   const [reviewAt, setReviewAt] = useState<{ kind: ReviewKind; date: ISODate } | null>(null);
   const go = (view: View, date?: ISODate, mode?: CalendarMode) => {
@@ -281,6 +289,11 @@ function LoadedStore({ initial, children }: { initial: LoadResult; children: Rea
   const tasksByGoal = useMemo(() => groupByGoal(scheduled), [scheduled]);
 
   const storageNotice = otherTab ? 'otherTab' : saveFailed ? 'saveFailed' : initial.recovered ? 'recovered' : null;
-  const store: Store = { kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject, aiOpen, setAiOpen, aiDraft, askAi };
+  const openTools = (tab: ToolTab, id?: string) => {
+    setToolsTab(tab);
+    setToolsTarget(id ?? null);
+    go('tools');
+  };
+  const store: Store = { toolsTab, setToolsTab, openTools, toolsTarget, kbTab, setKbTab, kbTarget, openKb, data, dispatch, today, now: new Date(now), i18n, route, go, tasksByDate, tasksByGoal, limitFor, storageNotice, studyTab, setStudyTab, lifeTab, setLifeTab, goalsTab, setGoalsTab, reviewAt, openReview, devTab, setDevTab, devProject, openProject, aiOpen, setAiOpen, aiDraft, askAi };
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
