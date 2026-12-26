@@ -26,7 +26,7 @@ import { readSnapshot, type Snapshot } from '../storage/db';
 import { exportData } from '../storage/storage';
 import { collectTexts, restoreTexts } from '../storage/texts';
 import { clearGithub } from '../integrations/githubStore';
-import { askToPersist, noteBackup, storagePersisted, useBackupAge } from './backup';
+import { askToPersist, noteBackup, storagePersisted, storageSpace, useBackupAge } from './backup';
 import { IntegrationSettings } from './IntegrationSettings';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
@@ -101,9 +101,12 @@ export function SettingsView() {
 
   const backup = useBackupAge(now);
   const [kept, setKept] = useState<boolean | null>(null);
+  const [space, setSpace] = useState<{ used: number; quota: number } | null>(null);
   useEffect(() => {
     void storagePersisted().then(setKept);
+    void storageSpace().then(setSpace);
   }, []);
+  const mb = (bytes: number) => Math.max(1, Math.round(bytes / 1_048_576)).toLocaleString(i18n.locale);
   const saveCopy = async (kind: 'records' | 'full') => {
     setMessage(null);
     if (protect) {
@@ -374,7 +377,9 @@ export function SettingsView() {
         <ul className="facts">
           <li><span className="muted">{t('bk.last')}</span><span>{!backup.ready ? '…' : backup.last ? t('bk.lastOn', { date: i18n.date(todayISO(new Date(backup.last), settings.timeZone), { day: 'numeric', month: 'long' }), n: backup.days ?? 0 }) : t('bk.never')}</span></li>
           <li><span className="muted">{t('bk.kept')}</span><span>{kept === null ? t('bk.keptUnknown') : t(kept ? 'bk.keptYes' : 'bk.keptNo')}</span></li>
+          {space && <li><span className="muted">{t('bk.space')}</span><span>{t('bk.spaceOf', { used: mb(space.used), quota: mb(space.quota) })}</span></li>}
         </ul>
+        {space && space.used / space.quota > 0.8 && <p className="notice warn" role="status">{t('bk.spaceLow')}</p>}
         {kept === false && (
           <div className="actions">
             <button type="button" className="button small" onClick={() => void askToPersist().then(setKept)}>{t('bk.keep')}</button>

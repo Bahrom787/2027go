@@ -51,6 +51,16 @@ export async function storagePersisted(): Promise<boolean | null> {
   }
 }
 
+/** How much the browser keeps for this app and how much it allows, in bytes; null where it cannot say. */
+export async function storageSpace(): Promise<{ used: number; quota: number } | null> {
+  try {
+    const estimate = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+    return estimate && typeof estimate.usage === 'number' && typeof estimate.quota === 'number' && estimate.quota > 0 ? { used: estimate.usage, quota: estimate.quota } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function askToPersist(): Promise<boolean | null> {
   try {
     return navigator.storage?.persist ? await navigator.storage.persist() : null;

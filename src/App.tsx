@@ -73,6 +73,17 @@ function Shell() {
   }, [aiOn, hotkey, aiOpen, setAiOpen]);
   const [more, setMore] = useState(false);
   const [palette, setPalette] = useState(false);
+  // Without a network the app works as usual; a quiet line says so, so nobody waits for a sync that cannot happen.
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   // Finishing or skipping the first setup opens the home screen from its top, not where the setup was scrolled to.
   const onboarded = useRef(data.onboarded);
   useEffect(() => {
@@ -176,6 +187,7 @@ function Shell() {
             <Breadcrumbs />
           </Suspense>
         )}
+        {offline && <p className="notice offline-note" role="status">{t('shell.offline')}</p>}
         {storageNotice && (
           <div className="notice error storage-notice" role="alert">
             <span>{t(`notice.${storageNotice}`)}</span>
