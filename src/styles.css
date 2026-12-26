@@ -1072,3 +1072,4 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .ai-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
 .ai-add .field { flex: 0 1 22rem; }
 .inline-check input { flex: none; }
+.sync-code { font: 600 1rem/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
