@@ -144,7 +144,8 @@ describe('the app', () => {
     const user = await addGoal('Английский');
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
     await user.click(await screen.findByRole('radio', { name: 'English' }));
-    expect(screen.getByRole('button', { name: 'Goals' })).toBeTruthy();
+    // English texts are a separate file loaded on first use, so the switch takes a moment.
+    expect(await screen.findByRole('button', { name: 'Goals' })).toBeTruthy();
     first.unmount();
 
     await waitFor(async () => expect((await readStored()).data.goals[0]?.title).toBe('Английский'));

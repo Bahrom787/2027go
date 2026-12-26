@@ -987,6 +987,37 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 /* A long label may take two lines instead of pushing the page wider than the screen. */
 .button.wrap { max-width: 100%; white-space: normal; padding-block: 0.5rem; text-align: start; }
 /* A project has no colour of its own, so its title starts at the edge of the card. */
-.dev-view .goal h2::before { display: none; }
+.dev-view .goal h2::before, .kb-view .goal h2::before { display: none; }
 /* Cards of one row of the skill map are of one height. */
 .skill-areas > li { display: flex; }
+
+/* Knowledge centre */
+.kb-search { max-width: 44rem; }
+.tags { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin: 0; }
+.rows .row-line { align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.rows .row-line > .row-open, .row-text { flex: 1 1 14rem; min-width: 0; }
+.row-text { display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; }
+.row-text .muted { font-size: 0.8125rem; }
+.rows .row-open { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.quote { margin: 0; padding-left: 0.9rem; border-left: 3px solid var(--accent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-width: 46rem; }
+.link.missing { color: var(--muted); text-decoration: underline dashed; }
+.card-face { margin: 0; padding: 1rem 1.1rem; border-radius: var(--radius-s); background: var(--sunken); font-size: 1.125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card-answer { background: var(--accent-soft); }
+.reader-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.9rem; }
+.reader-bar .field { margin: 0; min-width: 0; }
+.reader-bar input[type='number'] { width: 6.5rem; }
+.reader-bar select { max-width: min(22rem, 100%); }
+.reader-text { max-width: 46rem; line-height: 1.7; overflow-wrap: anywhere; }
+.reader-text h3 { margin: 1.2em 0 0.4em; font-size: 1.25em; line-height: 1.3; }
+.reader-text h3:first-child { margin-top: 0; }
+.reader-text p { margin: 0 0 0.9em; }
+.reader-text blockquote { margin: 0 0 0.9em; padding-left: 0.9rem; border-left: 3px solid var(--line); color: var(--muted); }
+.reader-text pre { margin: 0 0 0.9em; white-space: pre-wrap; font: inherit; }
+.reader-li { padding-left: 1.1em; text-indent: -1.1em; }
+.reader-li::before { content: '• '; }
+.reader-img { display: block; max-width: 100%; height: auto; margin: 0 0 0.9em; border-radius: var(--radius-s); }
+.reader-page { overflow-x: auto; max-width: 100%; }
+.reader-page canvas { display: block; background: #fff; border-radius: var(--radius-s); box-shadow: 0 0 0 1px var(--line); }
+
+.boot.newer { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; max-width: 36rem; margin: 0 auto; padding: 3rem 1.25rem; }

@@ -141,6 +141,17 @@ export function ReviewView() {
           </Block>
         )}
 
+        {!data.settings.hiddenSections.includes('kb') && facts.knowledge.cards + facts.knowledge.finished.length + facts.knowledge.notes + facts.knowledge.quotes > 0 && (
+          <Block title={t('rev.kb')}>
+            <ul className="facts">
+              {facts.knowledge.cards > 0 && <Fact name={t('rev.kb.cards')}>{facts.knowledge.cards}</Fact>}
+              {facts.knowledge.finished.length > 0 && <Fact name={t('rev.kb.finished')}>{facts.knowledge.finished.join(', ')}</Fact>}
+              {facts.knowledge.notes > 0 && <Fact name={t('rev.kb.notes')}>{facts.knowledge.notes}</Fact>}
+              {facts.knowledge.quotes > 0 && <Fact name={t('rev.kb.quotes')}>{facts.knowledge.quotes}</Fact>}
+            </ul>
+          </Block>
+        )}
+
         <Block title={t('rv.life')}>
           <ul className="facts">
             <Fact name={t('rv.study')}>{facts.mocks.length + facts.practicesDone === 0 ? t('month.noData') : t('rv.studyN', { mocks: facts.mocks.length, practices: facts.practicesDone })}</Fact>
