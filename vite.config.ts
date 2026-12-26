@@ -95,7 +95,8 @@ function offlinePlugin(): Plugin {
     },
     closeBundle() {
       const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
-      const skip = new Set(['sw.js', '_headers']);
+      // The page for a wrong address is the host's business; the app itself never needs it, online or not.
+      const skip = new Set(['sw.js', '_headers', '404.html']);
       const files = walk(out).map((file) => relative(out, file).split(sep).join('/')).filter((file) => !skip.has(file) && !file.endsWith('.map')).sort();
       const hash = createHash('sha256');
       for (const file of files) hash.update(file).update(readFileSync(join(out, file)));

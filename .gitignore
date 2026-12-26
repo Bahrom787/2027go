@@ -10,6 +10,9 @@ playwright-report/
 2027-backup-*.json
 2027-personal-*.json
 2027-study-*.json
+2027-full-backup-*.zip
+2027-before-update-*.json
+*.2027go
 *.personal.*
 *.backup.json
 backups/
