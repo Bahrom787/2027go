@@ -965,8 +965,109 @@ export interface Ai {
   chats: AiChat[];
 }
 
+/** Areas a personal entry can belong to: the goal categories and family. */
+export type ToolArea = GoalCategory | 'family';
+
+/** A significant event of the person's life, written down by them. */
+export interface TimelineEntry {
+  id: string;
+  date: ISODate;
+  title: string;
+  note: string;
+  area: ToolArea;
+}
+
+/** A card of the vision board. With a goal it shows that goal; a picture, if any, is a file on this device. */
+export interface VisionCard {
+  id: string;
+  goalId: string | null;
+  title: string;
+  /** Why it matters, in the person's words. */
+  note: string;
+  area: ToolArea;
+  /** True when a picture for the card is kept in the device's file store. */
+  image: boolean;
+}
+
+/** A decision, written down when it was made, and looked at again later if the person wants. */
+export interface Decision {
+  id: string;
+  date: ISODate;
+  title: string;
+  context: string;
+  options: string[];
+  chosen: string;
+  reasons: string;
+  expected: string;
+  /** A day to look at it again; null when not needed. */
+  reviewOn: ISODate | null;
+  outcome: string;
+  lesson: string;
+}
+
+/** A thought caught quickly, to be sorted later or never. */
+export interface DumpNote {
+  id: string;
+  text: string;
+  createdAt: ISODate;
+}
+
+/** A letter to oneself. Its text is not shown before `openOn`, unless the person opens it early on purpose. */
+export interface Capsule {
+  id: string;
+  writtenAt: ISODate;
+  openOn: ISODate;
+  title: string;
+  text: string;
+  openedAt: ISODate | null;
+}
+
+/** An achievement the person adds by hand; reached goals, closed stages and the like are added from the records. */
+export interface Achievement {
+  id: string;
+  date: ISODate;
+  title: string;
+  note: string;
+  area: ToolArea;
+}
+
+/** An entry of the private diary. */
+export interface DiaryEntry {
+  id: string;
+  date: ISODate;
+  title: string;
+  text: string;
+  updatedAt: ISODate;
+}
+
+export interface ShoppingItem {
+  id: string;
+  text: string;
+  /** Free text: "2 кг", "1 пачка". */
+  amount: string;
+  done: boolean;
+}
+
+export interface ShoppingList {
+  id: string;
+  title: string;
+  items: ShoppingItem[];
+}
+
+/** Stage 9: the person's own tools. Everything here is written by the person; nothing is scored. */
+export interface Tools {
+  timeline: TimelineEntry[];
+  vision: VisionCard[];
+  decisions: Decision[];
+  dump: DumpNote[];
+  capsules: Capsule[];
+  achievements: Achievement[];
+  diary: DiaryEntry[];
+  shopping: ShoppingList[];
+}
+
 export interface AppData {
-  version: 15;
+  version: 16;
   ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */
@@ -987,6 +1088,7 @@ export interface AppData {
   spirit: Spirit;
   dev: Dev;
   reviews: Review[];
+  tools: Tools;
   tasks: Task[];
   unplaced: Unplaced[];
   settings: Settings;

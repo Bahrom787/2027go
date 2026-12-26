@@ -1,4 +1,4 @@
-import type { Ai, AnalyticsWidget, Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, WidgetConfig } from './types';
+import type { Ai, AnalyticsWidget, Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, Tools, WidgetConfig } from './types';
 
 export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
 
@@ -8,6 +8,7 @@ export const emptyLife = (): Life => ({ habits: [], marks: {}, journal: [], slee
 
 export const emptyKarate = (): Karate => ({ favorites: [], notes: {}, log: [], advice: [], gradings: [], awards: [] });
 
+export const emptyTools = (): Tools => ({ timeline: [], vision: [], decisions: [], dump: [], capsules: [], achievements: [], diary: [], shopping: [] });
 export const emptyKnowledge = (): Knowledge => ({ materials: [], bookmarks: [], quotes: [], notes: [], cards: [], reviewed: {} });
 /** The assistant starts switched off, with no provider and no agreement to send anything anywhere. */
 export const emptyAi = (): Ai => ({ enabled: false, providers: [], activeId: null, mode: 'planner', parts: ['schedule', 'tasks', 'goals'], sensitiveConsent: false, hotkey: 'Alt+I', chats: [] });
@@ -75,7 +76,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 15, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 16, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 
