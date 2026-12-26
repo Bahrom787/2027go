@@ -1,12 +1,13 @@
-import { emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
+import { DEFAULT_ANALYTICS, emptyAi, emptyDev, emptyKnowledge, DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, DEFAULT_SETTINGS, DEFAULT_WIDGETS, emptyAdmission, emptyData, emptyKarate, emptyLife, emptySpirit, emptyStudy, SESSION_MAX, SESSION_MIN } from '../domain/defaults';
 import { AI_LIMITS, AI_MODES, AI_PARTS, isHotkey } from '../domain/aiBase';
-import { isInYear, isTimeZone, isValidISO, weekStart, YEAR_END, YEAR_START } from '../domain/dates';
+import { isInYear, isTimeZone, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { GRANT_STATES, isGithubUser, isRepoName, PORTFOLIO_CHECKS, PROJECT_STATES, SKILL_AREAS } from '../domain/dev';
 import { KB_LIMITS, MATERIAL_KINDS, MATERIAL_STATES } from '../domain/kb';
+import { periodOf, reviewId } from '../domain/review';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
 import type {
-  Accent, Admission, Ai, AiMessage, AiPart, AppData, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
+  Accent, Admission, Ai, AiMessage, AiPart, AnalyticsWidget, AppData, ReviewSnapshot, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, Unplaced, Weekday, WidgetConfig,
 } from '../domain/types';
 
@@ -14,7 +15,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 14;
+export const DATA_VERSION = 15;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -89,6 +90,7 @@ function settingsFrom(raw: unknown): Settings {
     timeZone: isTimeZone(r.timeZone) ? r.timeZone : DEFAULT_SETTINGS.timeZone,
     reduceMotion: r.reduceMotion === true,
     widgets: widgetsFrom(r.widgets),
+    analytics: analyticsFrom(r.analytics),
     notify: notifyFrom(r.notify),
   };
 }
@@ -255,20 +257,39 @@ export function kbFrom(raw: unknown, goalIds: Set<string>): Knowledge {
 }
 
 /** The person's notes on weeks and months; a note for a period that does not exist is dropped. */
+const REVIEW_KINDS = ['day', 'week', 'month', 'quarter', 'year'] as const;
+const SNAPSHOT_FIELDS = ['sessions', 'sessionsDone', 'plannedMinutes', 'doneMinutes', 'moved', 'released', 'milestones', 'projectMinutes', 'mocks', 'cards', 'notes', 'finished', 'trainings', 'trainingMinutes', 'sleepNights', 'sleepAverage', 'restDays', 'freeDays'] as const;
+
+function snapshotFrom(raw: unknown, fallback: ISODate): ReviewSnapshot | null {
+  if (!isRec(raw)) return null;
+  const numbers = Object.fromEntries(SNAPSHOT_FIELDS.map((field) => [field, clamp(raw[field], 0, 10_000_000, 0)])) as Omit<ReviewSnapshot, 'takenAt'>;
+  return { takenAt: anyDate(raw.takenAt, fallback), ...numbers };
+}
+
 function reviewsFrom(raw: unknown): Review[] {
   const seen = new Set<string>();
   const out: Review[] = [];
   for (const r of list(raw).filter(isRec)) {
-    const kind = oneOf(r.kind, ['week', 'month'] as const, 'week');
-    const start = isValidISO(r.start) ? r.start : null;
+    const kind = oneOf(r.kind, REVIEW_KINDS, 'week');
+    const start = isValidISO(r.start) && isInYear(r.start) ? r.start : kind === 'week' && isValidISO(r.start) ? r.start : null;
     if (!start) continue;
-    const proper = kind === 'week' ? weekStart(start) === start : start.endsWith('-01') && isInYear(start);
-    const id = kind === 'week' ? `w-${start}` : `m-${start.slice(0, 7)}`;
-    if (!proper || seen.has(id)) continue;
+    // A review belongs to a real period: the first day of that period, nothing in between.
+    const period = periodOf(kind, start);
+    const id = reviewId(period);
+    if (period.start !== start || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, kind, start, good: str(r.good), hard: str(r.hard), next: str(r.next), savedAt: anyDate(r.savedAt, start) });
+    const savedAt = anyDate(r.savedAt, start);
+    out.push({ id, kind, start, good: str(r.good).slice(0, 4000), hard: str(r.hard).slice(0, 4000), next: str(r.next).slice(0, 4000), savedAt, snapshot: snapshotFrom(r.snapshot, savedAt) });
   }
   return out;
+}
+
+const ANALYTICS_IDS = DEFAULT_ANALYTICS.map((w) => w.id);
+/** The blocks of the analytics page in the person's order; a block the list does not know yet is added at the end, shown. */
+function analyticsFrom(raw: unknown): AnalyticsWidget[] {
+  const seen = new Set<string>();
+  const kept = list(raw).filter(isRec).filter((w) => ANALYTICS_IDS.includes(w.id as AnalyticsWidget['id']) && !seen.has(str(w.id)) && seen.add(str(w.id))).map((w) => ({ id: w.id as AnalyticsWidget['id'], visible: w.visible !== false }));
+  return [...kept, ...DEFAULT_ANALYTICS.filter((w) => !seen.has(w.id)).map((w) => ({ ...w }))];
 }
 
 function goalFrom(raw: unknown): Goal | null {
@@ -678,6 +699,7 @@ function monthPlansFrom(raw: unknown): Record<string, MonthItem[]> {
  * - 4 → 5: the study centre appears, empty; goals may be linked to a study section; tasks may belong to a series.
  * - 5 → 6: topics may have subtopics; practice assignments and the editable list of school subjects appear
  *   (defaults come from the sanitising pass).
+ * - 14 → 15: reviews of a day, a quarter and the year; snapshots of a review's numbers; blocks of the analytics page.
  * - 13 → 14: the assistant appears, switched off, with no provider and no conversations.
  * - 12 → 13: the knowledge centre appears, empty.
  * - 6 → 7: the admission centre appears, empty.
@@ -714,6 +736,9 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 11) data = { ...data, version: 12, dev: emptyDev() };
   if (data.version === 12) data = { ...data, version: 13, kb: emptyKnowledge() };
   if (data.version === 13) data = { ...data, version: 14, ai: emptyAi() };
+  // 14 → 15: reviews may be of a day, a quarter and the year and may carry a snapshot of their numbers; the
+  // analytics page gets its list of blocks. Both come from the sanitising pass: saved reviews stay as they are.
+  if (data.version === 14) data = { ...data, version: 15 };
   return data;
 }
 
@@ -734,7 +759,7 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 14,
+    version: 15,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,

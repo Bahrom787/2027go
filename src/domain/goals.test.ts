@@ -192,7 +192,7 @@ describe('weekly and monthly reviews', () => {
 
   it('keeps the person\'s words for a period, one record per period, and removes them on request', () => {
     let data = start();
-    const review = { id: 'w-2027-01-04', kind: 'week' as const, start: '2027-01-04', good: 'Выспался', hard: '', next: '', savedAt: '2027-01-10' };
+    const review = { id: 'w-2027-01-04', kind: 'week' as const, start: '2027-01-04', good: 'Выспался', hard: '', next: '', savedAt: '2027-01-10', snapshot: null };
     data = reduce(data, { type: 'review/save', review }, '2027-01-10');
     data = reduce(data, { type: 'review/save', review: { ...review, hard: 'Среда' } }, '2027-01-11');
     expect(data.reviews).toEqual([{ ...review, hard: 'Среда' }]);
