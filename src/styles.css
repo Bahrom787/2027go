@@ -1021,3 +1021,54 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
 .reader-page canvas { display: block; background: #fff; border-radius: var(--radius-s); box-shadow: 0 0 0 1px var(--line); }
 
 .boot.newer { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; max-width: 36rem; margin: 0 auto; padding: 3rem 1.25rem; }
+
+/* The assistant: a button in the corner and a panel that slides over the edge of the screen.
+   The screen behind stays where it was and stays usable. */
+.ai-launch { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 15; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.55rem 1rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; box-shadow: 0 6px 20px rgb(21 25 54 / 0.14); cursor: pointer; }
+.ai-launch:hover { border-color: var(--accent); }
+.ai-launch .icon { color: var(--accent); }
+.ai-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 18; display: flex; flex-direction: column; width: min(30rem, 100vw); background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgb(21 25 54 / 0.16); animation: ai-in 0.18s ease-out; }
+/* The panel fades in where it stands: sliding it in from outside the screen would make the page scroll sideways for a moment. */
+@keyframes ai-in { from { opacity: 0; } }
+:root[data-motion='off'] .ai-panel { animation: none; }
+.ai-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+.ai-head .actions { grid-column: 1 / -1; }
+.ai-head h2 { font-family: var(--display); font-weight: 600; font-size: 1.05rem; }
+.ai-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem; padding: 1rem; overscroll-behavior: contain; }
+.ai-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.4rem 0.9rem; }
+.ai-parts input:disabled + span { color: var(--muted); }
+.ai-sent { width: 100%; margin: 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--sunken); color: var(--ink); font: 0.8125rem/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; resize: vertical; }
+.ai-messages { display: flex; flex-direction: column; gap: 0.75rem; }
+.ai-msg { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.75rem 0.9rem; border-radius: var(--radius-s); background: var(--sunken); min-width: 0; }
+.ai-msg.ai-user { background: var(--accent-soft); }
+.ai-who { font-size: 0.8125rem; font-weight: 650; color: var(--muted); }
+.ai-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.ai-msg details summary { cursor: pointer; font-size: 0.875rem; color: var(--muted); }
+.ai-stats { font-variant-numeric: tabular-nums; }
+.ai-actions { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.ai-actions-title { font-weight: 650; }
+.ai-actions ul { display: flex; flex-direction: column; gap: 0.6rem; }
+.ai-actions li { display: flex; flex-direction: column; gap: 0.2rem; }
+.ai-actions .inline-check { align-items: flex-start; }
+.ai-actions .inline-check input { flex: none; margin-top: 0.2rem; }
+.ai-actions .inline-check span { overflow-wrap: anywhere; }
+.ai-actions .hint { padding-left: 1.65rem; }
+.ai-refused { color: var(--warn); }
+.ai-quick { display: flex; flex-direction: column; gap: 0.6rem; }
+.ai-form { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.ai-form textarea { resize: vertical; max-height: 12rem; }
+.ask-ai .icon { color: var(--accent); }
+@media (max-width: 639px) {
+  /* Above the bottom bar of a phone. */
+  .ai-launch { right: 0.75rem; bottom: calc(4.75rem + env(safe-area-inset-bottom)); padding: 0.55rem; }
+  .ai-launch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ai-panel { width: 100vw; border-left: 0; }
+}
+/* Reminders appear in the same corner; they move up so the assistant's button stays reachable. */
+.app:has(.ai-launch) ~ .toasts, .app:has(.ai-launch) .toasts { bottom: 4.75rem; }
+@media (max-width: 639px) {
+  .app:has(.ai-launch) ~ .toasts, .app:has(.ai-launch) .toasts { bottom: calc(8.5rem + env(safe-area-inset-bottom)); }
+}
+.ai-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
+.ai-add .field { flex: 0 1 22rem; }
+.inline-check input { flex: none; }

@@ -137,13 +137,18 @@ test.describe('work without a network', () => {
 });
 
 /** A plain file server over the built app whose service worker can be swapped for a "next version" while the test runs. */
-function serveBuild(): Promise<{ server: Server; url: string; release: (version: string) => void }> {
+function serveBuild(options: { likeCloudflarePages?: boolean } = {}): Promise<{ server: Server; url: string; release: (version: string) => void }> {
   const root = join(process.cwd(), 'dist');
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
   let worker = readFileSync(join(root, 'sw.js'), 'utf8');
   const server = createServer((request, response) => {
     const path = normalize(decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, '');
     const file = path === '/' ? '/index.html' : path;
+    // Cloudflare Pages does not serve /index.html itself: it sends the browser to the folder's address.
+    if (options.likeCloudflarePages && path === '/index.html') {
+      response.writeHead(308, { location: '/' }).end();
+      return;
+    }
     try {
       const body = file === '/sw.js' ? Buffer.from(worker) : readFileSync(join(root, file));
       response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
@@ -208,6 +213,31 @@ test.describe('an update of the app', () => {
   });
 });
 
+test.describe('a host that redirects /index.html, as Cloudflare Pages does', () => {
+  test.use({ serviceWorkers: 'allow' });
+
+  test('the app is kept on the device and opens without a network from its address and from /index.html', async ({ page }) => {
+    const { server, url } = await serveBuild({ likeCloudflarePages: true });
+    try {
+      await page.clock.install({ time: NOW });
+      await page.goto(url);
+      await skip(page);
+      await addGoal(page, 'Английский');
+      await openView(page, 'Настройки');
+      await expect(panel(page, 'Приложение')).toContainText('готово: приложение открывается без сети', { timeout: 30_000 });
+      await saved(page);
+      await page.context().setOffline(true);
+      for (const address of [url, `${url}index.html`, `${url}?source=pwa`]) {
+        await page.goto(address);
+        await openView(page, 'Цели');
+        await expect(page.locator('.goal')).toContainText('Английский');
+      }
+    } finally {
+      server.close();
+    }
+  });
+});
+
 test('data of an earlier version is upgraded in place, and its previous form is kept and can be restored', async ({ app }) => {
   await skip(app);
   await saved(app);
@@ -218,7 +248,7 @@ test('data of an earlier version is upgraded in place, and its previous form is 
   await openView(app, 'Цели');
   await expect(app.locator('.goal')).toContainText('Испанский');
   await saved(app);
-  expect(JSON.parse(await stored(app))).toMatchObject({ version: 13, goals: [{ title: 'Испанский' }] });
+  expect(JSON.parse(await stored(app))).toMatchObject({ version: 14, goals: [{ title: 'Испанский' }] });
 
   await openView(app, 'Настройки');
   const data = panel(app, 'Данные и приватность');
@@ -284,7 +314,7 @@ test('a full backup carries the files; it restores them on an emptied device, wi
   const zip = new Blob([zipBytes]);
   const entries = await readZip(zip);
   expect(entries.map((e) => e.name)).toEqual(['backup.json', 'files.json', 'files/0001', 'files/0002', 'files/0003']);
-  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 13 });
+  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 14 });
   const contents = await Promise.all(entries.slice(2).map((e) => entryText(zip, e)));
   expect(contents).toContain('Введение, главы, вывод');
   expect(contents).toContain(TEXT_BOOK);

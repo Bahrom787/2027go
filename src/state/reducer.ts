@@ -8,8 +8,9 @@ import { toggleMark, withoutHabit } from '../domain/habits';
 import { withReviewTasks } from '../domain/reviewplan';
 import { reviewed, type StudyList, withoutSubject, withoutTopic } from '../domain/study';
 import { stateChange, withChange } from '../domain/goals';
+import { AI_LIMITS } from '../domain/aiBase';
 import { gradeCard, renameLinks } from '../domain/kb';
-import type { CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
+import type { Ai, AiChat, AiMessage, AiProvider, CardGrade, KbBookmark, KbCard, KbMaterial, KbNote, KbQuote, Admission, AppData, Award, ImportedText, QuranBookmark, Spirit, SpiritGoal, SpiritMaterial, CatalogSubject, CoachNote, Grading, Habit, JournalEntry, LifeNote, SleepEntry, TrainingEntry, DayTemplate, Goal, Holiday, ISODate, MonthItem, Profile, ScheduleEvent, Settings, Study, Task, TaskStatus, GoalState, Milestone, Metric, Review, Dev, DevProject, Skill, Grant } from '../domain/types';
 
 /** Saving or deleting one record of the study centre, whichever list it lives in. */
 type StudySave = { [K in StudyList]: { type: 'study/save'; list: K; item: Study[K][number] } }[StudyList];
@@ -36,6 +37,16 @@ export type Action =
   | { type: 'dev/add'; list: 'skills'; items: Skill[] }
   | { type: 'dev/delete'; list: 'projects' | 'skills' | 'grants'; id: string }
   | { type: 'dev/github'; patch: Partial<Dev['github']> }
+  /** Changes the assistant's own settings; conversations and providers have their own actions. */
+  | { type: 'ai/settings'; patch: Partial<Pick<Ai, 'enabled' | 'activeId' | 'mode' | 'parts' | 'sensitiveConsent' | 'hotkey'>> }
+  | { type: 'ai/provider'; provider: AiProvider }
+  | { type: 'ai/providerDelete'; id: string }
+  /** Saves a conversation as it is now; the newest conversations are kept. */
+  | { type: 'ai/chat'; chat: AiChat }
+  /** Adds a message to a conversation, or replaces the message with the same id. */
+  | { type: 'ai/message'; chatId: string; message: AiMessage }
+  | { type: 'ai/chatDelete'; id: string }
+  | { type: 'ai/chatsClear' }
   | { type: 'kb/save'; list: 'materials'; item: KbMaterial }
   | { type: 'kb/save'; list: 'notes'; item: KbNote }
   | { type: 'kb/save'; list: 'cards'; item: KbCard }
@@ -199,6 +210,37 @@ export function reduce(data: AppData, action: Action, today: ISODate): AppData {
       const tasks = action.list === 'projects' ? data.tasks.map((t) => (t.projectId === action.id ? { ...t, projectId: null } : t)) : data.tasks;
       return { ...data, dev, tasks };
     }
+    case 'ai/settings':
+      return { ...data, ai: { ...data.ai, ...action.patch } };
+    case 'ai/provider': {
+      const known = data.ai.providers.some((p) => p.id === action.provider.id);
+      const providers = known ? data.ai.providers.map((p) => (p.id === action.provider.id ? action.provider : p)) : [...data.ai.providers, action.provider].slice(0, 12);
+      return { ...data, ai: { ...data.ai, providers, activeId: data.ai.activeId ?? action.provider.id } };
+    }
+    case 'ai/providerDelete': {
+      const providers = data.ai.providers.filter((p) => p.id !== action.id);
+      // Conversations stay readable; they only forget which provider answered.
+      const chats = data.ai.chats.map((c) => (c.providerId === action.id ? { ...c, providerId: null } : c));
+      return { ...data, ai: { ...data.ai, providers, chats, activeId: data.ai.activeId === action.id ? (providers[0]?.id ?? null) : data.ai.activeId } };
+    }
+    case 'ai/chat': {
+      const others = data.ai.chats.filter((c) => c.id !== action.chat.id);
+      const chat = { ...action.chat, messages: action.chat.messages.slice(-AI_LIMITS.messages) };
+      return { ...data, ai: { ...data.ai, chats: [chat, ...others].slice(0, AI_LIMITS.chats) } };
+    }
+    case 'ai/message': {
+      const chats = data.ai.chats.map((c) => {
+        if (c.id !== action.chatId) return c;
+        const known = c.messages.some((m) => m.id === action.message.id);
+        const messages = known ? c.messages.map((m) => (m.id === action.message.id ? action.message : m)) : [...c.messages, action.message];
+        return { ...c, messages: messages.slice(-AI_LIMITS.messages) };
+      });
+      return { ...data, ai: { ...data.ai, chats } };
+    }
+    case 'ai/chatDelete':
+      return { ...data, ai: { ...data.ai, chats: data.ai.chats.filter((c) => c.id !== action.id) } };
+    case 'ai/chatsClear':
+      return { ...data, ai: { ...data.ai, chats: [] } };
     case 'kb/save': {
       const items = data.kb[action.list] as { id: string }[];
       const old = items.find((x) => x.id === action.item.id);

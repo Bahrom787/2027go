@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { useState } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END } from '../domain/dates';
 import { habitsOn } from '../domain/habits';
@@ -200,6 +201,7 @@ export function DayView() {
       <button type="button" className="button add" onClick={() => setForm({ task: null })}>
         <Icon name="plus" size={18} /> {t('day.addTask')}
       </button>
+      <div className="actions"><AskAi label="ai.ask.day" draft={() => ({ mode: 'planner', prompt: t('ai.prompt.day', { date: i18n.date(date, { day: 'numeric', month: 'long', weekday: 'long' }) }) })} /></div>
 
       {form && <TaskForm task={form.task} date={date} onClose={() => setForm(null)} />}
     </section>

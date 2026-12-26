@@ -8,7 +8,11 @@ import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
 import { isTime } from '../domain/time';
 import { files } from '../storage/db';
+import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
+import { AutoBackupPanel } from './AutoBackupPanel';
+import { clearKeys } from '../integrations/aiStore';
+import { disableAuto } from '../storage/autobackup';
 import { download, downloadBlob } from './download';
 import { buildFullBackup, openBackup, restoreFiles, type BackupFile } from '../storage/archive';
 import { canEncrypt, encryptFile, PASSWORD_MIN } from '../storage/crypto';
@@ -381,6 +385,8 @@ export function SettingsView() {
 
       <IntegrationSettings />
 
+      <AiSettings />
+
       <section className="panel">
         <h2>{t('settings.data')}</h2>
         <p>{t('settings.privacy')}</p>
@@ -449,6 +455,7 @@ export function SettingsView() {
             </div>
           </form>
         )}
+        <AutoBackupPanel />
         {snapshot && (
           <div className="stack sub-form">
             <p className="hint">{t('bk.snapshot', { version: snapshot.version, date: i18n.date(todayISO(new Date(snapshot.savedAt), settings.timeZone), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
@@ -502,6 +509,8 @@ export function SettingsView() {
                 onClick={() => {
                   void files.clear();
                   void clearGithub();
+                  void clearKeys();
+                  void disableAuto();
                   dispatch({ type: 'data/erase' });
                   setLimit('180');
                   setReserve('180');

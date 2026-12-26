@@ -173,5 +173,28 @@ test('every main screen passes the WCAG 2.1 A and AA checks, in light and dark t
   await pick(app, /^Карточки$/);
   await check('kb: cards, dark');
 
+  // The assistant and the automatic copies, switched on: their settings and the assistant's panel, in both themes.
+  await openView(app, 'Настройки');
+  const ai = app.locator('section.panel', { has: app.getByRole('heading', { name: 'ИИ-помощник', level: 2 }) });
+  await ai.getByLabel('Включить ИИ-помощника').check();
+  await ai.getByLabel('Где работает модель').selectOption('openrouter');
+  await ai.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await ai.getByLabel('Адрес (Base URL)').fill('https://llm.example.org/v1');
+  await ai.getByLabel('Адрес (Base URL)').blur();
+  await app.getByRole('button', { name: 'Настроить автоматические копии' }).click();
+  await check('settings: assistant and copies, dark');
+  await app.getByRole('button', { name: 'ИИ-помощник' }).click();
+  const assistant = app.getByRole('dialog', { name: 'ИИ-помощник' });
+  await assistant.getByRole('button', { name: 'Показать, что будет отправлено' }).click();
+  await check('assistant, dark');
+  await assistant.getByRole('button', { name: 'История' }).click();
+  await check('assistant: history, dark');
+  await app.keyboard.press('Escape');
+  await pick(app, /^Светлая$/);
+  await check('settings: assistant and copies, light');
+  await app.getByRole('button', { name: 'ИИ-помощник' }).click();
+  await assistant.getByRole('button', { name: 'Показать, что будет отправлено' }).click();
+  await check('assistant, light');
+
   expect(found).toEqual({});
 });

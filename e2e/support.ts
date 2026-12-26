@@ -8,6 +8,13 @@ export const NOW = new Date('2027-01-04T10:00:00+05:00');
  * or asks for anything outside the app itself: no hidden network requests.
  */
 const githubAllowed = new WeakSet<Page>();
+/** Addresses of model servers a scenario started or answers for; the assistant may ask them, and only them. */
+const modelsAllowed = new WeakMap<Page, string[]>();
+
+/** Lets the page of a scenario talk to a stand-in model server at this origin. */
+export function allowModel(page: Page, origin: string) {
+  modelsAllowed.set(page, [...(modelsAllowed.get(page) ?? []), origin]);
+}
 
 export interface GithubCall {
   method: string;
@@ -43,6 +50,8 @@ export const test = base.extend<{ app: Page }>({
     page.on('console', (message) => {
       // The browser itself logs an error for every answer of GitHub that is not a success; scenarios that play such answers expect them.
       if (message.type() === 'error' && githubAllowed.has(page) && message.location().url.startsWith('https://api.github.com/')) return;
+      // The same goes for a model server that refuses or is not there: the scenario is about how the app takes it.
+      if (message.type() === 'error' && (modelsAllowed.get(page) ?? []).some((origin) => message.location().url.startsWith(origin))) return;
       if (message.type() === 'error') problems.push(`console: ${message.text().slice(0, 200)}`);
     });
     page.on('pageerror', (error) => problems.push(`page error: ${String(error).slice(0, 200)}`));
@@ -50,11 +59,14 @@ export const test = base.extend<{ app: Page }>({
       const url = request.url();
       // GitHub is the one outside address the app may ask, and only in scenarios that switch the integration on and answer for it.
       if (githubAllowed.has(page) && url.startsWith('https://api.github.com/')) return;
+      if ((modelsAllowed.get(page) ?? []).some((origin) => url.startsWith(`${origin}/`))) return;
       if (!url.startsWith(baseURL!) && !url.startsWith('blob:') && !url.startsWith('data:')) problems.push(`outside request: ${url.slice(0, 120)}`);
     });
     page.on('requestfailed', (request) => {
       // A reload or a move to another address cancels what the old page was still loading; that is not a failure of the app.
       if (request.failure()?.errorText === 'net::ERR_ABORTED') return;
+      // A model server that is switched off is a case the app must take calmly; scenarios about it expect the failure.
+      if ((modelsAllowed.get(page) ?? []).some((origin) => request.url().startsWith(`${origin}/`))) return;
       problems.push(`failed request: ${request.url().slice(0, 160)}`);
     });
     await page.clock.install({ time: NOW });

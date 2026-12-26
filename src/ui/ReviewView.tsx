@@ -1,3 +1,5 @@
+import { reportText } from '../domain/ai';
+import { AskAi } from './AskAi';
 import { useEffect, useState, type ReactNode } from 'react';
 import { clampToYear, monthOf } from '../domain/dates';
 import { periodOf, reviewFacts, reviewId, shiftPeriod, type Period, type ReviewKind } from '../domain/review';
@@ -196,6 +198,7 @@ export function ReviewView() {
           {message && <p className="notice" role="status">{message}</p>}
         </form>
         <p className="hint">{t('rv.private')}</p>
+        {facts.hasData && <div className="actions"><AskAi label="ai.ask.review" draft={() => ({ mode: 'analyst', prompt: t('ai.prompt.review', { period: title(period) }), document: { title: t('ai.doc.review', { period: title(period) }), text: reportText(facts) } })} /></div>}
       </Block>
 
       {data.reviews.length > 0 && (

@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { useState, type FormEvent } from 'react';
 import { clampToYear, isInYear, isValidISO, YEAR_END, YEAR_START } from '../domain/dates';
 import { newId } from '../domain/defaults';
@@ -132,6 +133,7 @@ export function GoalDetails({ goal }: { goal: Goal }) {
 
   return (
     <div className="goal-details">
+      <div className="actions"><AskAi label="ai.ask.goal" draft={() => ({ mode: 'analyst', prompt: t('ai.prompt.goal', { title: goal.title }) })} /></div>
       <section>
         <h3>{t('ms.heading')}</h3>
         {goal.milestones.length === 0 && !milestoneForm && <p className="muted">{t('ms.empty')}</p>}

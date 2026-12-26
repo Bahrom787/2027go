@@ -14,7 +14,26 @@ const CACHE = `${PREFIX}${VERSION}`;
 
 self.addEventListener('install', (event) => {
   // Every file is fetched afresh; if one fails, nothing is kept and the old version stays in charge.
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })))));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        await Promise.all(
+          ASSETS.map(async (url) => {
+            const response = await fetch(new Request(url, { cache: 'reload' }));
+            if (!response.ok) throw new Error(`${url}: ${response.status}`);
+            // Some hosts answer a file's own address with a redirect (Cloudflare Pages sends /index.html to /).
+            // A browser refuses to open a page from an answer that was redirected, so a plain copy of it is kept.
+            const plain = response.redirected ? new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers }) : response;
+            await cache.put(url, plain);
+          }),
+        );
+      } catch (error) {
+        await caches.delete(CACHE);
+        throw error;
+      }
+    })(),
+  );
 });
 
 self.addEventListener('activate', (event) => {
