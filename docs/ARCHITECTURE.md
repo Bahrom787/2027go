@@ -228,6 +228,13 @@
 - Сервер: `DELETE /api/sync/history` удаляет все версии, кроме последней.
 - Платформы и экосистема — [PLATFORMS.md](PLATFORMS.md), [ECOSYSTEM.md](ECOSYSTEM.md); выпуск — [RELEASE.md](RELEASE.md).
 
+## Кандидат 1.0.0-rc.1
+
+- `Study.exams: Exam[]` (версия данных 19): проверка в `studyFrom`, слияние по записям, копии; `domain/exams.ts`
+  (`examsOn`, `examsBetween`, `upcomingExams`); показ — `ui/ExamList.tsx`, редактор — `ui/ExamsBlock.tsx`, точка
+  в `ui/DayCell.tsx`; напоминания `exam` и `examTomorrow` в `domain/reminders.ts`; VEVENT с `CATEGORIES:EXAM` в ICS.
+- Виджеты `mood` и `achievements` в `ui/HomeView.tsx`; достижения берутся из `domain/tools.ts` `achievements`.
+
 ## Решения по рекомендованному стеку
 
 React, TypeScript, Vite, Vitest и React Testing Library используются. Остальное подключается тогда,

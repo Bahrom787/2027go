@@ -13,6 +13,7 @@ describe('synthetic test data', () => {
     expect(checked.life.habits).toHaveLength(2);
     expect(checked.kb.materials).toHaveLength(25);
     expect(checked.events).toHaveLength(3);
+    expect(checked.study.exams).toHaveLength(2);
     expect(importData(exportData(checked)).tasks).toHaveLength(checked.tasks.length);
     // Nothing personal: no profile, and every record is one of the invented ones above.
     expect(checked.profile).toBeNull();
