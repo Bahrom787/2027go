@@ -61,7 +61,7 @@ describe('storage', () => {
   });
 
   it('is stable: checking data of any version twice changes nothing, so a restart never alters what was stored', () => {
-    const states = [version2(), { ...version2(), version: 1 }, sample(), { ...sample(), version: 16 }, { ...sample(), version: 17 }];
+    const states = [version2(), { ...version2(), version: 1 }, sample(), { ...sample(), version: 16 }, { ...sample(), version: 17 }, { ...sample(), version: 18 }];
     for (const state of states) {
       const once = sanitize(JSON.parse(JSON.stringify(state)));
       expect(once.version).toBe(19);

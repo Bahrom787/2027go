@@ -57,7 +57,7 @@ npm run dev
 
 3. Откройте в браузере адрес, который покажет команда.
 
-Самая свежая версия до слияния лежит в ветке этапа: после `cd 2027go` выполните `git checkout stage-11-release`.
+Кандидат 1.0.0-rc.1 до слияния лежит в своей ветке: после `cd 2027go` выполните `git checkout release-1.0.0-rc.1`.
 
 ### Ежедневное использование
 
@@ -115,7 +115,9 @@ docs          техническое задание, матрица требов
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
 - [**Запуск с 1 января: пошаговая инструкция**](docs/LAUNCH.md), [подробности размещения](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
+- [**Быстрый старт: Cloudflare и три устройства за 10 шагов**](docs/QUICKSTART.md)
 - [**Установка на компьютер, телефон и планшет**](docs/INSTALL.md), [выпуск версии 1.0.0 и обслуживание](docs/RELEASE.md)
+- [Кандидат 1.0.0-rc.1: что входит и что отложено](docs/RELEASE_SCOPE.md), [аудит кандидата](docs/AUDIT_RC.md)
 - [Итоговый аудит этапов 1–11](docs/AUDIT_FINAL.md), [платформы и нативные приложения](docs/PLATFORMS.md), [экосистема и форматы обмена](docs/ECOSYSTEM.md)
 - [Чек-лист ручного тестирования на устройствах](docs/MANUAL_TEST_CHECKLIST.md) и [выдуманные тестовые данные](docs/test-data/2027-test-data.json)
 - [Источники встроенных материалов](docs/CONTENT_SOURCES.md)
