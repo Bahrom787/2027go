@@ -28,6 +28,7 @@ import { DayCell } from './DayCell';
 import { taskTitle } from './taskTitle';
 import { Icon } from './Icon';
 import { useDropDrag } from './useDropDrag';
+import { useJournal } from './vault';
 const PlansChanged = lazy(() => import('./PlansChanged').then((m) => ({ default: m.PlansChanged })));
 const CarryOverDialog = lazy(() => import('./PlansChanged').then((m) => ({ default: m.CarryOverDialog })));
 
@@ -102,10 +103,12 @@ function RecoveryHint({ onLighten }: { onLighten: () => void }) {
   const { data, today, i18n } = useStore();
   const { t } = i18n;
   const [hidden, setHidden] = useState<string | null>(null);
+  // Encrypted energy marks count only while they are open on this device.
+  const { journal } = useJournal();
   useEffect(() => {
     void local.get<string>('recovery-hint').then((day) => setHidden(day ?? ''));
   }, []);
-  const signal = fatigueSignal(data, today);
+  const signal = fatigueSignal({ ...data, life: { ...data.life, journal } }, today);
   if (!signal || hidden === null || hidden === today) return null;
   return (
     <section className="panel recovery-hint" aria-label={t('rec.title')}>
@@ -125,7 +128,8 @@ function RecoveryHint({ onLighten }: { onLighten: () => void }) {
 function MoodTile() {
   const { data, today, i18n, go, setLifeTab } = useStore();
   const { t } = i18n;
-  const byDate = new Map(data.life.journal.map((j) => [j.date, j]));
+  const { journal, locked } = useJournal();
+  const byDate = new Map(journal.map((j) => [j.date, j]));
   const week = weekDays(clampToYear(today), data.settings.weekStart).filter(isInYear);
   const open = () => { setLifeTab('feeling'); go('life'); };
   return (
@@ -136,6 +140,8 @@ function MoodTile() {
       </header>
       {!data.life.showStats ? (
         <p className="muted">{t('home.moodOff')}</p>
+      ) : locked ? (
+        <p className="muted">{t('home.moodLocked')}</p>
       ) : week.every((d) => !byDate.get(d)?.mood && !byDate.get(d)?.energy) ? (
         <p className="muted">{t('home.moodNone')}</p>
       ) : (

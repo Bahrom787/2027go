@@ -115,6 +115,7 @@ docs          техническое задание, матрица требов
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
 - [**Запуск с 1 января: пошаговая инструкция**](docs/LAUNCH.md), [подробности размещения](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
+- [**Тестовая среда кандидата 1.0.0-rc.1 на Cloudflare**](docs/RC_DEPLOY.md)
 - [**Быстрый старт: Cloudflare и три устройства за 10 шагов**](docs/QUICKSTART.md)
 - [**Установка на компьютер, телефон и планшет**](docs/INSTALL.md), [выпуск версии 1.0.0 и обслуживание](docs/RELEASE.md)
 - [Кандидат 1.0.0-rc.1: что входит и что отложено](docs/RELEASE_SCOPE.md), [аудит кандидата](docs/AUDIT_RC.md)

@@ -6,6 +6,7 @@ import { KB_LIMITS, MATERIAL_KINDS, MATERIAL_STATES } from '../domain/kb';
 import { periodOf, reviewId } from '../domain/review';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
+import { SEALED } from '../domain/vault';
 import type {
   Accent, Admission, Ai, AiMessage, AiPart, AnalyticsWidget, AppData, ReviewSnapshot, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, ToolArea, Tools, Unplaced, Weekday, WidgetConfig, Look, NavView, Vault,
@@ -652,7 +653,11 @@ export function lifeFrom(raw: unknown): Life {
     marks: Object.fromEntries(Object.entries(marks).filter(([, days]) => days.length > 0)),
     journal: records(r.journal)
       .filter((x) => isValidISO(x.date))
-      .map((x) => ({ id: str(x.id), date: x.date as ISODate, mood: level(x.mood), energy: level(x.energy), stress: str(x.stress), good: str(x.good), gratitude: str(x.gratitude), text: str(x.text) })),
+      .map((x) => {
+        // Encrypted marks (under the password protection) replace the two numbers; anything else in their place is dropped.
+        const sealed = typeof x.marks === 'string' && x.marks.startsWith(SEALED) && x.marks.length <= 1000 ? x.marks : null;
+        return { id: str(x.id), date: x.date as ISODate, mood: sealed ? null : level(x.mood), energy: sealed ? null : level(x.energy), ...(sealed ? { marks: sealed } : {}), stress: str(x.stress), good: str(x.good), gratitude: str(x.gratitude), text: str(x.text) };
+      }),
     sleep: list(r.sleep)
       .filter(isRec)
       .filter((x) => isValidISO(x.date) && isTime(x.bed) && isTime(x.wake) && !nights.has(x.date as string) && nights.add(x.date as string))

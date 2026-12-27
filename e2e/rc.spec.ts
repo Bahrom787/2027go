@@ -61,6 +61,77 @@ test('mood and achievements widgets show only marks and titles, follow the wellb
   await expect(achievements).toHaveCount(0);
 });
 
+test('under the password protection mood and energy marks are encrypted on the device, not only hidden', async ({ app }) => {
+  const PASSWORD = 'тестовый пароль 2027';
+  const vault = app.locator('section[aria-labelledby="vault-title"]');
+  const mood = app.locator('.tile', { has: app.getByRole('heading', { name: 'Настроение и силы' }) });
+  const hint = app.getByRole('region', { name: 'Восстановление' });
+  const journalOf = async () => (JSON.parse(await stored(app)) as { life: { journal: Record<string, unknown>[] } }).life.journal;
+  await skip(app);
+  await mood.getByRole('button', { name: 'Записать' }).click();
+  await app.getByLabel('Настроение', { exact: true }).selectOption('4');
+  await app.getByLabel('Силы', { exact: true }).selectOption('2');
+  await app.getByRole('button', { name: 'Сохранить запись' }).click();
+  await saved(app);
+  expect((await journalOf())[0]).toMatchObject({ mood: 4, energy: 2 });
+
+  await openView(app, 'Настройки');
+  await vault.getByLabel('Новый пароль').fill(PASSWORD);
+  await vault.getByLabel('Пароль ещё раз').fill(PASSWORD);
+  await vault.getByRole('checkbox', { name: /забытый пароль восстановить нельзя/ }).check();
+  await vault.getByRole('button', { name: 'Включить защиту' }).click();
+  await expect(vault.getByRole('status').filter({ hasText: 'Защита включена' })).toBeVisible();
+  await saved(app);
+  // On the device the marks are one encrypted text; the numbers are gone from the stored data.
+  const sealed = (await journalOf())[0]!;
+  expect(sealed).toMatchObject({ mood: null, energy: null });
+  expect(String(sealed.marks)).toMatch(/^enc1:/);
+  expect(await stored(app)).not.toMatch(/"mood":4|"energy":2/);
+  await expect(vault).toContainText('отметки настроения и сил');
+
+  // Unlocked on this device: the widget and the tiredness hint still work.
+  await openView(app, 'Главная');
+  await expect(mood.locator('li[aria-label*="настроение 4 из 5, силы 2 из 5"]')).toHaveCount(1);
+  await expect(hint).toBeVisible();
+  // Locked: the widget says the marks are encrypted, and nothing is read from them.
+  await openView(app, 'Настройки');
+  await vault.getByRole('button', { name: 'Закрыть записи сейчас' }).click();
+  await openView(app, 'Главная');
+  await expect(mood).toContainText('Отметки зашифрованы паролем защиты');
+  await expect(mood.locator('li')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+  // After a reload the key is gone as well.
+  await app.reload();
+  await expect(mood).toContainText('Отметки зашифрованы паролем защиты');
+
+  // The password opens them; a changed mark is saved encrypted again.
+  await mood.getByRole('button', { name: 'Записать' }).click();
+  const main = app.locator('main');
+  await main.getByLabel('Пароль защиты').fill(PASSWORD);
+  await main.getByRole('button', { name: 'Открыть' }).click();
+  await expect(app.getByLabel('Настроение', { exact: true })).toHaveValue('4');
+  await expect(app.getByLabel('Силы', { exact: true })).toHaveValue('2');
+  await app.getByLabel('Настроение', { exact: true }).selectOption('5');
+  await app.getByRole('button', { name: 'Сохранить запись' }).click();
+  await saved(app);
+  const resealed = (await journalOf())[0]!;
+  expect(resealed).toMatchObject({ mood: null, energy: null });
+  expect(resealed.marks).not.toBe(sealed.marks);
+  expect(await stored(app)).not.toMatch(/"mood":5/);
+  await openView(app, 'Главная');
+  await expect(mood.locator('li[aria-label*="настроение 5 из 5, силы 2 из 5"]')).toHaveCount(1);
+
+  // Removing the protection gives the numbers back.
+  await openView(app, 'Настройки');
+  await vault.getByRole('button', { name: 'Снять защиту' }).click();
+  await vault.getByRole('button', { name: 'Расшифровать и снять защиту' }).click();
+  await expect(vault.getByRole('status').filter({ hasText: 'Защита снята' })).toBeVisible();
+  await saved(app);
+  const open = (await journalOf())[0]!;
+  expect(open).toMatchObject({ mood: 5, energy: 2 });
+  expect(open.marks).toBeUndefined();
+});
+
 test('an exam date shows in the study centre, on its day, as a dot in the month and year, in the agenda and the deadlines', async ({ app }) => {
   await skip(app);
   await addExam(app, 'SAT весенний', '2027-01-20', '08:00');

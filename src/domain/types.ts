@@ -578,6 +578,11 @@ export interface JournalEntry {
   date: ISODate;
   mood: Level | null;
   energy: Level | null;
+  /**
+   * Under the password protection the mood and energy marks are kept here, encrypted (`enc1:…`), and `mood` and
+   * `energy` are null. Without the protection this is absent and the marks are the two fields above.
+   */
+  marks?: string;
   stress: string;
   good: string;
   gratitude: string;

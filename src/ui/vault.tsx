@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { hasPlainText, isSealed, pairsFor, protectedOf } from '../domain/vault';
+import type { JournalEntry } from '../domain/types';
+import { hasPlainText, isSealed, marksLocked, marksText, openMarks, pairsFor, protectedOf, withMarks } from '../domain/vault';
 import { useStore } from '../state/store';
 import { currentKey, isUnlocked, keyOf, lockVault, openAll, opened, rememberKey, sealText, subscribeVault, vaultVersion } from '../storage/vault';
 import { Field } from './controls';
@@ -19,6 +20,11 @@ export function useVault() {
     seal: async (text: string) => {
       const key = currentKey(vault);
       return key ? sealText(key, text) : text;
+    },
+    /** Encrypts the mood and energy marks of an entry before saving it, the same way. */
+    sealMarks: async (entry: JournalEntry) => {
+      const key = currentKey(vault);
+      return key ? withMarks(entry, await sealText(key, marksText(entry))) : entry;
     },
     unlock: async (password: string) => {
       if (!vault) return false;
@@ -40,6 +46,18 @@ export function useOpenTexts(texts: string[]): boolean {
     if (unlocked && sealed.length > 0) void openAll(sealed);
   }, [unlocked, key]);
   return sealed.every((text) => opened(text) !== undefined);
+}
+
+/**
+ * The wellbeing journal as screens use it: marks opened while the device is unlocked. `locked` is true while some
+ * marks stay encrypted here (the protection is locked, or they are still being opened): screens then say so instead
+ * of showing them as missing.
+ */
+export function useJournal(): { journal: JournalEntry[]; locked: boolean } {
+  const { data } = useStore();
+  const { read } = useVault();
+  useOpenTexts(data.life.journal.map((e) => e.marks ?? ''));
+  return { journal: data.life.journal.map((e) => openMarks(e, read)), locked: marksLocked(data.life.journal, read) };
 }
 
 /**

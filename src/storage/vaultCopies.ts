@@ -1,5 +1,5 @@
-import { SEALED } from '../domain/vault';
-import type { Vault } from '../domain/types';
+import { marksText, SEALED } from '../domain/vault';
+import type { JournalEntry, Vault } from '../domain/types';
 import { decryptWithKey, encryptWithKey, sealedParams } from './crypto';
 import { files, LEGACY_COPIES, legacyCopy, readSnapshot, writeSnapshot } from './db';
 import { loadAuto } from './autobackup';
@@ -18,6 +18,7 @@ import { sealText } from './vault';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
+// The mood and energy marks of the journal are handled after the texts (see sealRaw).
 const FIELDS: [string, string, string[]][] = [
   ['tools', 'diary', ['title', 'text']],
   ['tools', 'capsules', ['text']],
@@ -39,6 +40,17 @@ export async function sealRaw(data: unknown, seal: (text: string) => Promise<str
         const text = item[field];
         if (typeof text === 'string' && text !== '' && !text.startsWith(SEALED)) {
           item[field] = await seal(text);
+          changed += 1;
+        }
+      }
+      // Mood and energy marks of a wellbeing entry: both numbers go into one encrypted text, as in the live data.
+      if (list === 'journal' && typeof item.id === 'string' && !(typeof item.marks === 'string' && item.marks.startsWith(SEALED))) {
+        const mood = typeof item.mood === 'number' ? item.mood : null;
+        const energy = typeof item.energy === 'number' ? item.energy : null;
+        if (mood !== null || energy !== null) {
+          item.marks = await seal(marksText({ id: item.id, mood, energy } as JournalEntry));
+          item.mood = null;
+          item.energy = null;
           changed += 1;
         }
       }
