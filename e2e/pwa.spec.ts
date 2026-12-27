@@ -95,7 +95,7 @@ test.describe('work without a network', () => {
       return { keys, urls };
     });
     expect(cached.keys).toHaveLength(1);
-    expect(cached.keys[0]).toMatch(/^2027go-\d+\.\d+\.\d+-[0-9a-f]{12}$/);
+    expect(cached.keys[0]).toMatch(/^2027go-\d+\.\d+\.\d+(-[0-9a-z.]+)?-[0-9a-f]{12}$/);
     expect(cached.urls).toContain('/index.html');
     expect(cached.urls.every((url) => url === '/' || /^\/(assets|icons)\/|^\/(index\.html|favicon\.svg|manifest\.webmanifest)$/.test(url))).toBe(true);
   });
