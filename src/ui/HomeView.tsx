@@ -17,6 +17,7 @@ import { isActive, milestonesDue } from '../domain/goals';
 import { useBackupAge } from './backup';
 import { periodOf, reviewFacts } from '../domain/review';
 import { ExamList } from './ExamList';
+import { achievements } from '../domain/tools';
 import { upcomingExams } from '../domain/exams';
 import { HabitList } from './HabitList';
 import { PrayerList } from './PrayerList';
@@ -157,11 +158,11 @@ function MoodTile() {
   );
 }
 
-/** The latest achievements the person wrote down, and how many this year. No scores, no comparison. */
+/** The latest achievements — written down by the person or reached goals and stages — and how many. No scores. */
 function AchievementsTile() {
   const { data, i18n, openTools } = useStore();
   const { t } = i18n;
-  const list = [...data.tools.achievements].sort((a, b) => b.date.localeCompare(a.date));
+  const list = achievements(data).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   return (
     <div className="tile-inner">
       <header>
@@ -175,9 +176,9 @@ function AchievementsTile() {
           <p>{t('home.achCount', { n: list.length })}</p>
           <ul className="rows">
             {list.slice(0, 3).map((a) => (
-              <li key={a.id}>
+              <li key={a.key}>
                 <span className="grow">{a.title}</span>
-                <span className="muted">{i18n.date(a.date, { day: 'numeric', month: 'short' })}</span>
+                {a.date && <span className="muted">{i18n.date(a.date, { day: 'numeric', month: 'short' })}</span>}
               </li>
             ))}
           </ul>

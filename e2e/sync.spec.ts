@@ -210,3 +210,84 @@ test('two devices: records travel both ways, wait without a network, conflicts a
     await server.close();
   }
 });
+
+test('computer, laptop and phone: one private vault, records from each reach all, protected entries open with one password, a reinstalled phone gets everything back', async ({ browser }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'the devices set their own screens');
+  test.setTimeout(240_000);
+  const server = await serveWithSync();
+  const pc = await openDevice(browser, server.url, { width: 1920, height: 1080 });
+  const laptop = await openDevice(browser, server.url, { width: 1366, height: 768 });
+  let phone = await openDevice(browser, server.url, { width: 390, height: 844 });
+  const join = async (page: Page, name: string, code: string) => {
+    await go(page, 'Настройки');
+    const p = panel(page);
+    await p.getByRole('button', { name: 'Подключить это устройство' }).click();
+    await p.getByLabel('Название устройства').fill(name);
+    await p.getByLabel('Код синхронизации').fill(code);
+    await p.getByLabel('Парольная фраза').fill(PASS);
+    await p.getByRole('button', { name: 'Подключить и синхронизировать' }).click();
+    await expect(p.getByRole('status').last()).toHaveText('Синхронизация включена.');
+  };
+  try {
+    await addTask(pc.page, 'С компьютера');
+    await go(pc.page, 'Настройки');
+    const first = panel(pc.page);
+    await first.getByRole('button', { name: 'Создать хранилище' }).click();
+    await first.getByLabel('Название устройства').fill('ПК');
+    await first.getByLabel('Парольная фраза', { exact: true }).fill(PASS);
+    await first.getByLabel('Парольная фраза ещё раз').fill(PASS);
+    await first.getByLabel('Код установки').fill('setup-code-for-tests');
+    await first.getByRole('button', { name: 'Создать и включить синхронизацию' }).click();
+    await expect(first.getByRole('status').last()).toHaveText('Синхронизация включена.');
+    await first.getByRole('button', { name: 'Показать код синхронизации' }).click();
+    const code = (await first.locator('.sync-code').textContent())!;
+    await join(laptop.page, 'Ноутбук', code);
+    await join(phone.page, 'Телефон', code);
+
+    await addTask(laptop.page, 'С ноутбука');
+    await addTask(phone.page, 'С телефона');
+    for (const device of [laptop, phone, pc, laptop, phone]) await syncNow(device.page);
+    for (const device of [pc, laptop, phone]) {
+      await go(device.page, 'Задачи');
+      for (const title of ['С компьютера', 'С ноутбука', 'С телефона']) await expect(device.page.locator('.task-card', { hasText: title })).toBeVisible();
+    }
+
+    // Protection on the computer: the laptop opens the same diary with the same password.
+    await go(pc.page, 'Инструменты');
+    await pc.page.locator('.segmented label').filter({ hasText: /^Дневник$/ }).click();
+    const entry = pc.page.locator('.study-block', { has: pc.page.getByRole('heading', { name: 'Новая запись', exact: true }) });
+    await entry.getByLabel('Текст').fill('Запись только для меня');
+    await entry.getByRole('button', { name: 'Сохранить' }).click();
+    await go(pc.page, 'Настройки');
+    const vault = pc.page.locator('section[aria-labelledby="vault-title"]');
+    await vault.getByLabel('Новый пароль').fill('пароль записей 2027');
+    await vault.getByLabel('Пароль ещё раз').fill('пароль записей 2027');
+    await vault.getByRole('checkbox', { name: /забытый пароль восстановить нельзя/ }).check();
+    await vault.getByRole('button', { name: 'Включить защиту' }).click();
+    await expect(vault.getByRole('status').filter({ hasText: 'Защита включена' })).toBeVisible();
+    await syncNow(pc.page);
+    if (server.db) for (const row of server.db.raw.prepare('SELECT body FROM revisions').all() as { body: Uint8Array }[]) expect(Buffer.from(row.body).toString('utf8')).not.toContain('Запись только');
+    // Older versions on the server can go.
+    await panel(pc.page).getByRole('button', { name: 'Предыдущие версии' }).click();
+    await panel(pc.page).getByRole('button', { name: 'Удалить старые версии' }).click();
+    await panel(pc.page).getByRole('button', { name: 'Удалить старые версии' }).last().click();
+    await expect(panel(pc.page).getByRole('status').last()).toHaveText('Старые версии на сервере удалены.');
+    await syncNow(laptop.page);
+    await go(laptop.page, 'Инструменты');
+    await laptop.page.locator('.segmented label').filter({ hasText: /^Дневник$/ }).click();
+    await laptop.page.locator('main').getByLabel('Пароль защиты').fill('пароль записей 2027');
+    await laptop.page.locator('main').getByRole('button', { name: 'Открыть' }).click();
+    await expect(laptop.page.locator('main')).toContainText('Запись только для меня');
+
+    // The phone is reinstalled: its storage is gone. Joining again brings every record back.
+    await phone.context.close();
+    phone = await openDevice(browser, server.url, { width: 390, height: 844 });
+    await join(phone.page, 'Телефон после переустановки', code);
+    await go(phone.page, 'Задачи');
+    for (const title of ['С компьютера', 'С ноутбука', 'С телефона']) await expect(phone.page.locator('.task-card', { hasText: title })).toBeVisible();
+    for (const device of [pc, laptop, phone]) expect(device.problems).toEqual([]);
+  } finally {
+    await Promise.all([pc.context.close(), laptop.context.close(), phone.context.close().catch(() => undefined)]);
+    await server.close();
+  }
+});
