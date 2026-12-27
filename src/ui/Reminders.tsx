@@ -57,7 +57,7 @@ export function Reminders() {
     if (due.length === 0) return;
     const titleOf = (r: Reminder) => (r.kind === 'prayer' ? t(`pray.${r.title}` as Key) : r.title);
     const text = (r: Reminder) =>
-      r.kind === 'windDown' ? t('remind.windDown') : r.kind === 'deadline' ? t('remind.deadline', { title: r.title }) : r.kind === 'review' ? t(r.title === 'month' ? 'remind.review.month' : 'remind.review.week') : r.start > minute ? t('remind.in', { title: titleOf(r), time: i18n.duration(r.start - minute) }) : t('remind.now', { title: titleOf(r) });
+      r.kind === 'windDown' ? t('remind.windDown') : r.kind === 'deadline' ? t('remind.deadline', { title: r.title }) : r.kind === 'exam' ? t('remind.exam', { title: r.title }) : r.kind === 'examTomorrow' ? t('remind.examTomorrow', { title: r.title }) : r.kind === 'review' ? t(r.title === 'month' ? 'remind.review.month' : 'remind.review.week') : r.start > minute ? t('remind.in', { title: titleOf(r), time: i18n.duration(r.start - minute) }) : t('remind.now', { title: titleOf(r) });
     for (const r of due) {
       shown.current.add(r.key);
       if (notify.system && 'Notification' in window && Notification.permission === 'granted') void showSystem(text(r), r.key);

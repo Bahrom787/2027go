@@ -35,18 +35,18 @@ function damage(value: unknown, next: () => number, count: number): unknown {
 }
 
 describe('damaged stored data never crashes the app or produces invalid data', () => {
-  it('checks 300 randomly damaged copies: a valid state of version 18, stable on a second check, or set aside when the version mark is broken', () => {
+  it('checks 300 randomly damaged copies: a valid state of version 19, stable on a second check, or set aside when the version mark is broken', () => {
     const base = makeTestData();
     const next = random(2027);
     for (let round = 0; round < 300; round++) {
       const broken = damage(base, next, 1 + Math.floor(next() * 8)) as Record<string, unknown>;
       // Data whose version mark itself is broken is not trusted at all: it is set aside, never guessed at.
-      if (broken.version !== 18) {
+      if (broken.version !== 19) {
         expect(() => sanitize(broken)).toThrow('unsupported-data');
         continue;
       }
       const once = sanitize(broken);
-      expect(once.version).toBe(18);
+      expect(once.version).toBe(19);
       expect(Array.isArray(once.tasks) && Array.isArray(once.goals) && Array.isArray(once.events)).toBe(true);
       expect(sanitize(JSON.parse(JSON.stringify(once)))).toEqual(once);
     }
@@ -55,7 +55,7 @@ describe('damaged stored data never crashes the app or produces invalid data', (
   it('sets aside text that is not data instead of replacing it, and refuses a damaged backup file with a reason', () => {
     for (const text of ['', 'not json', '{"version": 18', '[]', 'null']) {
       const result = parseStored(text);
-      expect(result.data.version).toBe(18);
+      expect(result.data.version).toBe(19);
     }
     expect(parseStored('not json').unreadable).toBe('not json');
     expect(() => importData('{"app":"other"}')).toThrow();

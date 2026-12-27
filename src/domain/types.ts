@@ -210,7 +210,7 @@ export interface Unplaced {
   reason: 'overload' | 'rest';
 }
 
-export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'knowledge' | 'map' | 'thoughts';
+export type WidgetId = 'today' | 'year' | 'next' | 'notices' | 'week' | 'month' | 'deadlines' | 'study' | 'admission' | 'habits' | 'prayers' | 'review' | 'projects' | 'knowledge' | 'map' | 'thoughts' | 'mood' | 'achievements';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -408,8 +408,25 @@ export interface Study {
   essays: Essay[];
   materials: Material[];
   practice: Practice[];
+  /** Dates of exams: SAT, IELTS, school and admission exams. Shown in the calendar. */
+  exams: Exam[];
   /** The person's own list of school subjects; null while the built-in list is in use. */
   catalog: CatalogSubject[] | null;
+}
+
+export type ExamKind = 'sat' | 'ielts' | 'school' | 'admission' | 'other';
+
+/** The date of an exam, provisional until the person confirms it (a registration or an official schedule). */
+export interface Exam {
+  id: string;
+  title: string;
+  kind: ExamKind;
+  date: ISODate;
+  /** Start time HH:MM, or null when not known yet. */
+  time: string | null;
+  place: string;
+  confirmed: boolean;
+  note: string;
 }
 
 /** Whether a fact was found in an official source for the stated year of admission. */
@@ -1130,7 +1147,7 @@ export interface Vault {
 }
 
 export interface AppData {
-  version: 18;
+  version: 19;
   ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */

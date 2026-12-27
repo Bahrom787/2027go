@@ -15,7 +15,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 18;
+export const DATA_VERSION = 19;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -503,6 +503,19 @@ export function studyFrom(raw: unknown): Study {
   const topicId = (x: Rec) => (typeof x.topicId === 'string' && topicSection.get(x.topicId) === str(x.section) ? x.topicId : null);
   const whole = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null);
   return {
+    exams: records(r.exams)
+      .filter((x) => str(x.title).trim() && isValidISO(str(x.date)))
+      .map((x) => ({
+        id: str(x.id),
+        title: str(x.title).trim().slice(0, 200),
+        kind: oneOf(x.kind, ['sat', 'ielts', 'school', 'admission', 'other'] as const, 'other'),
+        date: str(x.date),
+        time: isTime(x.time) ? x.time : null,
+        place: str(x.place).slice(0, 200),
+        confirmed: x.confirmed === true,
+        note: str(x.note).slice(0, 2000),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
     practice: records(r.practice)
       .filter((x) => str(x.section) && str(x.title).trim())
       .map((x) => {
@@ -796,6 +809,8 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 16) data = { ...data, version: 17, vault: data.vault ?? null };
   // Version 18: the first day of the week and the clock format (Monday and 24 hours until the person changes them).
   if (data.version === 17) data = { ...data, version: 18 };
+  // Version 19: dates of exams in the study centre (an empty list until the person adds one).
+  if (data.version === 18) data = { ...data, version: 19 };
   return data;
 }
 
@@ -816,7 +831,7 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 18,
+    version: 19,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,

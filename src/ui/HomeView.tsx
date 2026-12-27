@@ -16,6 +16,8 @@ import { currentStage, devDates, stageProgress } from '../domain/dev';
 import { isActive, milestonesDue } from '../domain/goals';
 import { useBackupAge } from './backup';
 import { periodOf, reviewFacts } from '../domain/review';
+import { ExamList } from './ExamList';
+import { upcomingExams } from '../domain/exams';
 import { HabitList } from './HabitList';
 import { PrayerList } from './PrayerList';
 import type { WidgetConfig, WidgetId } from '../domain/types';
@@ -28,7 +30,6 @@ import { useDropDrag } from './useDropDrag';
 const PlansChanged = lazy(() => import('./PlansChanged').then((m) => ({ default: m.PlansChanged })));
 const CarryOverDialog = lazy(() => import('./PlansChanged').then((m) => ({ default: m.CarryOverDialog })));
 
-/** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 /** Quick capture on the home screen: a thought written here lands in "Thoughts" of the tools. */
 function ThoughtsTile() {
   const { data, dispatch, today, i18n, openTools } = useStore();
@@ -116,6 +117,77 @@ function RecoveryHint({ onLighten }: { onLighten: () => void }) {
   );
 }
 
+/**
+ * Mood and energy of this week, as marked by the person — only the marks, never the texts. Hidden with the wellbeing
+ * section; when the person switched its summaries off, it says so and shows nothing.
+ */
+function MoodTile() {
+  const { data, today, i18n, go, setLifeTab } = useStore();
+  const { t } = i18n;
+  const byDate = new Map(data.life.journal.map((j) => [j.date, j]));
+  const week = weekDays(clampToYear(today), data.settings.weekStart).filter(isInYear);
+  const open = () => { setLifeTab('feeling'); go('life'); };
+  return (
+    <div className="tile-inner">
+      <header>
+        <h2 id="tile-mood">{t('widget.mood')}</h2>
+        <button type="button" className="link" onClick={open}>{t('home.moodOpen')}</button>
+      </header>
+      {!data.life.showStats ? (
+        <p className="muted">{t('home.moodOff')}</p>
+      ) : week.every((d) => !byDate.get(d)?.mood && !byDate.get(d)?.energy) ? (
+        <p className="muted">{t('home.moodNone')}</p>
+      ) : (
+        <ul className="mood-week">
+          {week.map((d) => {
+            const entry = byDate.get(d);
+            const label = `${i18n.weekdaysShort[weekdayOf(d)]}: ${entry?.mood || entry?.energy ? t('home.moodDay', { mood: entry?.mood ?? '—', energy: entry?.energy ?? '—' }) : t('home.moodEmpty')}`;
+            return (
+              <li key={d} aria-label={label} className={d === today ? 'today' : undefined}>
+                <span className="mood-bar" style={{ blockSize: `${(entry?.mood ?? 0) * 20}%` }} aria-hidden="true" />
+                <span className="mood-bar energy" style={{ blockSize: `${(entry?.energy ?? 0) * 20}%` }} aria-hidden="true" />
+                <span className="week-name" aria-hidden="true">{i18n.weekdaysShort[weekdayOf(d)]}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data.life.showStats && <p className="hint">{t('home.moodLegend')}</p>}
+    </div>
+  );
+}
+
+/** The latest achievements the person wrote down, and how many this year. No scores, no comparison. */
+function AchievementsTile() {
+  const { data, i18n, openTools } = useStore();
+  const { t } = i18n;
+  const list = [...data.tools.achievements].sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <div className="tile-inner">
+      <header>
+        <h2 id="tile-achievements">{t('widget.achievements')}</h2>
+        <button type="button" className="link" onClick={() => openTools('achievements')}>{t('home.achOpen')}</button>
+      </header>
+      {list.length === 0 ? (
+        <p className="muted">{t('home.achNone')}</p>
+      ) : (
+        <>
+          <p>{t('home.achCount', { n: list.length })}</p>
+          <ul className="rows">
+            {list.slice(0, 3).map((a) => (
+              <li key={a.id}>
+                <span className="grow">{a.title}</span>
+                <span className="muted">{i18n.date(a.date, { day: 'numeric', month: 'short' })}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The dashboard: today, the week, the month and the year at a glance. Every number comes from real data. */
 export function HomeView() {
   const { data, dispatch, today, now, i18n, go, tasksByDate, tasksByGoal, limitFor, setStudyTab, setLifeTab, openReview, setDevTab, openProject, openKb, setKbTab } = useStore();
   const hiddenKb = data.settings.hiddenSections.includes('kb');
@@ -186,6 +258,8 @@ export function HomeView() {
 
   const tiles: Record<WidgetId, ReactNode> = {
     thoughts: <ThoughtsTile />,
+    mood: ['life', 'life.feeling'].some((id) => data.settings.hiddenSections.includes(id)) ? null : <MoodTile />,
+    achievements: ['tools', 'tools.achievements'].some((id) => data.settings.hiddenSections.includes(id)) ? null : <AchievementsTile />,
     // The tile appears once there is something to continue or to review; an empty library gets no tile.
     knowledge: hiddenKb || (!reading && data.kb.cards.length === 0) ? null : (
         <div className="tile-inner">
@@ -488,7 +562,8 @@ export function HomeView() {
     deadlines: (
         <div className="tile-inner">
           <h2 id="tile-deadlines">{t('widget.deadlines')}</h2>
-          {deadlines.length + stagesDue.length + devDue.length === 0 ? (
+          {!data.settings.hiddenSections.includes('study') && <ExamList exams={upcomingExams(data.study.exams, day, 30)} withDate />}
+          {deadlines.length + stagesDue.length + devDue.length + upcomingExams(data.study.exams, day, 30).length === 0 ? (
             <p className="muted">{t('home.noDeadlines')}</p>
           ) : (
             <ul className="agenda">

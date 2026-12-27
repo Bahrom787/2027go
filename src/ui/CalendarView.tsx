@@ -11,6 +11,8 @@ import type { ISODate, ScheduleEvent, Task } from '../domain/types';
 import { useStore, type CalendarMode } from '../state/store';
 import { ProgressBar, Segmented } from './controls';
 import { useSwipe } from './useSwipe';
+import { ExamList } from './ExamList';
+import { examsBetween, examsOn } from '../domain/exams';
 import { DayCell } from './DayCell';
 import { DayView } from './DayView';
 import { taskTitle } from './taskTitle';
@@ -291,11 +293,12 @@ function Agenda({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
       const { blocks, placed, unplaced } = layoutDay(data, d, tasksByDate.get(d) ?? []);
       return {
         d,
+        exams: kind === 'tasks' ? [] : examsOn(data.study.exams, d).filter((e) => matches(e.title)),
         events: kind === 'tasks' ? [] : blocks.filter((b) => matches(b.event.title)),
         tasks: kind === 'events' ? [] : [...placed.map((p) => ({ task: p.task, start: p.start as number | null })), ...unplaced.map((task) => ({ task, start: null }))].filter((x) => matches(`${taskTitle(x.task, goals)} ${x.task.note} ${x.task.tags.join(' ')}`)),
       };
     })
-    .filter((x) => x.events.length + x.tasks.length > 0)
+    .filter((x) => x.exams.length + x.events.length + x.tasks.length > 0)
     .slice(0, 120);
   return (
     <>
@@ -313,13 +316,14 @@ function Agenda({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
         <p className="empty">{needle ? t('agenda.nothingFound') : t('agenda.empty')}</p>
       ) : (
         <div className="agenda-list">
-          {days.map(({ d, events, tasks }) => (
+          {days.map(({ d, exams, events, tasks }) => (
             <section key={d} aria-label={i18n.date(d, { weekday: 'long', day: 'numeric', month: 'long' })}>
               <h2>
                 <button type="button" className="link" onClick={() => go('calendar', d, 'day')}>
                   {i18n.date(d, { weekday: 'short', day: 'numeric', month: 'long' })}
                 </button>
               </h2>
+              <ExamList exams={exams} />
               <ul className="agenda">
                 {events.map((b) => (
                   <li key={b.event.id} className="agenda-event">
@@ -552,7 +556,7 @@ function MonthPage({ month }: { month: number }) {
 }
 
 export function CalendarView() {
-  const { today, i18n, route, go, openReview, data } = useStore();
+  const { today, i18n, route, go, openReview, data, setStudyTab } = useStore();
   const { t } = i18n;
   const { date, mode } = route;
   const [eventForm, setEventForm] = useState<{ event: ScheduleEvent | null; date: ISODate } | null>(null);
@@ -636,6 +640,13 @@ export function CalendarView() {
         )}
       </div>
 
+      {mode !== 'year' && mode !== 'agenda' && (
+        <ExamList
+          exams={mode === 'day' ? examsOn(data.study.exams, date) : mode === 'month' ? examsBetween(data.study.exams, `${date.slice(0, 7)}-01`, `${date.slice(0, 7)}-31`) : examsBetween(data.study.exams, weekDays(date, data.settings.weekStart)[0]!, weekDays(date, data.settings.weekStart)[6]!)}
+          withDate={mode !== 'day'}
+          onOpen={() => { setStudyTab('overview'); go('study'); }}
+        />
+      )}
       <div className="swipe-area" {...swipe}>
       {mode === 'day' && (
         <div className="day-layout">

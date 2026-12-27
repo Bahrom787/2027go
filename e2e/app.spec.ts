@@ -139,7 +139,7 @@ test('the personal configuration is ready for 1 January 2027: time zone, week, c
     };
   }));
   const data = JSON.parse(stored) as { version: number; tasks: { date: string; title: string; deletedAt: string | null; goalId: string | null }[] };
-  expect(data.version).toBe(18);
+  expect(data.version).toBe(19);
   const firstDay = data.tasks.filter((t) => t.date === '2027-01-01' && t.deletedAt === null);
 
   // Midnight in Tashkent: the app moves to the first day by itself.

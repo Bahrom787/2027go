@@ -1,6 +1,6 @@
 import type { Look, NavView, Ai, AnalyticsWidget, Dev, Knowledge, Admission, AppData, Karate, Life, Spirit, Profile, Settings, Study, Task, Tools, WidgetConfig } from './types';
 
-export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], catalog: null });
+export const emptyStudy = (): Study => ({ subjects: [], topics: [], mistakes: [], cards: [], results: [], essays: [], materials: [], practice: [], exams: [], catalog: null });
 
 export const emptyAdmission = (): Admission => ({ universities: [], programs: [], requirements: [], deadlines: [], scholarships: [], items: [], letters: [] });
 
@@ -47,6 +47,8 @@ export const DEFAULT_WIDGETS: readonly WidgetConfig[] = [
   { id: 'knowledge', visible: true, size: 2 },
   { id: 'map', visible: true, size: 4 },
   { id: 'thoughts', visible: false, size: 2 },
+  { id: 'mood', visible: true, size: 2 },
+  { id: 'achievements', visible: true, size: 2 },
 ];
 
 export const NAV_VIEWS: readonly NavView[] = ['home', 'calendar', 'tasks', 'goals', 'study', 'life', 'dev', 'kb', 'tools', 'settings'];
@@ -87,7 +89,7 @@ export const TASK_EXTRAS: Pick<Task, 'note' | 'priority' | 'tags' | 'subtasks' |
 
 export function emptyData(): AppData {
   return {
-    version: 18, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), vault: null, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
+    version: 19, ai: emptyAi(), kb: emptyKnowledge(), dev: emptyDev(), reviews: [], tools: emptyTools(), vault: null, study: emptyStudy(), admission: emptyAdmission(), life: emptyLife(), karate: emptyKarate(), spirit: emptySpirit(), profile: null, onboarded: false, goals: [], events: [], holidays: [], dayModes: {}, monthPlans: {}, templates: [], tasks: [], unplaced: [], settings: { ...DEFAULT_SETTINGS, widgets: DEFAULT_WIDGETS.map((w) => ({ ...w })), analytics: DEFAULT_ANALYTICS.map((w) => ({ ...w })), notify: { ...DEFAULT_SETTINGS.notify } },
   };
 }
 

@@ -1,16 +1,16 @@
-import { daysInMonth, monthOf, weekdayOf } from './dates';
+import { addDays, daysInMonth, monthOf, weekdayOf } from './dates';
 import { blocksOn, layoutDay, routineOf, type DayData } from './day';
 import { habitsOn } from './habits';
 import { isOpen } from './tasks';
 import { toMinutes } from './time';
 import { PRAYERS } from './prayer';
 import { prayerTimesOn } from './spirit';
-import type { ISODate, Life, NotifySettings, Spirit, Task } from './types';
+import type { ISODate, Life, NotifySettings, Spirit, Task, Study } from './types';
 
 export interface Reminder {
   /** Unique per day, so a reminder is shown once. */
   key: string;
-  kind: 'task' | 'event' | 'windDown' | 'habit' | 'prayer' | 'deadline' | 'review';
+  kind: 'task' | 'event' | 'windDown' | 'habit' | 'prayer' | 'deadline' | 'review' | 'exam' | 'examTomorrow';
   title: string;
   /** Minute of the day the reminder is due. */
   at: number;
@@ -27,7 +27,7 @@ export function inQuietHours(minute: number, from: string, to: string): boolean 
 }
 
 /** Every reminder of a day, earliest first. Titles of tasks come from `titleOf`. */
-export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit }, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
+export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit; study?: Pick<Study, 'exams'> }, date: ISODate, tasks: Task[], titleOf: (task: Task) => string, notify: NotifySettings): Reminder[] {
   const list: Reminder[] = [];
   // Prayer reminders are the person's own choice: off until switched on, and each prayer can be left out.
   if (data.spirit?.remind.on && data.spirit.place && !data.settings.hiddenSections.includes('life.spirit')) {
@@ -65,6 +65,11 @@ export function remindersOn(data: DayData & { life?: Life; spirit?: Spirit }, da
     const morning = data.profile ? (routineOf(data).wake + 60) % 1440 : 9 * 60;
     for (const task of tasks) {
       if (task.deadline === date && isOpen(task)) list.push({ key: `${date}|d|${task.id}`, kind: 'deadline', title: titleOf(task), at: morning, start: morning });
+    }
+    // Exams: on the morning of the day, and on the morning of the day before.
+    for (const exam of data.study?.exams ?? []) {
+      if (exam.date === date) list.push({ key: `${date}|x|${exam.id}`, kind: 'exam', title: exam.time ? `${exam.title}, ${exam.time}` : exam.title, at: morning, start: morning });
+      if (exam.date === addDays(date, 1)) list.push({ key: `${date}|xt|${exam.id}`, kind: 'examTomorrow', title: exam.title, at: morning, start: morning });
     }
   }
   // A review can be written on the last evening of the week (Monday weeks) and of the month: a note, never a demand.
