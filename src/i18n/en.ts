@@ -2057,7 +2057,7 @@ export const en: Dictionary = {
   'ai.err.blocked': 'The app does not send requests to this address. Models on this computer and the services listed in the settings are allowed.',
   'ai.err.consent': 'There is no agreement to send data to this service.',
   'ai.err.network': 'The service does not answer. The rest of the app works as usual.',
-  'ai.err.networkLocal': 'Check that the program with the model is running, its server is on, and requests from a browser (CORS) are allowed in its settings.',
+  'ai.err.networkLocal': 'Check that the program with the model is running, its server is on, and requests from a browser (CORS) are allowed in its settings. Chrome may ask for access to the local network: allow it in the site settings.',
   'ai.err.auth': 'The service did not accept the access key.',
   'ai.err.model': 'The service does not know this model. Choose a model from the list in the settings.',
   'ai.err.limit': 'The service limited the number of requests, or the credit ran out. Try later.',

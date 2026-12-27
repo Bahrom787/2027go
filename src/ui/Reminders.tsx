@@ -17,7 +17,7 @@ async function showSystem(text: string, tag: string): Promise<void> {
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
     if (registration) {
-      await registration.showNotification('2027', { body: text, tag, silent: true, icon: '/icons/icon-192.png' });
+      await registration.showNotification('2027', { body: text, tag, silent: true, icon: './icons/icon-192.png' });
       return;
     }
   } catch {
