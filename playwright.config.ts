@@ -3,8 +3,9 @@ import { defineConfig } from '@playwright/test';
 const PORT = 4173;
 
 /**
- * End-to-end scenarios run against the production build, so the Content-Security-Policy
- * and the real IndexedDB/localStorage are part of what is tested.
+ * End-to-end scenarios run against the production build served by the home server (server/local.ts) — the way
+ * the app runs on the owner's computer — so its headers, the Content-Security-Policy and the real
+ * IndexedDB/localStorage are part of what is tested.
  * Locally, PW_CHANNEL=chrome uses an installed Chrome instead of a downloaded browser.
  */
 export default defineConfig({
@@ -27,7 +28,7 @@ export default defineConfig({
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
   ],
   webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    command: `npm run build && node --disable-warning=ExperimentalWarning dist-server/main.js --port ${PORT} --data node_modules/.cache/2027go-e2e-server`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

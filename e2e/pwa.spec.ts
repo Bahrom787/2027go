@@ -119,9 +119,12 @@ test.describe('work without a network', () => {
     expect(policy).toContain("script-src 'self'");
     expect(policy).toContain("worker-src 'self'");
     expect(policy).not.toContain('unsafe-eval');
-    const headers = await (await request.get('/_headers')).text();
-    expect(headers).toContain("frame-ancestors 'none'");
-    expect(headers).toContain('X-Content-Type-Options: nosniff');
+    // The host sends the headers of the build's _headers file (the home server reads it as Cloudflare does) and does not serve the file itself.
+    const page = await request.get('/');
+    expect(page.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(page.headers()['x-content-type-options']).toBe('nosniff');
+    expect(page.headers()['x-frame-options']).toBe('DENY');
+    expect((await request.get('/_headers')).status()).toBe(404);
     // The worker itself asks only for files of the app and takes no other script in.
     const worker = await (await request.get('/sw.js')).text();
     expect(worker).not.toMatch(/importScripts|indexedDB|https?:\/\//);

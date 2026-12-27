@@ -6,9 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build -c vite.server.config.ts",
+    "build:local": "vite build && vite build -c vite.server.config.ts",
+    "local": "node --disable-warning=ExperimentalWarning scripts/launch.mjs",
     "preview": "vite preview",
-    "start": "npm run build && vite preview --port 2027 --strictPort",
+    "start": "node --disable-warning=ExperimentalWarning scripts/launch.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",

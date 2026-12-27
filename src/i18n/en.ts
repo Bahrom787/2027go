@@ -2371,7 +2371,7 @@ export const en: Dictionary = {
   // --- end of stage 8: analytics and reviews ---
   // --- sync ---
   'sync.title': 'Synchronisation between devices',
-  'sync.intro': 'Off until you set it up yourself; the app works fully without it. Records are encrypted on the device with your passphrase and only then go to your server: the server cannot read them. A synchronisation server set up in your Cloudflare account is needed.',
+  'sync.intro': 'Off until you set it up yourself; the app works fully without it. Records are encrypted on the device with your passphrase and only then go to your server: the server cannot read them. Your own synchronisation server is needed: the 2027go home server on your computer or, if you like, Cloudflare.',
   'sync.create': 'Create a vault',
   'sync.join': 'Connect this device',
   'sync.createGo': 'Create and switch synchronisation on',
@@ -2387,7 +2387,7 @@ export const en: Dictionary = {
   'sync.passHint': 'At least {n} characters; several words are best. It is stored nowhere and is not sent to the server. A forgotten passphrase cannot be recovered: the data stays on the devices and synchronisation has to be set up anew.',
   'sync.passJoinHint': 'The same passphrase as on the first device.',
   'sync.setup': 'Setup code',
-  'sync.setupHint': 'The secret you gave the server yourself in the Cloudflare settings (SYNC_SETUP_CODE). Needed once, so that a stranger cannot create a vault on your server.',
+  'sync.setupHint': 'The secret of your server. The home server shows it in its launch window (the line “Код установки синхронизации”); on Cloudflare it is SYNC_SETUP_CODE from the settings. Needed once, so that a stranger cannot create a vault on your server.',
   'sync.working': 'Preparing the keys and contacting the server…',
   'sync.connected': 'Synchronisation is on.',
   'sync.done': 'Synchronised.',

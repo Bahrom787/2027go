@@ -39,3 +39,6 @@ Thumbs.db
 .dev.vars
 /wrangler.jsonc
 /wrangler.toml
+
+# домашний сервер: сборка
+dist-server/
