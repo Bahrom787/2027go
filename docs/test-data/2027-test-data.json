@@ -1,9 +1,9 @@
 {
   "app": "2027go",
-  "formatVersion": 17,
+  "formatVersion": 18,
   "exportedAt": "2026-12-26T12:00:00.000Z",
   "data": {
-    "version": 17,
+    "version": 18,
     "ai": {
       "enabled": false,
       "providers": [],
@@ -4705,6 +4705,8 @@
       "hiddenSections": [],
       "reserveMinutes": 180,
       "timeZone": "Asia/Tashkent",
+      "weekStart": "monday",
+      "timeFormat": "24",
       "reduceMotion": false,
       "look": {
         "scheme": "neutral",
@@ -4866,6 +4868,8 @@
         "tasks": true,
         "events": true,
         "windDown": true,
+        "reviews": false,
+        "deadlines": false,
         "system": false,
         "quietFrom": "22:00",
         "quietTo": "07:00"

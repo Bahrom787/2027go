@@ -215,6 +215,19 @@
 - `storage/db.ts` `trackSave`/`whenSaved` — переключение на новую версию (`pwa/pwa.ts` `applyUpdate`) ждёт записи.
 - `domain/testdata.ts` — выдуманные данные для ручной проверки и замеров больших объёмов.
 
+## Кроссплатформенность и региональные настройки (этап 11)
+
+- `Settings.weekStart` и `Settings.timeFormat` (версия данных 18). `domain/dates.ts`: `weekDays`, `weekdayOrder`,
+  `daysBefore` — недели с выбранного дня для показа; `weekStart`/`weekOf` (понедельник) остаются для лимитов, обзоров
+  и сохранённых идентификаторов недель. `domain/time.ts`: `clock()` — время для экрана; формат задаёт хранилище
+  (`setClockFormat`) до отрисовки.
+- Напоминания: `domain/reminders.ts` — виды `deadline` и `review`; `ui/Reminders.tsx` `showSystem` — уведомление
+  через `ServiceWorkerRegistration.showNotification`, запасной путь — `Notification`; `public/sw.js` —
+  `notificationclick`. `domain/ics.ts` — VALARM в обе стороны.
+- Строка «Нет сети» (`App.tsx`), занятое место (`ui/backup.ts` `storageSpace`).
+- Сервер: `DELETE /api/sync/history` удаляет все версии, кроме последней.
+- Платформы и экосистема — [PLATFORMS.md](PLATFORMS.md), [ECOSYSTEM.md](ECOSYSTEM.md); выпуск — [RELEASE.md](RELEASE.md).
+
 ## Решения по рекомендованному стеку
 
 React, TypeScript, Vite, Vitest и React Testing Library используются. Остальное подключается тогда,

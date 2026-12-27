@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { isInYear, weekdayOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
 import { GOAL_EXTRAS, newId } from '../domain/defaults';
 import { capacityOn, freeOn, sleepConflictOn, type DayData } from '../domain/day';
-import { fromMinutes, isTime, toMinutes } from '../domain/time';
+import { clock, isTime, toMinutes } from '../domain/time';
 import { GOAL_TEMPLATES } from '../domain/templates';
 import type { EventCategory, Goal, Period, Profile, ScheduleEvent, Weekday } from '../domain/types';
 import { useStore } from '../state/store';
@@ -179,7 +179,7 @@ export function ProfileForm({ mode, onDone }: Props) {
         <Field label={t('onb.windDown')}>
           {(id) => <input id={id} type="number" inputMode="numeric" className="narrow" min={0} max={180} step={5} value={windDown} onChange={(e) => setWindDown(e.target.value)} />}
         </Field>
-        {sleepOk && <p className="hint">{t('onb.sleepHint', { time: fromMinutes(toMinutes(wakeTime) - hours * 60) })}</p>}
+        {sleepOk && <p className="hint">{t('onb.sleepHint', { time: clock(toMinutes(wakeTime) - hours * 60) })}</p>}
       </section>
 
       {mode === 'onboarding' && (

@@ -6,7 +6,7 @@ import { addDays, clampToYear, isInYear, isValidISO, YEAR_END, YEAR_START } from
 import { freeOn } from '../domain/day';
 import { newId } from '../domain/defaults';
 import { eventsOn } from '../domain/events';
-import { isTime, toMinutes } from '../domain/time';
+import { clock, isTime, toMinutes } from '../domain/time';
 import type { AppData } from '../domain/types';
 import { useStore } from '../state/store';
 import { Field } from './controls';
@@ -122,7 +122,7 @@ export function PlansChanged({ date, onClose, initial = 'event' }: { date: strin
                 <select id={id} value={chosen?.id ?? ''} onChange={(e) => setEventId(e.target.value)}>
                   {events.map((e) => (
                     <option key={e.id} value={e.id}>
-                      {e.start}–{e.end} {e.title}
+                      {clock(e.start)}–{clock(e.end)} {e.title}
                     </option>
                   ))}
                 </select>

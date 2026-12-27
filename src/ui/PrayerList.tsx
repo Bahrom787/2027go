@@ -1,7 +1,7 @@
 import { minuteOfDay } from '../domain/dates';
 import { nextPrayer, PRAYERS } from '../domain/prayer';
 import { prayerTimesOn } from '../domain/spirit';
-import { fromMinutes } from '../domain/time';
+import { clock } from '../domain/time';
 import type { ISODate } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -17,7 +17,7 @@ export function PrayerList({ date }: { date: ISODate }) {
       {PRAYERS.map((p) => (
         <li key={p} className={p === next ? 'next' : undefined}>
           <span>{t(`pray.${p}`)}</span>
-          <strong>{times[p] === null ? t('pray.none') : fromMinutes(times[p]!)}</strong>
+          <strong>{times[p] === null ? t('pray.none') : clock(times[p]!)}</strong>
         </li>
       ))}
     </ul>

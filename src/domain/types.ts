@@ -3,6 +3,8 @@ export type ISODate = string;
 
 /** Day of week, Monday first: 0 = Monday … 6 = Sunday. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type WeekStartDay = 'monday' | 'sunday';
+export type TimeFormat = '24' | '12';
 
 export type Slot = 'morning' | 'day' | 'evening';
 export type Priority = 1 | 2 | 3;
@@ -222,6 +224,10 @@ export interface NotifySettings {
   tasks: boolean;
   events: boolean;
   windDown: boolean;
+  /** A gentle note on the last evening of the week and of the month that a review can be written. Off by default. */
+  reviews: boolean;
+  /** On the morning of a day with a deadline or an exam, a note about it. Off by default. */
+  deadlines: boolean;
   /** Also show a system notification (always silent) when the browser allows it. */
   system: boolean;
   /** No reminders between these times. */
@@ -284,6 +290,10 @@ export interface Settings {
   reserveMinutes: number;
   /** IANA time zone that decides which day is "today". */
   timeZone: string;
+  /** The first day of the week in calendars and week lists. Weekly limits and weekly reviews keep Monday weeks. */
+  weekStart: WeekStartDay;
+  /** How clock times are shown: 24-hour or 12-hour. Stored times are always HH:MM. */
+  timeFormat: TimeFormat;
   reduceMotion: boolean;
   look: Look;
   widgets: WidgetConfig[];
@@ -1120,7 +1130,7 @@ export interface Vault {
 }
 
 export interface AppData {
-  version: 17;
+  version: 18;
   ai: Ai;
   kb: Knowledge;
   /** null until the person fills the profile in; skipping onboarding leaves it null. */

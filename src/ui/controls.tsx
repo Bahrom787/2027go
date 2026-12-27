@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { weekdayOrder } from '../domain/dates';
 import type { Weekday } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -51,15 +52,16 @@ interface WeekdayPickerProps {
 }
 
 export function WeekdayPicker({ label, hint, value, onChange }: WeekdayPickerProps) {
-  const { i18n } = useStore();
+  const { i18n, data } = useStore();
+  const weekStart = data.settings.weekStart;
   const toggle = (day: Weekday) =>
     onChange(value.includes(day) ? value.filter((d) => d !== day) : [...value, day].sort());
   return (
     <fieldset className="field">
       <legend>{label}</legend>
       <div className="chips">
-        {i18n.weekdaysShort.map((name, index) => {
-          const day = index as Weekday;
+        {weekdayOrder(weekStart).map((day) => {
+          const name = i18n.weekdaysShort[day];
           const on = value.includes(day);
           return (
             <label key={day} className={on ? 'chip on' : 'chip'}>

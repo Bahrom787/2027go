@@ -6,7 +6,7 @@ import { HIJRI_DAYS, hijriDaysBetween, hijriSupported, toHijri } from '../domain
 import { METHOD_IDS, MOMENTS, nextPrayer, PLACES, PRAYERS } from '../domain/prayer';
 import { ayahRef, checkOfficialText, findAyahs, findSurahs, parseQuranText, type QuranText, type Surah } from '../domain/quran';
 import { prayerTimesOn } from '../domain/spirit';
-import { fromMinutes } from '../domain/time';
+import { clock } from '../domain/time';
 import { dayLoad } from '../domain/schedule';
 import type { ImportedText, LifeNote, Spirit, SpiritGoal, SpiritMaterial } from '../domain/types';
 import type { Key } from '../i18n';
@@ -59,7 +59,7 @@ function Prayers() {
                 <li key={m} className={m === next ? 'next' : m === 'sunrise' ? 'minor' : undefined}>
                   <span className="grow">{t(`pray.${m}`)}</span>
                   {m === next && <span className="mark ok">{t('pray.next')}</span>}
-                  <strong>{times[m] === null ? t('pray.none') : fromMinutes(times[m]!)}</strong>
+                  <strong>{times[m] === null ? t('pray.none') : clock(times[m]!)}</strong>
                 </li>
               ))}
             </ul>

@@ -114,3 +114,67 @@ test('the personal configuration file loads', async ({ app }) => {
   await openView(app, 'Настройки');
   await expect(app.locator('.profile-summary')).toBeVisible();
 });
+
+// Read from the owner's own file at run time; nothing of it is written into the repository.
+test('the personal configuration is ready for 1 January 2027: time zone, week, clock and the first day', async ({ app }) => {
+  const file = process.env.PERSONAL_CONFIG;
+  test.skip(!file || !existsSync(file), 'PERSONAL_CONFIG is not set');
+  test.setTimeout(90_000);
+  await app.clock.setSystemTime(new Date('2026-12-31T23:58:00+05:00'));
+  await app.locator('input[type=file]').waitFor({ state: 'attached' });
+  await app.waitForLoadState('networkidle');
+  await app.reload();
+  await app.locator('input[type=file]').setInputFiles(file!);
+  await expect(app.locator('.home-view')).toContainText('До 1 января 2027 остался 1 день');
+  await openView(app, 'Настройки');
+  await expect(app.getByLabel('Часовой пояс')).toHaveValue('Asia/Tashkent');
+  await expect(app.getByLabel('Начало недели')).toHaveValue('monday');
+  await expect(app.getByLabel('Формат времени')).toHaveValue('24');
+  await saved(app);
+  const stored = await app.evaluate(() => new Promise<string>((resolve) => {
+    const open = indexedDB.open('2027go');
+    open.onsuccess = () => {
+      const get = open.result.transaction('kv').objectStore('kv').get('data');
+      get.onsuccess = () => resolve(get.result as string);
+    };
+  }));
+  const data = JSON.parse(stored) as { version: number; tasks: { date: string; title: string; deletedAt: string | null; goalId: string | null }[] };
+  expect(data.version).toBe(18);
+  const firstDay = data.tasks.filter((t) => t.date === '2027-01-01' && t.deletedAt === null);
+
+  // Midnight in Tashkent: the app moves to the first day by itself.
+  await app.clock.fastForward('00:03:00');
+  await openView(app, 'Главная');
+  await expect(app.locator('.home-view')).toContainText(/пятница, 1 января/i);
+  await expect(app.locator('.nav')).toContainText('день 1 из 365');
+  await expect(app.locator('.home-view')).toContainText('00:01');
+  await openCalendar(app, 'День');
+  await expect(app).toHaveURL(/2027-01-01\/day/);
+  for (const task of firstDay.filter((t) => t.goalId === null).slice(0, 5)) await expect(app.locator('main')).toContainText(task.title);
+  await openCalendar(app, 'Неделя');
+  await expect(app.locator('.week-grid > .week-col').first()).toContainText('1');
+  await openCalendar(app, 'Год');
+  await expect(app.locator('.months .month')).toHaveCount(12);
+  await expectNoSidewaysScroll(app);
+});
+
+test('the personal plan for 2027 keeps sleep free on every day of the year', async ({ app: _app }) => {
+  const file = process.env.PERSONAL_CONFIG;
+  test.skip(!file || !existsSync(file), 'PERSONAL_CONFIG is not set');
+  const { sanitize } = await import('../src/storage/storage');
+  const { layoutDay, routineOf } = await import('../src/domain/day');
+  const { yearDays } = await import('../src/domain/dates');
+  const data = sanitize(JSON.parse(readFileSync(file!, 'utf8')).data);
+  const { wake, bed } = routineOf(data);
+  let placed = 0;
+  for (const date of yearDays()) {
+    const tasks = data.tasks.filter((t) => t.date === date && t.deletedAt === null && t.time === null);
+    for (const p of layoutDay(data, date, tasks).placed) {
+      placed += 1;
+      // Sleep runs from `bed` (in minutes after the day's start, possibly past midnight) to the next wake-up.
+      expect(p.start, `${date}: a task before waking`).toBeGreaterThanOrEqual(wake);
+      expect(p.end, `${date}: a task in sleep time`).toBeLessThanOrEqual(bed);
+    }
+  }
+  expect(placed).toBeGreaterThan(0);
+});

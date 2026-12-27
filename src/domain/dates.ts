@@ -1,4 +1,4 @@
-import type { ISODate, Weekday } from './types';
+import type { ISODate, WeekStartDay, Weekday } from './types';
 
 export const YEAR = 2027;
 export const YEAR_START: ISODate = '2027-01-01';
@@ -81,6 +81,24 @@ export function weekStart(date: ISODate): ISODate {
 export function weekOf(date: ISODate): ISODate[] {
   const monday = weekStart(date);
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+/** The Monday-first number of the day a week starts on. */
+export const firstWeekday = (start: WeekStartDay): Weekday => (start === 'sunday' ? 6 : 0);
+
+/** The weekday numbers (Monday-first numbering) in the order a week is shown. */
+export function weekdayOrder(start: WeekStartDay): Weekday[] {
+  const first = firstWeekday(start);
+  return Array.from({ length: 7 }, (_, i) => ((first + i) % 7) as Weekday);
+}
+
+/** How many empty cells come before this date in a week row that starts on `start`. */
+export const daysBefore = (date: ISODate, start: WeekStartDay) => (weekdayOf(date) - firstWeekday(start) + 7) % 7;
+
+/** The seven days of the week the date belongs to, starting on the chosen day. */
+export function weekDays(date: ISODate, start: WeekStartDay = 'monday'): ISODate[] {
+  const first = addDays(date, -daysBefore(date, start));
+  return Array.from({ length: 7 }, (_, i) => addDays(first, i));
 }
 
 export function isTimeZone(value: unknown): value is string {

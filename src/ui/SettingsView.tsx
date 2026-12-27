@@ -8,7 +8,7 @@ import type { AppData, Holiday } from '../domain/types';
 import type { Key } from '../i18n';
 import { useStore } from '../state/store';
 import { fromICS, toICS } from '../domain/ics';
-import { isTime } from '../domain/time';
+import { clock, isTime } from '../domain/time';
 import { files } from '../storage/db';
 import { AiSettings } from './AiSettings';
 import { AppPanel } from './AppPanel';
@@ -26,7 +26,7 @@ import { readSnapshot, type Snapshot } from '../storage/db';
 import { exportData } from '../storage/storage';
 import { collectTexts, restoreTexts } from '../storage/texts';
 import { clearGithub } from '../integrations/githubStore';
-import { askToPersist, noteBackup, storagePersisted, useBackupAge } from './backup';
+import { askToPersist, noteBackup, storagePersisted, storageSpace, useBackupAge } from './backup';
 import { IntegrationSettings } from './IntegrationSettings';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { Modal } from './Modal';
@@ -101,9 +101,12 @@ export function SettingsView() {
 
   const backup = useBackupAge(now);
   const [kept, setKept] = useState<boolean | null>(null);
+  const [space, setSpace] = useState<{ used: number; quota: number } | null>(null);
   useEffect(() => {
     void storagePersisted().then(setKept);
+    void storageSpace().then(setSpace);
   }, []);
+  const mb = (bytes: number) => Math.max(1, Math.round(bytes / 1_048_576)).toLocaleString(i18n.locale);
   const saveCopy = async (kind: 'records' | 'full') => {
     setMessage(null);
     if (protect) {
@@ -219,6 +222,24 @@ export function SettingsView() {
             </select>
           )}
         </Field>
+        <div className="form-row">
+          <Field label={t('settings.weekStart')} hint={t('settings.weekStartHint')}>
+            {(id) => (
+              <select id={id} value={settings.weekStart} onChange={(e) => dispatch({ type: 'settings/update', patch: { weekStart: e.target.value as 'monday' | 'sunday' } })}>
+                <option value="monday">{t('settings.weekStart.monday')}</option>
+                <option value="sunday">{t('settings.weekStart.sunday')}</option>
+              </select>
+            )}
+          </Field>
+          <Field label={t('settings.timeFormat')}>
+            {(id) => (
+              <select id={id} value={settings.timeFormat} onChange={(e) => dispatch({ type: 'settings/update', patch: { timeFormat: e.target.value as '24' | '12' } })}>
+                <option value="24">{t('settings.timeFormat.24')}</option>
+                <option value="12">{t('settings.timeFormat.12')}</option>
+              </select>
+            )}
+          </Field>
+        </div>
       </section>
       {editProfile && (
         <Modal title={t('settings.profile')} onClose={() => setEditProfile(false)}>
@@ -286,7 +307,7 @@ export function SettingsView() {
 
       <section className="panel">
         <h2>{t('settings.notify')}</h2>
-        {(['tasks', 'events', 'windDown'] as const).map((key) => (
+        {(['tasks', 'events', 'windDown', 'deadlines', 'reviews'] as const).map((key) => (
           <label key={key} className="toggle">
             <input type="checkbox" checked={settings.notify[key]} onChange={(e) => setNotify({ [key]: e.target.checked })} />
             <span>{t(`notify.${key}`)}</span>
@@ -305,6 +326,7 @@ export function SettingsView() {
           </Field>
         </div>
         <p className="hint">{t('notify.hint')}</p>
+        <p className="hint">{t('notify.platforms')}</p>
       </section>
 
       <section className="panel">
@@ -316,7 +338,7 @@ export function SettingsView() {
             {data.templates.map((x) => (
               <li key={x.id}>
                 <span>{x.title}</span>
-                <span className="muted">{x.items.map((i) => `${i.start} ${i.title}`).join(', ')}</span>
+                <span className="muted">{x.items.map((i) => `${clock(i.start)} ${i.title}`).join(', ')}</span>
                 <span className="spacer" />
                 <button type="button" className="icon-button" aria-label={t('month.remove', { text: x.title })} onClick={() => dispatch({ type: 'template/delete', id: x.id })}>
                   <Icon name="close" size={18} />
@@ -355,7 +377,9 @@ export function SettingsView() {
         <ul className="facts">
           <li><span className="muted">{t('bk.last')}</span><span>{!backup.ready ? '…' : backup.last ? t('bk.lastOn', { date: i18n.date(todayISO(new Date(backup.last), settings.timeZone), { day: 'numeric', month: 'long' }), n: backup.days ?? 0 }) : t('bk.never')}</span></li>
           <li><span className="muted">{t('bk.kept')}</span><span>{kept === null ? t('bk.keptUnknown') : t(kept ? 'bk.keptYes' : 'bk.keptNo')}</span></li>
+          {space && <li><span className="muted">{t('bk.space')}</span><span>{t('bk.spaceOf', { used: mb(space.used), quota: mb(space.quota) })}</span></li>}
         </ul>
+        {space && space.used / space.quota > 0.8 && <p className="notice warn" role="status">{t('bk.spaceLow')}</p>}
         {kept === false && (
           <div className="actions">
             <button type="button" className="button small" onClick={() => void askToPersist().then(setKept)}>{t('bk.keep')}</button>

@@ -7,7 +7,7 @@ describe('synthetic test data', () => {
   it('is valid data of this version that survives the check of stored data and a backup round trip', () => {
     const data = makeTestData();
     const checked = sanitize(JSON.parse(JSON.stringify(data)));
-    expect(checked.version).toBe(17);
+    expect(checked.version).toBe(18);
     expect(checked.tasks).toHaveLength(data.tasks.length);
     expect(checked.tools.diary).toHaveLength(30);
     expect(checked.life.habits).toHaveLength(2);

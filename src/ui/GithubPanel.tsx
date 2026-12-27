@@ -27,7 +27,7 @@ export function GithubPanel({ repo }: { repo: string }) {
       live = false;
     };
   }, [repo]);
-  const when = (iso: string) => (iso ? new Date(iso).toLocaleString(i18n.locale === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: data.settings.timeZone }) : '');
+  const when = (iso: string) => (iso ? new Date(iso).toLocaleString(i18n.locale === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: data.settings.timeFormat === '12', timeZone: data.settings.timeZone }) : '');
   const refresh = async () => {
     setBusy(true);
     setError(null);

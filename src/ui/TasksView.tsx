@@ -1,7 +1,7 @@
 // This section loads on demand and brings the Russian texts of such sections with it.
 import '../i18n/ru.more';
 import { useState, type FormEvent } from 'react';
-import { addDays, clampToYear, isInYear, isValidISO, monthOf, weekOf, YEAR_END, YEAR_START } from '../domain/dates';
+import { addDays, clampToYear, isInYear, isValidISO, monthOf, YEAR_END, YEAR_START, weekDays } from '../domain/dates';
 import { newId, TASK_EXTRAS } from '../domain/defaults';
 import { isLive, isOpen, subtaskProgress } from '../domain/tasks';
 import type { Task, TaskStatus } from '../domain/types';
@@ -40,7 +40,7 @@ export function TasksView() {
   const goals = new Map(data.goals.map((g) => [g.id, g]));
   const day = clampToYear(today);
 
-  const week = weekOf(route.date);
+  const week = weekDays(route.date, data.settings.weekStart);
   const horizon = addDays(day, 14);
   const inView = (task: Task): boolean => {
     if (view === 'trash') return !isLive(task);

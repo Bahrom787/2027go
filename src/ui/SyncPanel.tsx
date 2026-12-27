@@ -66,7 +66,7 @@ export function SyncPanel() {
   const [preview, setPreview] = useState<{ label: string; data: AppData } | null>(null);
   const [confirm, setConfirm] = useState<'stop' | 'erase' | 'prune' | null>(null);
   useEffect(() => setChoices(status.conflicts.map(() => 'mine')), [status.conflicts]);
-  const when = (iso: string | number) => new Intl.DateTimeFormat(i18n.locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: data.settings.timeZone }).format(new Date(iso));
+  const when = (iso: string | number) => new Intl.DateTimeFormat(i18n.locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: data.settings.timeFormat === '12', timeZone: data.settings.timeZone }).format(new Date(iso));
   const say = (problem: SyncProblem | null, ok: Key) => setSaid(problem ? { text: t(problemKey(problem)), tone: 'error' } : { text: t(ok), tone: 'ok' });
   const run = async (work: () => Promise<{ kind: string; problem?: SyncProblem }>, ok: Key = 'sync.done') => {
     setBusy(true);

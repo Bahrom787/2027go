@@ -1,6 +1,7 @@
 import { AskAi } from './AskAi';
+import { clock } from '../domain/time';
 import { useState } from 'react';
-import { isInYear, weekdayOf, weekOf, YEAR_END } from '../domain/dates';
+import { isInYear, weekdayOf, YEAR_END, weekDays } from '../domain/dates';
 import { habitsOn } from '../domain/habits';
 import { dayStats, yearPosition } from '../domain/progress';
 import type { Slot, Task } from '../domain/types';
@@ -57,7 +58,7 @@ export function DayView() {
           <span className="task-title">{title}</span>
           <span className="task-meta">
             <span>{i18n.duration(done ? (task.doneMinutes ?? task.minutes) : task.minutes)}</span>
-            {task.time && <span>{task.time}</span>}
+            {task.time && <span>{clock(task.time)}</span>}
             {started && <span className="tag">{t('status.in_progress')}</span>}
             {missed && <span className="tag miss">{t('day.missed')}</span>}
             {skipped && <span className="tag">{t('day.skipped')}</span>}
@@ -87,7 +88,7 @@ export function DayView() {
       {today > YEAR_END && <p className="notice">{t('year.after')}</p>}
 
       <nav className="week" aria-label={t('day.week')}>
-        {weekOf(date).map((d, index) => {
+        {weekDays(date, data.settings.weekStart).map((d) => {
           const inside = isInYear(d);
           const s = dayStats(tasksByDate.get(d), d, today, limitFor(d));
           return (
@@ -99,7 +100,7 @@ export function DayView() {
               disabled={!inside}
               onClick={() => go('calendar', d, 'day')}
             >
-              <span className="week-name">{i18n.weekdaysShort[index]}</span>
+              <span className="week-name">{i18n.weekdaysShort[weekdayOf(d)]}</span>
               <span className="week-num">{Number(d.slice(8))}</span>
               <span className="week-dot" aria-hidden="true" />
             </button>
