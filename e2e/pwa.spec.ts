@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import type { Page } from '@playwright/test';
 import { decryptFile, isEncrypted } from '../src/storage/crypto';
 import { entryText, readZip } from '../src/storage/zip';
@@ -145,7 +145,8 @@ function serveBuild(options: { likeCloudflarePages?: boolean } = {}): Promise<{ 
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
   let worker = readFileSync(join(root, 'sw.js'), 'utf8');
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, '');
+    // Addresses use forward slashes on every system; `normalize` of Windows would turn them round.
+    const path = posix.normalize(decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, '');
     const file = path === '/' ? '/index.html' : path;
     // Cloudflare Pages does not serve /index.html itself: it sends the browser to the folder's address.
     if (options.likeCloudflarePages && path === '/index.html') {
