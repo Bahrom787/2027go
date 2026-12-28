@@ -4,7 +4,8 @@ import { fatigueSignal } from '../domain/tools';
 import { local } from '../storage/db';
 import { missedTasks } from '../domain/adaptive';
 import { addDays, clampToYear, isInYear, monthOf, yearDays, weekDays, weekdayOf } from '../domain/dates';
-import { blocksOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/day';
+import { blocksOn, earlyStartOn, freeOn, layoutDay, modeOn, sleepConflictOn } from '../domain/day';
+import { PlanNotices } from './PlanNotices';
 import { DEFAULT_WIDGETS, newId, TASK_EXTRAS } from '../domain/defaults';
 import { overlapsOn } from '../domain/events';
 import { dayStats, summarize, yearPosition } from '../domain/progress';
@@ -220,7 +221,7 @@ export function HomeView() {
   const month = monthOf(day);
   const monthItems = data.monthPlans[String(month)] ?? [];
   const missed = missedTasks(data, today);
-  const sleep = sleepConflictOn(data, day);
+  const sleep = sleepConflictOn(data, day, tasks);
   const overlaps = overlapsOn(data, day);
   const mode = modeOn(data, day);
 
@@ -261,7 +262,8 @@ export function HomeView() {
   const backup = useBackupAge(now);
   const backupDue = backup.due && (data.tasks.length > 0 || data.goals.length > 0);
   const weekFacts = reviewFacts(data, periodOf('week', day), today);
-  const hasNotices = Boolean(sleep) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0 || backupDue;
+  const hasNotices =
+    Boolean(sleep) || Boolean(earlyStartOn(data, day, tasks)) || layout.placed.some((p) => p.clash) || overlaps.length > 0 || layout.unplaced.length > 0 || missed.length > 0 || backupDue;
 
   const tiles: Record<WidgetId, ReactNode> = {
     thoughts: <ThoughtsTile />,
@@ -458,6 +460,7 @@ export function HomeView() {
             {overlaps.map(([a, b]) => (
               <p key={a.id + b.id}>{t('cal.overlap', { a: a.title, b: b.title })}</p>
             ))}
+            <PlanNotices data={data} date={day} tasks={tasks} placed={layout.placed} title={(task) => taskTitle(task, goals)} className="" />
             {layout.unplaced.length > 0 && <p>{t('cal.noTimeHint')}</p>}
             {backupDue && (
               <div className="actions">

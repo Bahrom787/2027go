@@ -3,6 +3,7 @@ import '../i18n/ru.more';
 import { useRef, useState } from 'react';
 import { addDays, clampToYear, daysInMonth, isInYear, isValidISO, monthDays, monthOf, toISO, YEAR, YEAR_END, YEAR_START, yearDays, weekDays, weekdayOrder, daysBefore } from '../domain/dates';
 import { layoutDay, modeOn, routineOf, sleepConflictOn } from '../domain/day';
+import { PlanNotices } from './PlanNotices';
 import { newId } from '../domain/defaults';
 import { eventsOn, isHoliday, overlapsOn } from '../domain/events';
 import { dayStats, summarize } from '../domain/progress';
@@ -43,7 +44,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
   const to = Math.ceil(Math.max(routine.bed, ...spans.map((s) => s.end)) / 60) * 60;
   const top = (minutes: number) => (minutes - from) * PX_PER_MINUTE;
   const hours = Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60);
-  const sleep = sleepConflictOn(data, date);
+  const sleep = sleepConflictOn(data, date, tasksByDate.get(date) ?? []);
   const overlaps = overlapsOn(data, date);
 
   /** Props of a move handle: drag it with a pointer (mouse, pen or finger) or press the arrow keys; steps of 15 minutes. */
@@ -114,6 +115,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
             <div
               key={p.task.id}
               className={`block task ${p.task.status}${p.clash ? ' clash' : ''}`}
+              title={p.clash ? p.clashes.map((c) => t(`cal.clash.${c}`)).join(', ') : undefined}
               style={{ top: top(p.start), height: Math.max(26, (p.end - p.start) * PX_PER_MINUTE), ...(goal ? { ['--gh' as string]: goal.hue } : {}), ...shift(`t${p.task.id}`) }}
             >
               <input
@@ -151,6 +153,7 @@ function DayTimeline({ date, onEvent }: { date: ISODate; onEvent: OpenEvent }) {
           {t('cal.overlap', { a: a.title, b: b.title })}
         </p>
       ))}
+      <PlanNotices data={data} date={date} tasks={tasksByDate.get(date) ?? []} placed={placed} title={(task) => taskTitle(task, goals)} />
       {unplaced.length > 0 && (
         <div className="notice warn" role="status">
           <div>
