@@ -35,7 +35,7 @@ describe('adaptive planning', () => {
   it('never offers a rest day or a day outside the goal to a session of a goal', () => {
     const errand = event({ id: 'errand', title: 'Поручение', category: 'family', date: MON, repeat: null, start: '09:00', end: '20:00' });
     // Tuesday is a rest day: the session goes to Wednesday, as the year generator would do.
-    const rested = { ...base(), settings: { ...base().settings, restWeekdays: [1] } };
+    const rested: AppData = { ...base(), settings: { ...base().settings, restWeekdays: [1] } };
     const moved = applyRequest(rested, { kind: 'event', event: errand });
     expect(rebalance(moved, MON, MON, MON).changes).toEqual([{ kind: 'move', taskId: 'l', from: MON, to: '2027-01-06' }]);
     // The goal ends on Monday: there is no later day for its session, so it is offered for removal, not moved past the end.
