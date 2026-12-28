@@ -87,8 +87,10 @@ describe('planner properties (3000 random days)', () => {
       const span = (e: { start: string; end: string }) => [toMinutes(e.start), toMinutes(e.end)] as const;
 
       // Free time: waking minutes of this date not covered by an event.
+      // Spans are computed once per day: parsing them inside the minute loop made this test slow on CI.
+      const spans = events.map(span);
       let free = 0;
-      for (let m = wake; m < Math.min(close, DAY_MINUTES); m++) if (!events.some((e) => m >= span(e)[0] && m < span(e)[1])) free++;
+      for (let m = wake; m < Math.min(close, DAY_MINUTES); m++) if (!spans.some(([s, e]) => m >= s && m < e)) free++;
       expect(freeOn(data, DAY)).toBe(free);
 
       // Every pair of overlapping events is reported.
@@ -107,7 +109,7 @@ describe('planner properties (3000 random days)', () => {
       const { placed, unplaced } = layoutDay(data, DAY, tasks);
       expect(placed.length + unplaced.length).toBe(tasks.length); // no task is lost
       for (const t of placed) {
-        const hitsEvent = events.some((e) => t.start < span(e)[1] && t.end > span(e)[0]);
+        const hitsEvent = spans.some(([s, e]) => t.start < e && t.end > s);
         const hitsTask = placed.some((o) => o !== t && o.start < t.end && o.end > t.start);
         const night = t.start < wake || t.end > close;
         const bad = hitsEvent || hitsTask || night || t.end > DAY_MINUTES;
