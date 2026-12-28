@@ -83,6 +83,7 @@ docs          техническое задание, матрица требов
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
 - [Запуск на Cloudflare: подробная инструкция](docs/LAUNCH.md), [подробности размещения](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
+- [**Проверка 1.0.0-rc.1 на Windows, 40 минут**](docs/WINDOWS_TEST.md)
 - [**Быстрый старт на Windows-ПК без Cloudflare**](docs/QUICKSTART.md), [**2027go на своём компьютере: установка, синхронизация, копии**](docs/LOCAL.md)
 - По желанию: [Cloudflare за 10 шагов](docs/CLOUDFLARE.md), [тестовая среда кандидата на Cloudflare](docs/RC_DEPLOY.md)
 - [**Установка на компьютер, телефон и планшет**](docs/INSTALL.md), [выпуск версии 1.0.0 и обслуживание](docs/RELEASE.md)
