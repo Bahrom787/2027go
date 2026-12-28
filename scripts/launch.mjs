@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,8 +85,14 @@ function sourcesStamp() {
 }
 
 function run(command, args) {
+  // npm comes with Node and lies beside it. That folder goes first: right after Node is installed, Windows may not
+  // have put it on the PATH of this window yet, and 2027go-windows.cmd then finds Node by its usual place.
+  const env = { ...process.env };
+  const name = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  env[name] = [dirname(process.execPath), env[name]].filter(Boolean).join(delimiter);
+  const options = { cwd: ROOT, stdio: 'inherit', env };
   // npm on Windows is a .cmd file, which Node starts only through the shell. The arguments are fixed words.
-  const result = spawnSync(WIN ? `${command}.cmd` : command, args, { cwd: ROOT, stdio: 'inherit', shell: WIN });
+  const result = WIN ? spawnSync(`${command}.cmd ${args.join(' ')}`, { ...options, shell: true }) : spawnSync(command, args, options);
   return result.status === 0;
 }
 

@@ -107,6 +107,15 @@ describe('year schedule generator', () => {
     expect(byId.get(autoId('g1', '2027-01-11'))!.minutes).toBe(90);
   });
 
+  it('leaves a missed session where it was when its pattern day is still ahead', () => {
+    // The Friday session was placed on Wednesday because Friday was full. On Thursday the plan is made again.
+    const data = dataWith([goal({ weekdays: [4] })]);
+    const early = task({ id: autoId('g1', '2027-01-08'), goalId: 'g1', title: '', date: '2027-01-06', minutes: 60, origin: 'auto', patternDate: '2027-01-08' });
+    const { tasks } = planYear({ ...data, tasks: [early] }, '2027-01-07');
+    expect(tasks.filter((t) => t.date <= '2027-01-10')).toEqual([early]);
+    expect(tasks.filter((t) => t.id === early.id)).toHaveLength(1);
+  });
+
   it('replans only from the given day forward', () => {
     const base = dataWith([goal()]);
     const tasks = planYear(base, BEFORE).tasks;

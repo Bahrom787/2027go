@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
 import { DEFAULT_LOOK, emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import type { AppData } from '../domain/types';
-import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
+import { FALLBACK_KEY, files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, lookFrom, sanitize, STORAGE_KEY, importBackup } from './storage';
 
 const load = (data: AppData) => sanitize(JSON.parse(JSON.stringify(data)));
@@ -45,6 +45,32 @@ describe('storage', () => {
     data.holidays = [{ id: 'h1', title: 'Каникулы', from: '2027-03-22', to: '2027-03-28' }];
     expect(await writeStored(data)).toBe(true);
     expect((await readStored()).data).toEqual(data);
+  });
+
+  it('reads the last change after IndexedDB refused to save it, and goes back to IndexedDB when it can', async () => {
+    const before = sample();
+    expect(await writeStored(before)).toBe(true);
+    const after: AppData = { ...before, tasks: before.tasks.map((t, i) => (i === 0 ? { ...t, status: 'done', doneMinutes: 60 } : t)) };
+    const refuse = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('no room', 'QuotaExceededError');
+    });
+    expect(await writeStored(after)).toBe(true);
+    // A restart while IndexedDB still refuses: the newer record is read, not the old one in IndexedDB.
+    expect((await readStored()).data).toEqual(after);
+    expect(localStorage.getItem(FALLBACK_KEY)).not.toBeNull();
+    refuse.mockRestore();
+    expect((await readStored()).data).toEqual(after);
+    expect(localStorage.getItem(FALLBACK_KEY)).toBeNull();
+    expect((await readStored()).data).toEqual(after);
+  });
+
+  it('uses the record in IndexedDB when the change kept beside it is damaged, and sets the damaged text aside', async () => {
+    const data = sample();
+    await writeStored(data);
+    localStorage.setItem(FALLBACK_KEY, '{broken');
+    expect((await readStored()).data).toEqual(data);
+    expect(localStorage.getItem(FALLBACK_KEY)).toBeNull();
+    expect(localStorage.getItem(`${STORAGE_KEY}:unreadable`)).toBe('{broken');
   });
 
   it('moves data from localStorage to IndexedDB without losing anything', async () => {

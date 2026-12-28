@@ -1,5 +1,5 @@
 import { addDays, isInYear, weekStart } from './dates';
-import { capacityOn } from './day';
+import { capacityOn, isRestDay } from './day';
 import { loadOf } from './schedule';
 import { countsInPlan, isScheduled } from './tasks';
 import type { AppData, DayMode, ISODate, ScheduleEvent, Task } from './types';
@@ -65,8 +65,15 @@ class Loads {
   of(date: ISODate) {
     return this.day.get(date) ?? 0;
   }
+  /** A session of a goal keeps the rules of the schedule: no rest days, nothing before the goal starts or after it ends. */
+  private suitsGoal(task: Task, date: ISODate) {
+    if (!task.goalId) return true;
+    const goal = this.data.goals.find((g) => g.id === task.goalId);
+    return !isRestDay(this.data, date) && (!goal || (date >= goal.startDate && date <= goal.endDate));
+  }
   fits(task: Task, date: ISODate) {
     return (
+      this.suitsGoal(task, date) &&
       !(task.goalId && this.goalDay.has(`${task.goalId}|${date}`)) &&
       this.of(date) + task.minutes <= capacityOn(this.data, date) &&
       (this.week.get(weekStart(date)) ?? 0) + task.minutes <= this.data.settings.weeklyLimitMinutes

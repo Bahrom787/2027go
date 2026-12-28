@@ -1,0 +1,49 @@
+# The way the app is really used: Windows, started by a double click from the unpacked archive, without Cloudflare.
+name: Windows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      # The same archive GitHub gives for the branch, unpacked where a person might unpack it.
+      - name: Unpack the archive
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=2027go/ -o "$env:RUNNER_TEMP\2027go.zip" HEAD
+          Expand-Archive "$env:RUNNER_TEMP\2027go.zip" "$env:RUNNER_TEMP\Мои программы"
+      - name: Double-click launch, update, autostart
+        shell: pwsh
+        run: node scripts/smoke-windows.mjs "$env:RUNNER_TEMP\Мои программы\2027go"
+
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # The Edge that comes with Windows, not a downloaded browser.
+      PW_CHANNEL: msedge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Main scenarios in Edge on the home server
+        run: npx playwright test app daily planning part2 local pwa rc sync autobackup --project=desktop
