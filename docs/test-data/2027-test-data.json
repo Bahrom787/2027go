@@ -1,9 +1,9 @@
 {
   "app": "2027go",
-  "formatVersion": 18,
+  "formatVersion": 19,
   "exportedAt": "2026-12-26T12:00:00.000Z",
   "data": {
-    "version": 18,
+    "version": 19,
     "ai": {
       "enabled": false,
       "providers": [],
@@ -870,6 +870,28 @@
       "awards": []
     },
     "study": {
+      "exams": [
+        {
+          "id": "x-ielts",
+          "title": "IELTS Academic",
+          "kind": "ielts",
+          "date": "2027-01-23",
+          "time": "09:00",
+          "place": "Тестовый центр",
+          "confirmed": true,
+          "note": "Взять паспорт"
+        },
+        {
+          "id": "x-sat",
+          "title": "SAT (пробная дата)",
+          "kind": "sat",
+          "date": "2027-03-13",
+          "time": "08:00",
+          "place": "Тестовый центр",
+          "confirmed": false,
+          "note": ""
+        }
+      ],
       "practice": [],
       "catalog": null,
       "subjects": [],
@@ -4819,6 +4841,16 @@
         {
           "id": "thoughts",
           "visible": false,
+          "size": 2
+        },
+        {
+          "id": "mood",
+          "visible": true,
+          "size": 2
+        },
+        {
+          "id": "achievements",
+          "visible": true,
           "size": 2
         }
       ],

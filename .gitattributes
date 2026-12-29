@@ -1,0 +1,4 @@
+# Файлы запуска Windows читаются с переводами строк Windows, macOS — с переводами строк Unix.
+*.cmd text eol=crlf
+*.command text eol=lf
+*.mjs text eol=lf

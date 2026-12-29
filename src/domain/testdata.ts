@@ -61,6 +61,13 @@ export function makeTestData(scale = 1): AppData {
       capsules: [{ id: 'c-1', writtenAt: day(0), openOn: '2027-12-31', title: 'Себе в конце года', text: 'Тестовое письмо в будущее.', openedAt: null }],
       achievements: [{ id: 'a-1', date: day(10), title: 'Первый пробный тест', note: '', area: 'education' }],
     },
+    study: {
+      ...base.study,
+      exams: [
+        { id: 'x-sat', title: 'SAT (пробная дата)', kind: 'sat', date: '2027-03-13', time: '08:00', place: 'Тестовый центр', confirmed: false, note: '' },
+        { id: 'x-ielts', title: 'IELTS Academic', kind: 'ielts', date: '2027-01-23', time: '09:00', place: 'Тестовый центр', confirmed: true, note: 'Взять паспорт' },
+      ],
+    },
     kb: {
       ...base.kb,
       materials: Array.from({ length: 25 * scale }, (_, i) => ({

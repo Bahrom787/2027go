@@ -228,6 +228,27 @@
 - Сервер: `DELETE /api/sync/history` удаляет все версии, кроме последней.
 - Платформы и экосистема — [PLATFORMS.md](PLATFORMS.md), [ECOSYSTEM.md](ECOSYSTEM.md); выпуск — [RELEASE.md](RELEASE.md).
 
+## Кандидат 1.0.0-rc.1
+
+- `Study.exams: Exam[]` (версия данных 19): проверка в `studyFrom`, слияние по записям, копии; `domain/exams.ts`
+  (`examsOn`, `examsBetween`, `upcomingExams`); показ — `ui/ExamList.tsx`, редактор — `ui/ExamsBlock.tsx`, точка
+  в `ui/DayCell.tsx`; напоминания `exam` и `examTomorrow` в `domain/reminders.ts`; VEVENT с `CATEGORIES:EXAM` в ICS.
+- Виджеты `mood` и `achievements` в `ui/HomeView.tsx`; достижения берутся из `domain/tools.ts` `achievements`.
+
+## Local-First: домашний сервер
+
+- `server/local.ts` — HTTP-сервер Node без зависимостей: раздаёт `dist` с заголовками из `dist/_headers`, отвечает
+  `/api/sync/*` той же функцией `handleSync` (`server/sync.ts`), что Cloudflare Pages Function, над файлом SQLite
+  (`server/sqlite.ts`, `node:sqlite`); `/api/local/version` и `/api/local/stop` — для запускателя. Слушает только
+  `127.0.0.1:2027`.
+- `server/main.ts` → `dist-server/main.js` (`vite build -c vite.server.config.ts`) — один файл для Node 22.13+.
+- `scripts/launch.mjs` — запускатель: `npm ci` и `build:local` по отпечаткам файлов, проверка запущенного сервера
+  по сборке, перезапуск после обновления, открытие браузера, автозапуск (Windows — сценарий в папке «Автозагрузка»,
+  macOS — LaunchAgent), `tailscale serve`. Вызывается из `2027go-windows.cmd`, `2027go-macos.command`, `launch/`.
+- Приложение не изменилось: тот же адрес `/api/sync`, тот же service worker. На ноутбуке и телефоне адрес
+  приложения — имя ПК в сети Tailscale; ответы 502–504 прокси без сервера приложение считает отсутствием связи.
+- Сценарии Playwright идут на этом сервере (`playwright.config.ts`), синхронизация — тоже (`e2e/syncServer.ts`).
+
 ## Решения по рекомендованному стеку
 
 React, TypeScript, Vite, Vitest и React Testing Library используются. Остальное подключается тогда,

@@ -11,6 +11,7 @@ import { hardStretch, loadReport, sleepAverage, sleepMinutes, sleepSeries } from
 import type { Key } from '../i18n';
 import { type LifeTab, useStore } from '../state/store';
 import { OpenGate, Protected, useVault } from './vault';
+import { openMarks } from '../domain/vault';
 import { Field, Segmented, WeekdayPicker } from './controls';
 import { HabitList } from './HabitList';
 import { Icon } from './Icon';
@@ -276,7 +277,7 @@ function Feeling() {
   const { data } = useStore();
   return (
     <Protected>
-      <OpenGate texts={data.life.journal.flatMap((e) => [e.stress, e.good, e.gratitude, e.text])}>
+      <OpenGate texts={data.life.journal.flatMap((e) => [e.stress, e.good, e.gratitude, e.text, e.marks ?? ''])}>
         <FeelingOpen />
       </OpenGate>
     </Protected>
@@ -285,12 +286,13 @@ function Feeling() {
 
 function FeelingOpen() {
   const { data, dispatch, today, i18n } = useStore();
-  const { read, seal } = useVault();
+  const { read, seal, sealMarks } = useVault();
   const { t } = i18n;
   const { life } = data;
   const day = clampToYear(today);
   const blank = (date: string): JournalEntry => ({ id: newId(), date, mood: null, energy: null, stress: '', good: '', gratitude: '', text: '' });
-  const readable = (e: JournalEntry): JournalEntry => ({ ...e, stress: read(e.stress), good: read(e.good), gratitude: read(e.gratitude), text: read(e.text) });
+  const readable = (e: JournalEntry): JournalEntry => ({ ...openMarks(e, read), stress: read(e.stress), good: read(e.good), gratitude: read(e.gratitude), text: read(e.text) });
+  const journal = life.journal.map((e) => openMarks(e, read));
   const found = (date: string) => life.journal.find((e) => e.date === date);
   const [entry, setEntry] = useState<JournalEntry>(() => {
     const e = found(day);
@@ -307,8 +309,8 @@ function FeelingOpen() {
     setSaved(false);
   };
   const empty = entry.mood === null && entry.energy === null && ![entry.stress, entry.good, entry.gratitude, entry.text].some((x) => x.trim());
-  const recent = [...life.journal].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-  const last14 = life.journal.filter((e) => e.date > addDays(day, -14) && e.date <= day);
+  const recent = [...journal].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  const last14 = journal.filter((e) => e.date > addDays(day, -14) && e.date <= day);
   const moods = last14.map((e) => e.mood).filter((m): m is Level => m !== null);
   const common = LEVELS.map((n) => ({ n, count: moods.filter((m) => m === n).length })).sort((a, b) => b.count - a.count || b.n - a.n)[0];
   const area = (key: 'stress' | 'good' | 'gratitude' | 'text', rows: number) => (
@@ -322,7 +324,7 @@ function FeelingOpen() {
           onSubmit={async (event) => {
             event.preventDefault();
             if (!isValidISO(entry.date) || empty) return;
-            dispatch({ type: 'life/save', list: 'journal', item: { ...entry, stress: await seal(entry.stress.trim()), good: await seal(entry.good.trim()), gratitude: await seal(entry.gratitude.trim()), text: await seal(entry.text.trim()) } });
+            dispatch({ type: 'life/save', list: 'journal', item: await sealMarks({ ...entry, stress: await seal(entry.stress.trim()), good: await seal(entry.good.trim()), gratitude: await seal(entry.gratitude.trim()), text: await seal(entry.text.trim()) }) });
             setSaved(true);
           }}
         >
@@ -346,7 +348,7 @@ function FeelingOpen() {
       </Block>
 
       <Block title={t('feel.recent')}>
-        {hardStretch(life.journal, day) && <p className="notice">{t('feel.support')}</p>}
+        {hardStretch(journal, day) && <p className="notice">{t('feel.support')}</p>}
         {recent.length === 0 ? (
           <p className="muted">{t('feel.none')}</p>
         ) : (

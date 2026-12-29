@@ -41,7 +41,7 @@ describe('the clock format', () => {
     delete settings.weekStart;
     delete settings.timeFormat;
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.settings).toMatchObject({ weekStart: 'monday', timeFormat: '24', timeZone: 'Asia/Tashkent' });
     expect(sanitize({ ...data, settings: { ...data.settings, weekStart: 'sunday', timeFormat: '12' } }).settings).toMatchObject({ weekStart: 'sunday', timeFormat: '12' });
     expect(sanitize({ ...data, settings: { ...data.settings, weekStart: 'friday', timeFormat: '36' } }).settings).toMatchObject({ weekStart: 'monday', timeFormat: '24' });

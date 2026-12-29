@@ -1,0 +1,97 @@
+# The way the app is really used: Windows, started by a double click from the unpacked archive, without Cloudflare.
+name: Windows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      # The same archive GitHub gives for the branch, unpacked where a person might unpack it.
+      - name: Unpack the archive
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=2027go/ -o "$env:RUNNER_TEMP\2027go.zip" HEAD
+          Expand-Archive "$env:RUNNER_TEMP\2027go.zip" "$env:RUNNER_TEMP\Мои программы"
+      - name: Double-click launch, update, autostart
+        shell: pwsh
+        run: node scripts/smoke-windows.mjs "$env:RUNNER_TEMP\Мои программы\2027go"
+
+  # The archive for the owner: the built app and Node together. Kept as an artifact of the run, not as a release.
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # The commit of the branch itself, not the merge commit GitHub makes for a pull request.
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run build:local
+      - name: Put the package together
+        shell: pwsh
+        run: node scripts/package-windows.mjs "$env:RUNNER_TEMP\package" "$env:COMMIT"
+      - name: Unpack a copy and go the owner's way
+        shell: pwsh
+        run: |
+          Compress-Archive "$env:RUNNER_TEMP\package\*" "$env:RUNNER_TEMP\2027go-ready.zip"
+          Expand-Archive "$env:RUNNER_TEMP\2027go-ready.zip" "$env:RUNNER_TEMP\Мои программы\2027go"
+          node scripts/smoke-windows.mjs "$env:RUNNER_TEMP\Мои программы\2027go" "$env:RUNNER_TEMP\package"
+      # Only a package that passed the check above is kept.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 2027go-windows
+          path: ${{ runner.temp }}/package
+          retention-days: 30
+          if-no-files-found: error
+      # What the owner downloads, file by file, against what was checked.
+      - uses: actions/download-artifact@v4
+        with:
+          name: 2027go-windows
+          path: ${{ runner.temp }}/downloaded
+      - name: The kept archive is the checked package
+        shell: pwsh
+        run: |
+          function List($root) { Get-ChildItem $root -Recurse -File | ForEach-Object { "$($_.FullName.Substring($root.Length)) $((Get-FileHash $_.FullName).Hash)" } | Sort-Object }
+          $checked = List "$env:RUNNER_TEMP\package"
+          $kept = List "$env:RUNNER_TEMP\downloaded"
+          if (Compare-Object $checked $kept) { throw 'The archive differs from the package' }
+          "$($kept.Count) files, the same as checked"
+          Get-ChildItem "$env:RUNNER_TEMP\downloaded" | Format-Table Mode, Length, Name
+
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # The Edge that comes with Windows, not a downloaded browser.
+      PW_CHANNEL: msedge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Main scenarios in Edge on the home server
+        run: npx playwright test app daily planning part2 local pwa rc sync autobackup --project=desktop

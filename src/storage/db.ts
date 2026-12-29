@@ -8,6 +8,12 @@ const RECORD = 'data';
 /** Where the pre-IndexedDB copy is kept after a successful move, as a safety net. */
 export const LEGACY_BACKUP_KEY = `${STORAGE_KEY}:before-indexeddb`;
 const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`;
+/**
+ * The last change when IndexedDB refused it (no room, a blocked database). It is newer than the record in
+ * IndexedDB for as long as it exists: the next successful save removes it. A key of its own, because the record
+ * from before IndexedDB under STORAGE_KEY is older, not newer.
+ */
+export const FALLBACK_KEY = `${STORAGE_KEY}:unsaved`;
 /** The data exactly as it was stored before the last update of the app changed its format. */
 const SNAPSHOT = 'before-update';
 /** Stored text that could not be read, set aside untouched. */
@@ -68,6 +74,20 @@ const legacy = {
       return false;
     }
   },
+  remove: (key: string) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Nothing to remove when the old store is closed.
+    }
+  },
+  fallback: () => {
+    try {
+      return localStorage.getItem(FALLBACK_KEY);
+    } catch {
+      return null;
+    }
+  },
 };
 
 /**
@@ -76,6 +96,20 @@ const legacy = {
  * record renamed, so an interrupted move loses nothing and simply repeats next time.
  */
 export async function readStored(): Promise<LoadResult> {
+  const fallback = legacy.fallback();
+  if (fallback !== null) {
+    const result = parseStored(fallback);
+    if (result.newer) return { data: result.data, recovered: false, newer: true };
+    if (result.unreadable === null) {
+      await keepBeforeUpgrade(fallback);
+      // Back into IndexedDB; if it still refuses, the change stays where it is and is read again next time.
+      await writeStored(result.data);
+      return { data: result.data, recovered: result.recovered };
+    }
+    // A damaged fallback is set aside, and the record in IndexedDB is used.
+    legacy.set(UNREADABLE_KEY, fallback);
+    legacy.remove(FALLBACK_KEY);
+  }
   let text: string | null;
   try {
     text = (await run<string | undefined>('readonly', (store) => store.get(RECORD))) ?? null;
@@ -104,21 +138,26 @@ export async function readStored(): Promise<LoadResult> {
     legacy.set(UNREADABLE_KEY, result.unreadable);
     await run('readwrite', (store) => store.put(result.unreadable, UNREADABLE)).catch(() => undefined);
   }
-  const version = storedVersion(text);
-  if (text !== null && version !== null && version < DATA_VERSION && result.unreadable === null) {
-    // An update of the app is about to rewrite the data in a new format. The old text is kept as it was,
-    // so that a mistake in the upgrade can be undone by hand. One such copy is kept: the latest.
-    const snapshot: Snapshot = { version, savedAt: new Date().toISOString(), text };
-    await run('readwrite', (store) => store.put(snapshot, SNAPSHOT)).catch(() => undefined);
-  }
+  if (text !== null && result.unreadable === null) await keepBeforeUpgrade(text);
   return { data: result.data, recovered: result.recovered };
+}
+
+/**
+ * When an update of the app is about to rewrite the data in a new format, the old text is kept as it was,
+ * so that a mistake in the upgrade can be undone by hand. One such copy is kept: the latest.
+ */
+async function keepBeforeUpgrade(text: string): Promise<void> {
+  const version = storedVersion(text);
+  if (version === null || version >= DATA_VERSION) return;
+  const snapshot: Snapshot = { version, savedAt: new Date().toISOString(), text };
+  await run('readwrite', (store) => store.put(snapshot, SNAPSHOT)).catch(() => undefined);
 }
 
 /** Replaces the text of the copy made before the last update (the protection re-encrypts private texts in it). */
 export const writeSnapshot = (snapshot: Snapshot) => run('readwrite', (store) => store.put(snapshot, SNAPSHOT)).then(() => true, () => false);
 
 /** Copies kept in the browser's small old store: the record from before IndexedDB and a record that could not be read. */
-export const LEGACY_COPIES = [LEGACY_BACKUP_KEY, UNREADABLE_KEY, STORAGE_KEY] as const;
+export const LEGACY_COPIES = [LEGACY_BACKUP_KEY, UNREADABLE_KEY, FALLBACK_KEY, STORAGE_KEY] as const;
 export const legacyCopy = {
   get: (key: string) => {
     try {
@@ -153,9 +192,10 @@ export async function writeStored(data: AppData): Promise<boolean> {
   const text = JSON.stringify(data);
   try {
     await run('readwrite', (store) => store.put(text, RECORD));
+    legacy.remove(FALLBACK_KEY);
     return true;
   } catch {
-    return legacy.set(STORAGE_KEY, text);
+    return legacy.set(FALLBACK_KEY, text);
   }
 }
 
@@ -169,10 +209,35 @@ export const local = {
   remove: (key: string) => run('readwrite', (store) => store.delete(`local:${key}`)).then(() => true, () => false),
 };
 
+/** A file as plain bytes: how it is kept where the browser refuses to put a Blob into IndexedDB. */
+interface PlainFile {
+  type: string;
+  /** Not called `bytes`: a Blob has a method of that name. */
+  plain: ArrayBuffer;
+}
+
 /** Files live beside the data, keyed by id: task attachments (not part of backup files) and added Quran texts (which are). */
 export const files = {
-  put: (id: string, file: Blob) => run('readwrite', (store) => store.put(file, id), FILES).then(() => true, () => false),
-  get: (id: string) => run<Blob | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined),
+  put: async (id: string, file: Blob): Promise<boolean> => {
+    try {
+      await run('readwrite', (store) => store.put(file, id), FILES);
+      return true;
+    } catch {
+      // Safari's engine can refuse a Blob (a private window does) and take the same bytes. Without this the copy
+      // kept before a merge would be missing there without a word.
+      try {
+        const plain: PlainFile = { type: file.type, plain: await file.arrayBuffer() };
+        await run('readwrite', (store) => store.put(plain, id), FILES);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  },
+  get: async (id: string): Promise<Blob | undefined> => {
+    const kept = await run<Blob | PlainFile | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined);
+    return kept && 'plain' in kept ? new Blob([kept.plain], { type: kept.type }) : kept;
+  },
   remove: (id: string) => run('readwrite', (store) => store.delete(id), FILES).then(() => true, () => false),
   clear: () => run('readwrite', (store) => store.clear(), FILES).then(() => true, () => false),
   /** Ids of the stored files that start with the prefix. */

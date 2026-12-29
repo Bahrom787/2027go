@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import type { Page } from '@playwright/test';
 import { decryptFile, isEncrypted } from '../src/storage/crypto';
 import { entryText, readZip } from '../src/storage/zip';
@@ -95,7 +95,7 @@ test.describe('work without a network', () => {
       return { keys, urls };
     });
     expect(cached.keys).toHaveLength(1);
-    expect(cached.keys[0]).toMatch(/^2027go-\d+\.\d+\.\d+-[0-9a-f]{12}$/);
+    expect(cached.keys[0]).toMatch(/^2027go-\d+\.\d+\.\d+(-[0-9a-z.]+)?-[0-9a-f]{12}$/);
     expect(cached.urls).toContain('/index.html');
     expect(cached.urls.every((url) => url === '/' || /^\/(assets|icons)\/|^\/(index\.html|favicon\.svg|manifest\.webmanifest)$/.test(url))).toBe(true);
   });
@@ -119,9 +119,12 @@ test.describe('work without a network', () => {
     expect(policy).toContain("script-src 'self'");
     expect(policy).toContain("worker-src 'self'");
     expect(policy).not.toContain('unsafe-eval');
-    const headers = await (await request.get('/_headers')).text();
-    expect(headers).toContain("frame-ancestors 'none'");
-    expect(headers).toContain('X-Content-Type-Options: nosniff');
+    // The host sends the headers of the build's _headers file (the home server reads it as Cloudflare does) and does not serve the file itself.
+    const page = await request.get('/');
+    expect(page.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(page.headers()['x-content-type-options']).toBe('nosniff');
+    expect(page.headers()['x-frame-options']).toBe('DENY');
+    expect((await request.get('/_headers')).status()).toBe(404);
     // The worker itself asks only for files of the app and takes no other script in.
     const worker = await (await request.get('/sw.js')).text();
     expect(worker).not.toMatch(/importScripts|indexedDB|https?:\/\//);
@@ -142,7 +145,8 @@ function serveBuild(options: { likeCloudflarePages?: boolean } = {}): Promise<{ 
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
   let worker = readFileSync(join(root, 'sw.js'), 'utf8');
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, '');
+    // Addresses use forward slashes on every system; `normalize` of Windows would turn them round.
+    const path = posix.normalize(decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, '');
     const file = path === '/' ? '/index.html' : path;
     // Cloudflare Pages does not serve /index.html itself: it sends the browser to the folder's address.
     if (options.likeCloudflarePages && path === '/index.html') {
@@ -254,7 +258,7 @@ test('data of an earlier version is upgraded in place, and its previous form is 
   await openView(app, 'Цели');
   await expect(app.locator('.goal')).toContainText('Испанский');
   await saved(app);
-  expect(JSON.parse(await stored(app))).toMatchObject({ version: 18, goals: [{ title: 'Испанский' }] });
+  expect(JSON.parse(await stored(app))).toMatchObject({ version: 19, goals: [{ title: 'Испанский' }] });
 
   await openView(app, 'Настройки');
   const data = panel(app, 'Данные и приватность');
@@ -320,7 +324,7 @@ test('a full backup carries the files; it restores them on an emptied device, wi
   const zip = new Blob([zipBytes]);
   const entries = await readZip(zip);
   expect(entries.map((e) => e.name)).toEqual(['backup.json', 'files.json', 'files/0001', 'files/0002', 'files/0003']);
-  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 18 });
+  expect(JSON.parse(await entryText(zip, entries[0]!))).toMatchObject({ app: '2027go', formatVersion: 19 });
   const contents = await Promise.all(entries.slice(2).map((e) => entryText(zip, e)));
   expect(contents).toContain('Введение, главы, вывод');
   expect(contents).toContain(TEXT_BOOK);

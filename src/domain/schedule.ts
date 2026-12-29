@@ -28,7 +28,8 @@ const byPriority = (a: Goal, b: Goal) =>
  * Fills the year with sessions for every goal, from `fromDate` to 31 December 2027.
  *
  * Rules:
- * - history is never rewritten: done, skipped, hand-made and hand-edited tasks stay as they are;
+ * - history is never rewritten: done, skipped, hand-made and hand-edited tasks stay as they are, and so does a
+ *   missed session of a day already gone, even when its weekly pattern asked for a later day;
  * - a day never receives more generated minutes than its capacity: the daily limit,
  *   lowered on days whose fixed commitments and sleep leave less free time;
  * - a week (Monday to Sunday) never receives more than the weekly limit;
@@ -49,7 +50,7 @@ export function planYear(input: PlanInput, fromDate: ISODate): PlanResult {
 
   const kept = input.tasks.filter(
     (t) =>
-      !(t.origin === 'auto' && !t.locked && t.status === 'planned' && (t.patternDate ?? t.date) >= from),
+      !(t.origin === 'auto' && !t.locked && t.status === 'planned' && t.date >= from && (t.patternDate ?? t.date) >= from),
   );
   const keptIds = new Set(kept.map((t) => t.id));
   const load = new Map<ISODate, number>();

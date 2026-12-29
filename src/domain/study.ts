@@ -211,6 +211,7 @@ export function withoutSubject(study: Study, id: string): Study {
     essays: study.essays,
     materials: study.materials.filter((m) => m.section !== id),
     practice: study.practice.filter((p) => p.section !== id),
+    exams: study.exams,
     catalog: study.catalog,
   };
 }
@@ -229,7 +230,7 @@ export function topicTree(study: Study, section: string): Topic[] {
 }
 
 /** The lists of records kept by the study centre. */
-export const STUDY_LISTS = ['subjects', 'topics', 'mistakes', 'cards', 'results', 'essays', 'materials', 'practice'] as const;
+export const STUDY_LISTS = ['subjects', 'topics', 'mistakes', 'cards', 'results', 'essays', 'materials', 'practice', 'exams'] as const;
 export type StudyList = (typeof STUDY_LISTS)[number];
 
 /** Adds the records of an imported file that are not here yet. Records that are here stay as they are. */
@@ -244,6 +245,7 @@ export function mergeStudy(current: Study, incoming: Study): Study {
     essays: add(current.essays, incoming.essays),
     materials: add(current.materials, incoming.materials),
     practice: add(current.practice, incoming.practice),
+    exams: add(current.exams, incoming.exams),
     catalog: current.catalog ?? incoming.catalog,
   };
 }

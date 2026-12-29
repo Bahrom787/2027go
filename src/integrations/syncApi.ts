@@ -50,6 +50,9 @@ async function call(access: SyncAccess, method: string, path: string, init: { he
   const known: SyncFailure[] = ['not-configured', 'unauthorized', 'too-many-attempts', 'wrong-setup-code', 'vault-exists', 'no-room', 'too-large', 'changed'];
   // A host without the server (a plain static host, a local preview) answers 404 or 405 with a page, not with the server's JSON.
   if (code === undefined && (response.status === 404 || response.status === 405)) throw new SyncError('not-configured');
+  // A proxy in front of a server that is switched off (Tailscale Serve in front of the home server while the computer
+  // sleeps) answers 502–504 without the server's JSON: for the person that is "no connection", and the changes wait.
+  if (code === undefined && response.status >= 502 && response.status <= 504) throw new SyncError('offline');
   throw new SyncError(known.find((k) => k === code) ?? 'server', Number.isFinite(rev) ? rev : undefined);
 }
 

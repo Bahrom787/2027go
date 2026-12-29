@@ -17,8 +17,11 @@ function firstDate(event: ScheduleEvent): ISODate | null {
   return null;
 }
 
-/** Events as an iCalendar file. Study-week and holiday rules, and cancelled days, are written as exceptions. */
-export function toICS(data: Pick<AppData, 'events' | 'holidays'>, timeZone: string, now: Date = new Date()): string {
+/**
+ * Events as an iCalendar file. Study-week and holiday rules, and cancelled days, are written as exceptions.
+ * Exam dates, when given, come along: a whole day, or a start time when known, with a reminder the day before.
+ */
+export function toICS(data: Pick<AppData, 'events' | 'holidays'> & { study?: Pick<AppData['study'], 'exams'> }, timeZone: string, now: Date = new Date()): string {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//2027go//2027//RU', 'CALSCALE:GREGORIAN'];
   const made = `${now.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
   for (const event of data.events) {
@@ -39,6 +42,14 @@ export function toICS(data: Pick<AppData, 'events' | 'holidays'>, timeZone: stri
     // The reminder travels as an alarm, so the device's own calendar reminds even when this app is closed.
     if (event.remindMinutes !== null) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(event.title)}`, `TRIGGER:-PT${event.remindMinutes}M`, 'END:VALARM');
     lines.push('END:VEVENT');
+  }
+  for (const exam of data.study?.exams ?? []) {
+    const day = exam.date.replaceAll('-', '');
+    lines.push('BEGIN:VEVENT', `UID:exam-${exam.id}@2027go`, `DTSTAMP:${made}`, `SUMMARY:${esc(exam.title)}`);
+    if (exam.time) lines.push(`DTSTART;TZID=${timeZone}:${stamp(exam.date, exam.time)}`);
+    else lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${addDays(exam.date, 1).replaceAll('-', '')}`);
+    if (exam.place) lines.push(`LOCATION:${esc(exam.place)}`);
+    lines.push('CATEGORIES:EXAM', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(exam.title)}`, 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   return `${lines.join('\r\n')}\r\n`;

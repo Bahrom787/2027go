@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dataWith } from '../domain/testkit';
 import type { AppData } from '../domain/types';
-import { protectedOf } from '../domain/vault';
+import { parseMarks, protectedOf } from '../domain/vault';
 import { enableAuto, readAuto, runAuto } from './autobackup';
 import { decryptFile } from './crypto';
 import { files, LEGACY_BACKUP_KEY, readSnapshot, writeSnapshot } from './db';
@@ -53,6 +53,7 @@ describe('turning on the protection re-encrypts the copies kept on the device', 
     const snapshot = (await readSnapshot())!;
     expect(snapshot.version).toBe(16);
     expect(plainIn(snapshot.text)).toEqual([]);
+    expect(snapshot.text).not.toContain('"mood":3');
     const merged = await (await files.get('syncsnap:2027-01-02T00:00:00.000Z'))!.text();
     expect(plainIn(merged)).toEqual([]);
     expect(plainIn(store.get(LEGACY_BACKUP_KEY)!)).toEqual([]);
@@ -64,7 +65,9 @@ describe('turning on the protection re-encrypts the copies kept on the device', 
       expect(restored.vault).toEqual(vault);
       expect(await openText(key, restored.tools.diary[0]!.text)).toBe('Личное');
       expect(await openText(key, restored.life.journal[0]!.gratitude)).toBe('маме');
-      expect(restored.life.journal[0]!.mood).toBe(3);
+      // The marks are encrypted in copies as well, and open with the same password.
+      expect(restored.life.journal[0]!.mood).toBeNull();
+      expect(parseMarks(await openText(key, restored.life.journal[0]!.marks!), 'j1')).toEqual({ mood: 3, energy: 2 });
       expect(restored.life.notes[0]!.title).toBe('Заметка');
     }
     // Running again finds nothing more to encrypt.

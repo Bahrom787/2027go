@@ -1,10 +1,11 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
 
 /**
- * End-to-end scenarios run against the production build, so the Content-Security-Policy
- * and the real IndexedDB/localStorage are part of what is tested.
+ * End-to-end scenarios run against the production build served by the home server (server/local.ts) — the way
+ * the app runs on the owner's computer — so its headers, the Content-Security-Policy and the real
+ * IndexedDB/localStorage are part of what is tested.
  * Locally, PW_CHANNEL=chrome uses an installed Chrome instead of a downloaded browser.
  */
 export default defineConfig({
@@ -25,9 +26,11 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
+    // Safari's engine on the screen of an iPhone (.github/workflows/iphone.yml): PW_IPHONE=1 npm run e2e -- --project=iphone
+    ...(process.env.PW_IPHONE ? [{ name: 'iphone', use: { ...devices['iPhone 15'], browserName: 'webkit' as const, channel: undefined } }] : []),
   ],
   webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    command: `npm run build && node --disable-warning=ExperimentalWarning dist-server/main.js --port ${PORT} --data node_modules/.cache/2027go-e2e-server`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

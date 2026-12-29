@@ -8,6 +8,7 @@ import { dueToday, IELTS_MODULES, IELTS_SECTIONS, ieltsOverall, OFFICIAL, SAT_SE
 import type { CatalogSubject, Essay, MockResult } from '../domain/types';
 import { type StudyTab, useStore } from '../state/store';
 import { AdmissionView } from './AdmissionView';
+import { ExamsBlock } from './ExamsBlock';
 import { Field, Segmented } from './controls';
 import { GoalForm } from './GoalForm';
 import { Icon } from './Icon';
@@ -478,6 +479,7 @@ export function StudyView() {
           <Block title={t('st.weak')}>
             <WeakList limit={8} withSection={sectionName} />
           </Block>
+          <ExamsBlock />
           <Block title={t('st.results')}>
             {(['sat', 'ielts'] as const).map((exam) => {
               const r = latest(exam);

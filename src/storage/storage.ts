@@ -6,6 +6,7 @@ import { KB_LIMITS, MATERIAL_KINDS, MATERIAL_STATES } from '../domain/kb';
 import { periodOf, reviewId } from '../domain/review';
 import { GOAL_CATEGORIES } from '../domain/templates';
 import { isTime, toMinutes } from '../domain/time';
+import { SEALED } from '../domain/vault';
 import type {
   Accent, Admission, Ai, AiMessage, AiPart, AnalyticsWidget, AppData, ReviewSnapshot, Dev, Knowledge, Review, Attachment, HabitRhythm, Karate, KarateStyle, Level, Life, PrayerName, Spirit, DayMode, DayTemplate, EventCategory, Goal, Holiday, ISODate, MonthItem, NotifySettings, Profile, Repeat, ScheduleEvent, Settings, Slot,
   Sourced, Study, Subtask, Task, ToolArea, Tools, Unplaced, Weekday, WidgetConfig, Look, NavView, Vault,
@@ -15,7 +16,7 @@ export const STORAGE_KEY = '2027go:data';
 const EXPORT_MARK = '2027go';
 
 /** Current version of stored data and of backup files. */
-export const DATA_VERSION = 18;
+export const DATA_VERSION = 19;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -503,6 +504,19 @@ export function studyFrom(raw: unknown): Study {
   const topicId = (x: Rec) => (typeof x.topicId === 'string' && topicSection.get(x.topicId) === str(x.section) ? x.topicId : null);
   const whole = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null);
   return {
+    exams: records(r.exams)
+      .filter((x) => str(x.title).trim() && isValidISO(str(x.date)))
+      .map((x) => ({
+        id: str(x.id),
+        title: str(x.title).trim().slice(0, 200),
+        kind: oneOf(x.kind, ['sat', 'ielts', 'school', 'admission', 'other'] as const, 'other'),
+        date: str(x.date),
+        time: isTime(x.time) ? x.time : null,
+        place: str(x.place).slice(0, 200),
+        confirmed: x.confirmed === true,
+        note: str(x.note).slice(0, 2000),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
     practice: records(r.practice)
       .filter((x) => str(x.section) && str(x.title).trim())
       .map((x) => {
@@ -639,7 +653,11 @@ export function lifeFrom(raw: unknown): Life {
     marks: Object.fromEntries(Object.entries(marks).filter(([, days]) => days.length > 0)),
     journal: records(r.journal)
       .filter((x) => isValidISO(x.date))
-      .map((x) => ({ id: str(x.id), date: x.date as ISODate, mood: level(x.mood), energy: level(x.energy), stress: str(x.stress), good: str(x.good), gratitude: str(x.gratitude), text: str(x.text) })),
+      .map((x) => {
+        // Encrypted marks (under the password protection) replace the two numbers; anything else in their place is dropped.
+        const sealed = typeof x.marks === 'string' && x.marks.startsWith(SEALED) && x.marks.length <= 1000 ? x.marks : null;
+        return { id: str(x.id), date: x.date as ISODate, mood: sealed ? null : level(x.mood), energy: sealed ? null : level(x.energy), ...(sealed ? { marks: sealed } : {}), stress: str(x.stress), good: str(x.good), gratitude: str(x.gratitude), text: str(x.text) };
+      }),
     sleep: list(r.sleep)
       .filter(isRec)
       .filter((x) => isValidISO(x.date) && isTime(x.bed) && isTime(x.wake) && !nights.has(x.date as string) && nights.add(x.date as string))
@@ -796,6 +814,8 @@ export function migrate(raw: Rec): Rec {
   if (data.version === 16) data = { ...data, version: 17, vault: data.vault ?? null };
   // Version 18: the first day of the week and the clock format (Monday and 24 hours until the person changes them).
   if (data.version === 17) data = { ...data, version: 18 };
+  // Version 19: dates of exams in the study centre (an empty list until the person adds one).
+  if (data.version === 18) data = { ...data, version: 19 };
   return data;
 }
 
@@ -816,7 +836,7 @@ export function sanitize(input: unknown): AppData {
   const dev = devFrom(raw.dev, goalIds);
   const projectIds = new Set(dev.projects.map((p) => p.id));
   return {
-    version: 18,
+    version: 19,
     ai: aiFrom(raw.ai),
     kb: kbFrom(raw.kb, goalIds),
     dev,

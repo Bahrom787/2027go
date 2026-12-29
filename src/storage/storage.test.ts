@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { planYear } from '../domain/schedule';
 import { seedUniversity } from '../domain/admissionData';
 import { DEFAULT_LOOK, emptyAdmission, emptyKarate, emptyLife, emptySpirit } from '../domain/defaults';
 import { dataWith, event, goal } from '../domain/testkit';
 import type { AppData } from '../domain/types';
-import { files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
+import { FALLBACK_KEY, files, LEGACY_BACKUP_KEY, readStored, writeStored } from './db';
 import { exportData, exportStudy, importData, importStudy, lookFrom, sanitize, STORAGE_KEY, importBackup } from './storage';
 
 const load = (data: AppData) => sanitize(JSON.parse(JSON.stringify(data)));
@@ -47,6 +47,32 @@ describe('storage', () => {
     expect((await readStored()).data).toEqual(data);
   });
 
+  it('reads the last change after IndexedDB refused to save it, and goes back to IndexedDB when it can', async () => {
+    const before = sample();
+    expect(await writeStored(before)).toBe(true);
+    const after: AppData = { ...before, tasks: before.tasks.map((t, i) => (i === 0 ? { ...t, status: 'done', doneMinutes: 60 } : t)) };
+    const refuse = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('no room', 'QuotaExceededError');
+    });
+    expect(await writeStored(after)).toBe(true);
+    // A restart while IndexedDB still refuses: the newer record is read, not the old one in IndexedDB.
+    expect((await readStored()).data).toEqual(after);
+    expect(localStorage.getItem(FALLBACK_KEY)).not.toBeNull();
+    refuse.mockRestore();
+    expect((await readStored()).data).toEqual(after);
+    expect(localStorage.getItem(FALLBACK_KEY)).toBeNull();
+    expect((await readStored()).data).toEqual(after);
+  });
+
+  it('uses the record in IndexedDB when the change kept beside it is damaged, and sets the damaged text aside', async () => {
+    const data = sample();
+    await writeStored(data);
+    localStorage.setItem(FALLBACK_KEY, '{broken');
+    expect((await readStored()).data).toEqual(data);
+    expect(localStorage.getItem(FALLBACK_KEY)).toBeNull();
+    expect(localStorage.getItem(`${STORAGE_KEY}:unreadable`)).toBe('{broken');
+  });
+
   it('moves data from localStorage to IndexedDB without losing anything', async () => {
     const old = JSON.stringify(version2());
     localStorage.setItem(STORAGE_KEY, old);
@@ -61,10 +87,10 @@ describe('storage', () => {
   });
 
   it('is stable: checking data of any version twice changes nothing, so a restart never alters what was stored', () => {
-    const states = [version2(), { ...version2(), version: 1 }, sample(), { ...sample(), version: 16 }, { ...sample(), version: 17 }];
+    const states = [version2(), { ...version2(), version: 1 }, sample(), { ...sample(), version: 16 }, { ...sample(), version: 17 }, { ...sample(), version: 18 }];
     for (const state of states) {
       const once = sanitize(JSON.parse(JSON.stringify(state)));
-      expect(once.version).toBe(18);
+      expect(once.version).toBe(19);
       expect(sanitize(JSON.parse(JSON.stringify(once)))).toEqual(once);
       // A backup of the upgraded data comes back exactly.
       expect(importData(exportData(once))).toEqual(once);
@@ -73,7 +99,7 @@ describe('storage', () => {
 
   it('migrates version 1 and version 2 data step by step', () => {
     const v2 = sanitize(JSON.parse(JSON.stringify(version2())));
-    expect(v2.version).toBe(18);
+    expect(v2.version).toBe(19);
     expect(v2.profile).toEqual({ wakeTime: '06:00', sleepTargetHours: 8, windDownMinutes: 0, updatedAt: new Date(0).toISOString() });
     expect(v2.events[0]).toMatchObject({ title: 'Учёба', start: '08:00', end: '15:00', date: null, repeat: { weekdays: [0, 1, 2, 3, 4], everyWeeks: 1, period: 'always' } });
     expect(v2.tasks).toHaveLength(157);
@@ -84,7 +110,7 @@ describe('storage', () => {
     const v1 = sanitize({ ...rest, version: 1, goals: rest.goals.map(({ category, ...g }) => g) });
     expect(profile.commitments).toHaveLength(1);
     expect(onboarded).toBe(true);
-    expect(v1).toMatchObject({ version: 18, onboarded: true, profile: null, events: [], templates: [] });
+    expect(v1).toMatchObject({ version: 19, onboarded: true, profile: null, events: [], templates: [] });
     expect(v1.goals[0]).toMatchObject({ title: 'Английский', category: 'personal' });
     expect(v1.tasks).toHaveLength(157);
   });
@@ -105,7 +131,7 @@ describe('storage', () => {
   it('keeps a saved widget layout and adds widgets it does not know yet', () => {
     const data = sanitize({ ...sample(), settings: { widgets: [{ id: 'map', visible: false, size: 2 }, { id: 'today', size: 4 }, { id: 'ghost' }, { id: 'map' }] } });
     expect(data.settings.widgets.slice(0, 2)).toEqual([{ id: 'map', visible: false, size: 2 }, { id: 'today', visible: true, size: 4 }]);
-    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['admission', 'deadlines', 'habits', 'knowledge', 'map', 'month', 'next', 'notices', 'prayers', 'projects', 'review', 'study', 'thoughts', 'today', 'week', 'year']);
+    expect(data.settings.widgets.map((w) => w.id).sort()).toEqual(['achievements', 'admission', 'deadlines', 'habits', 'knowledge', 'map', 'month', 'mood', 'next', 'notices', 'prayers', 'projects', 'review', 'study', 'thoughts', 'today', 'week', 'year']);
   });
 
   it('opens a database made by the previous version: the data stays, the file store is added', async () => {
@@ -141,6 +167,7 @@ describe('storage', () => {
       subjects: [{ id: 's1', title: 'Физика' }],
       topics: [{ id: 't1', section: 'sat-math', title: 'Algebra', status: 'learning', note: 'Конспект', parent: null }, { id: 't2', section: 'sat-math', title: 'Linear functions', status: 'new', note: '', parent: 't1' }],
       practice: [{ id: 'p1', section: 'sat-math', topicId: 't2', title: 'Вариант 3', date: '2027-01-05', correct: 7, total: 10, note: '' }, { id: 'p2', section: 'sat-math', topicId: null, title: 'Вариант 4', date: '2027-01-06', correct: null, total: null, note: '' }],
+      exams: [{ id: 'x1', title: 'SAT', kind: 'sat', date: '2027-03-13', time: '08:00', place: 'Тестовый центр', confirmed: false, note: '' }],
       catalog: [{ id: 'k1', title: 'Химия', topics: ['Строение атома'] }],
       mistakes: [{ id: 'm1', section: 'sat-math', topicId: 't1', what: 'Знак в неравенстве', why: 'Спешка', fix: 'Проверять знак', createdAt: '2027-01-04', resolved: false, box: 1, due: '2027-01-06' }],
       cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 5, due: '2028-01-03' }],
@@ -194,7 +221,7 @@ describe('storage', () => {
     const now = sample();
     now.study = { ...now.study, cards: [{ id: 'c1', section: 'ielts-vocabulary', front: 'reluctant', back: 'неохотный', box: 2, due: '2027-02-01' }] };
     const file = exportStudy(now.study, new Date('2027-01-04T05:00:00Z'));
-    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 18 });
+    expect(JSON.parse(file)).toMatchObject({ app: '2027go', kind: 'study', formatVersion: 19 });
     expect(file).not.toContain('"goals"');
     expect(file).not.toContain('"profile"');
     expect(importStudy(file)).toEqual(now.study);
@@ -351,7 +378,7 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...rest, version: 9, settings: { ...rest.settings, widgets: rest.settings.widgets.filter((w) => w.id !== 'prayers') } }));
     const upgraded = sanitize(old);
     expect(upgraded.spirit).toEqual(emptySpirit());
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     // Everything the person already had stays as it was; the new tile is added at the end.
     expect({ ...upgraded, settings: { ...upgraded.settings, widgets: [] } }).toEqual({ ...now, settings: { ...now.settings, widgets: [] } });
     expect(upgraded.settings.widgets.map((w) => w.id)).toContain('prayers');
@@ -399,7 +426,7 @@ describe('storage', () => {
     old.goals = (old.goals as Record<string, unknown>[]).map(({ state, milestones, metrics, history, ...rest }) => rest);
     old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'review') };
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.reviews).toEqual([]);
     expect(upgraded.goals).toEqual(now.goals);
     expect(upgraded.goals.every((g) => g.state === 'active' && g.milestones.length === 0 && g.metrics.length === 0 && g.history.length === 0)).toBe(true);
@@ -442,7 +469,7 @@ describe('storage', () => {
     old.tasks = (old.tasks as Record<string, unknown>[]).map(({ projectId, ...rest }) => rest);
     old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'projects') };
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.dev).toEqual({ projects: [], skills: [], grants: [], github: { enabled: false, user: '' } });
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.tasks.every((t) => t.projectId === null)).toBe(true);
@@ -457,7 +484,7 @@ describe('storage', () => {
     delete old.kb;
     old.settings = { ...(old.settings as object), widgets: now.settings.widgets.filter((w) => w.id !== 'knowledge') };
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.kb).toEqual({ materials: [], bookmarks: [], quotes: [], notes: [], cards: [], reviewed: {} });
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.goals).toEqual(now.goals);
@@ -471,7 +498,7 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...now, version: 15 })) as Record<string, unknown>;
     delete old.tools;
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.tools).toEqual({ timeline: [], vision: [], decisions: [], dump: [], capsules: [], achievements: [], diary: [], shopping: [] });
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.reviews).toEqual(now.reviews);
@@ -484,7 +511,7 @@ describe('storage', () => {
     delete old.vault;
     delete (old.settings as Record<string, unknown>).look;
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.vault).toBeNull();
     expect(upgraded.settings.look).toEqual(DEFAULT_LOOK);
     expect(upgraded.tasks).toEqual(now.tasks);
@@ -545,7 +572,7 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...now, version: 14, reviews: [{ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: 'Хорошо', hard: '', next: 'Спокойнее', savedAt: '2027-01-10' }] })) as { settings: Record<string, unknown> };
     delete old.settings.analytics;
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.reviews).toEqual([{ id: 'w-2027-01-04', kind: 'week', start: '2027-01-04', good: 'Хорошо', hard: '', next: 'Спокойнее', savedAt: '2027-01-10', snapshot: null }]);
     expect(upgraded.settings.analytics.map((w) => w.id)).toEqual(['calendar', 'compare', 'plan', 'balance', 'goals', 'study', 'projects', 'training', 'sleep', 'rest']);
     expect(upgraded.settings.analytics.every((w) => w.visible)).toBe(true);
@@ -582,7 +609,7 @@ describe('storage', () => {
     const old = JSON.parse(JSON.stringify({ ...now, version: 13 })) as Record<string, unknown>;
     delete old.ai;
     const upgraded = sanitize(old);
-    expect(upgraded.version).toBe(18);
+    expect(upgraded.version).toBe(19);
     expect(upgraded.ai).toEqual({ enabled: false, providers: [], activeId: null, mode: 'planner', parts: ['schedule', 'tasks', 'goals'], sensitiveConsent: false, hotkey: 'Alt+I', chats: [] });
     expect(upgraded.tasks).toEqual(now.tasks);
     expect(upgraded.goals).toEqual(now.goals);

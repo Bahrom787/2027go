@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasPlainText, isSealed, pairsFor, protectedOf, sealedTexts, swapTexts } from '../domain/vault';
+import { hasPlainText, isSealed, marksLocked, openMarks, pairsFor, parseMarks, protectedOf, sealedTexts, swapTexts } from '../domain/vault';
 import { dataWith } from '../domain/testkit';
 import type { AppData } from '../domain/types';
 import { reduce, restoreStep } from '../state/reducer';
@@ -61,7 +61,7 @@ describe('password protection of private entries', () => {
     await expect(openText(other.key, sealed)).rejects.toThrow();
   });
 
-  it('encrypts exactly the private texts and leaves dates, marks and titles readable', async () => {
+  it('encrypts exactly the private texts and the mood and energy marks, and leaves dates and titles readable', async () => {
     const data = withPrivate();
     const { vault, key } = await createVault('long password 1', 15, FAST);
     const pairs = await pairsFor(protectedOf(data), (text) => sealText(key, text), (text) => !isSealed(text));
@@ -71,15 +71,72 @@ describe('password protection of private entries', () => {
     expect(isSealed(d?.title ?? '') && isSealed(d?.text ?? '')).toBe(true);
     expect([j?.stress, j?.gratitude, j?.text].every((x) => isSealed(x ?? ''))).toBe(true);
     expect(j?.good).toBe('');
-    expect(j?.mood).toBe(3);
+    // The marks are not left as numbers: both sit in one encrypted text.
+    expect(j?.mood).toBeNull();
+    expect(j?.energy).toBeNull();
+    expect(isSealed(j?.marks ?? '')).toBe(true);
+    expect(parseMarks(await openText(key, j!.marks!), 'j1')).toEqual({ mood: 3, energy: 2 });
     expect(next.tools.capsules[0]?.title).toBe('Себе');
     expect(isSealed(next.tools.capsules[0]?.text ?? '')).toBe(true);
     expect(next.life.notes[0]?.title).toBe('Заметка');
     expect(isSealed(next.life.notes[0]?.text ?? '')).toBe(true);
     expect(hasPlainText(protectedOf(next))).toBe(false);
-    expect(sealedTexts(protectedOf(next))).toHaveLength(7);
+    expect(sealedTexts(protectedOf(next))).toHaveLength(8);
     const raw = JSON.stringify(next);
-    for (const word of ['Личное', 'Трудный день', 'экзамен', 'маме', 'устал', 'Письмо', 'тайна']) expect(raw).not.toContain(word);
+    for (const word of ['Личное', 'Трудный день', 'экзамен', 'маме', 'устал', 'Письмо', 'тайна', '"mood":3', '"energy":2']) expect(raw).not.toContain(word);
+    // What is stored on the device, in a backup file and in an import says the same.
+    const stored = exportData(next, new Date('2027-02-02T00:00:00Z'));
+    expect(stored).not.toContain('"mood":3');
+    const back = importData(stored).life.journal[0]!;
+    expect(back.mood).toBeNull();
+    expect(back.marks).toBe(j?.marks);
+  });
+
+  it('shows the marks only while they are open, and gives two days with equal marks different ciphertexts', async () => {
+    const base = withPrivate();
+    const data: AppData = { ...base, life: { ...base.life, journal: [...base.life.journal, { id: 'j2', date: '2027-02-02', mood: 3, energy: 2, stress: '', good: '', gratitude: '', text: '' }] } };
+    const { vault, key } = await createVault('long password 1', 15, FAST);
+    const next = reduce(data, { type: 'vault/apply', vault, pairs: await pairsFor(protectedOf(data), (text) => sealText(key, text), (text) => !isSealed(text)) }, '2027-02-02');
+    const [a, b] = next.life.journal;
+    expect(a!.marks).not.toBe(b!.marks);
+    // Locked: nothing is open, the marks read as missing and the screens are told they are locked.
+    const locked = () => '';
+    expect(openMarks(a!, locked)).toMatchObject({ mood: null, energy: null });
+    expect(marksLocked(next.life.journal, locked)).toBe(true);
+    // Unlocked: the opened text gives the numbers back.
+    const open = new Map([[a!.marks!, await openText(key, a!.marks!)], [b!.marks!, await openText(key, b!.marks!)]]);
+    const read = (text: string) => open.get(text) ?? '';
+    expect(openMarks(a!, read)).toMatchObject({ mood: 3, energy: 2 });
+    expect(openMarks(a!, read).marks).toBeUndefined();
+    expect(marksLocked(next.life.journal, read)).toBe(false);
+    // Marks moved onto another entry do not open there.
+    expect(openMarks({ ...b!, marks: a!.marks }, read)).toMatchObject({ mood: null, energy: null });
+  });
+
+  it('marks that arrive as plain numbers under the protection are found and encrypted', async () => {
+    const data = withPrivate();
+    const { vault, key } = await createVault('long password 1', 15, FAST);
+    const sealed = reduce(data, { type: 'vault/apply', vault, pairs: await pairsFor(protectedOf(data), (text) => sealText(key, text), (text) => !isSealed(text)) }, '2027-02-02');
+    expect(hasPlainText(protectedOf(sealed))).toBe(false);
+    const synced: AppData = { ...sealed, life: { ...sealed.life, journal: [...sealed.life.journal, { id: 'j9', date: '2027-02-03', mood: 1, energy: null, stress: '', good: '', gratitude: '', text: '' }] } };
+    expect(hasPlainText(protectedOf(synced))).toBe(true);
+    const again = reduce(synced, { type: 'vault/apply', vault, pairs: await pairsFor(protectedOf(synced), (text) => sealText(key, text), (text) => !isSealed(text)) }, '2027-02-03');
+    const j9 = again.life.journal.find((j) => j.id === 'j9')!;
+    expect(j9.mood).toBeNull();
+    expect(parseMarks(await openText(key, j9.marks!), 'j9')).toEqual({ mood: 1, energy: null });
+  });
+
+  it('drops anything but an encrypted text in place of the marks when data is read', () => {
+    const data = withPrivate();
+    const raw = JSON.parse(JSON.stringify(data)) as AppData;
+    raw.life.journal[0] = { ...raw.life.journal[0]!, marks: 'm1|j1|5|5' };
+    const read = sanitize(raw).life.journal[0]!;
+    expect(read.marks).toBeUndefined();
+    expect(read.mood).toBe(3);
+    raw.life.journal[0] = { ...raw.life.journal[0]!, marks: 'enc1:AAAA' };
+    const sealed = sanitize(raw).life.journal[0]!;
+    expect(sealed.marks).toBe('enc1:AAAA');
+    expect(sealed.mood).toBeNull();
   });
 
   it('never overwrites an entry written while the texts were being encrypted', async () => {

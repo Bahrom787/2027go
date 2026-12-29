@@ -32,6 +32,24 @@ describe('adaptive planning', () => {
     expect(next.tasks.find((t) => t.id === 'h')!.date).toBe(MON);
   });
 
+  it('never offers a rest day or a day outside the goal to a session of a goal', () => {
+    const errand = event({ id: 'errand', title: 'Поручение', category: 'family', date: MON, repeat: null, start: '09:00', end: '20:00' });
+    // Tuesday is a rest day: the session goes to Wednesday, as the year generator would do.
+    const rested: AppData = { ...base(), settings: { ...base().settings, restWeekdays: [1] } };
+    const moved = applyRequest(rested, { kind: 'event', event: errand });
+    expect(rebalance(moved, MON, MON, MON).changes).toEqual([{ kind: 'move', taskId: 'l', from: MON, to: '2027-01-06' }]);
+    // The goal ends on Monday: there is no later day for its session, so it is offered for removal, not moved past the end.
+    const ended = { ...base(), goals: [high, { ...low, endDate: MON }] };
+    expect(rebalance(applyRequest(ended, { kind: 'event', event: errand }), MON, MON, MON).changes).toEqual([{ kind: 'drop', taskId: 'l', date: MON }]);
+    // A task of its own may go to a rest day: the rule is about the sessions the app plans.
+    const own = { ...rested, tasks: [task({ id: 'own', date: MON, minutes: 60 })] };
+    const cleared = applyRequest(own, { kind: 'mode', from: MON, to: MON, mode: 'recovery' });
+    expect(rebalance(cleared, MON, MON, MON).changes).toEqual([{ kind: 'move', taskId: 'own', from: MON, to: TUE }]);
+    // Last week's unfinished session is not offered for today when today is a rest day.
+    const missed = { ...rested, tasks: [task({ id: 'm', goalId: 'low', date: MON, minutes: 60, origin: 'auto', patternDate: MON })] };
+    expect(carryOver(missed, TUE).changes).toEqual([{ kind: 'move', taskId: 'm', from: MON, to: '2027-01-06' }]);
+  });
+
   it('clears a recovery day and halves a low-energy day', () => {
     const recovery = applyRequest(base(), { kind: 'mode', from: MON, to: MON, mode: 'recovery' });
     expect(rebalance(recovery, MON, MON, MON).changes.map((c) => c.taskId).sort()).toEqual(['h', 'l']);

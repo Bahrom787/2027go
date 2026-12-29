@@ -37,9 +37,14 @@ export function blocksOn(data: DayData, date: ISODate): Block[] {
   return eventsOn(data, date).map((event) => ({ event, start: toMinutes(event.start), end: toMinutes(event.end) }));
 }
 
-/** Free spans of the waking day (wake-up to the close of the day) between events. */
+/**
+ * Free spans of the waking day (wake-up to the close of the day) between events.
+ * A day whose close falls after midnight still ends at 24:00 here: what comes later is on the next
+ * date, and a task of this date cannot be planned there.
+ */
 export function gapsOn(data: DayData, date: ISODate): [number, number][] {
-  const { wake, close } = routineOf(data);
+  const { wake } = routineOf(data);
+  const close = Math.min(routineOf(data).close, DAY_MINUTES);
   const gaps: [number, number][] = [];
   let cursor = wake;
   for (const block of blocksOn(data, date)) {
@@ -82,22 +87,52 @@ export interface SleepConflict {
   targetMinutes: number;
 }
 
-/** Reports a day whose last event ends too late to reach the sleep target before the next wake-up. */
-export function sleepConflictOn(data: DayData, date: ISODate): SleepConflict | null {
+/** Tasks of a day with a time set by the person, as minute spans. */
+function timedSpans(tasks: Task[] | undefined): { start: number; end: number }[] {
+  return (tasks ?? [])
+    .filter((task) => task.time !== null && countsInPlan(task))
+    .map((task) => ({ start: toMinutes(task.time!), end: toMinutes(task.time!) + task.minutes }));
+}
+
+/**
+ * Reports a day whose last event — or task with a set time, when `tasks` are given — ends too late
+ * to reach the sleep target before the next wake-up.
+ */
+export function sleepConflictOn(data: DayData, date: ISODate, tasks?: Task[]): SleepConflict | null {
   const { wake, close, targetMinutes } = routineOf(data);
-  const ends = blocksOn(data, date).map((b) => b.end).filter((end) => end > wake);
+  const ends = [...blocksOn(data, date), ...timedSpans(tasks)].map((b) => b.end).filter((end) => end > wake);
   if (ends.length === 0) return null;
   const last = Math.max(...ends);
   if (last <= close) return null;
-  return { date, lastEnd: fromMinutes(last), availableMinutes: wake + DAY_MINUTES - last, targetMinutes };
+  return { date, lastEnd: fromMinutes(Math.min(last, DAY_MINUTES - 1)), availableMinutes: Math.max(0, wake + DAY_MINUTES - last), targetMinutes };
 }
+
+export interface EarlyStart {
+  date: ISODate;
+  /** The earliest start before the wake-up time. */
+  firstStart: string;
+  wake: string;
+}
+
+/** Reports a day whose first event — or task with a set time — starts before the wake-up time, cutting the night short. */
+export function earlyStartOn(data: DayData, date: ISODate, tasks?: Task[]): EarlyStart | null {
+  const { wake } = routineOf(data);
+  const starts = [...blocksOn(data, date), ...timedSpans(tasks)].map((b) => b.start).filter((start) => start < wake);
+  if (starts.length === 0) return null;
+  return { date, firstStart: fromMinutes(Math.min(...starts)), wake: fromMinutes(wake) };
+}
+
+/** Why a task with a time set by the person does not fit where it is. */
+export type Clash = 'event' | 'task' | 'sleep' | 'midnight';
 
 export interface Placed {
   task: Task;
   start: number;
   end: number;
-  /** True when a time set by the person collides with an event. */
+  /** True when a time set by the person collides with something: see `clashes`. */
   clash: boolean;
+  /** What it collides with: an event, another task, the night (before wake-up or after the close of the day), or the end of the date. */
+  clashes: Clash[];
 }
 
 const SLOT_START: Record<Slot, number> = { morning: 0, day: 12 * 60, evening: 17 * 60 };
@@ -110,6 +145,7 @@ const SLOT_ORDER: Record<Slot, number> = { morning: 0, day: 1, evening: 2 };
  */
 export function layoutDay(data: DayData, date: ISODate, tasks: Task[]): { blocks: Block[]; placed: Placed[]; unplaced: Task[] } {
   const blocks = blocksOn(data, date);
+  const { wake, close } = routineOf(data);
   let gaps = gapsOn(data, date);
   const take = (start: number, end: number) => {
     gaps = gaps.flatMap(([a, b]): [number, number][] => {
@@ -129,7 +165,11 @@ export function layoutDay(data: DayData, date: ISODate, tasks: Task[]): { blocks
     if (task.time !== null) {
       const start = toMinutes(task.time);
       const end = start + task.minutes;
-      placed.push({ task, start, end, clash: blocks.some((b) => start < b.end && end > b.start) });
+      const clashes: Clash[] = [];
+      if (blocks.some((b) => start < b.end && end > b.start)) clashes.push('event');
+      if (start < wake || end > close) clashes.push('sleep');
+      if (end > DAY_MINUTES) clashes.push('midnight');
+      placed.push({ task, start, end, clash: clashes.length > 0, clashes });
       take(start, end);
       continue;
     }
@@ -143,8 +183,19 @@ export function layoutDay(data: DayData, date: ISODate, tasks: Task[]): { blocks
     const start = startIn(SLOT_START[task.slot]) ?? startIn(0);
     if (start === null) unplaced.push(task);
     else {
-      placed.push({ task, start, end: start + task.minutes, clash: false });
+      placed.push({ task, start, end: start + task.minutes, clash: false, clashes: [] });
       take(start, start + task.minutes);
+    }
+  }
+  // Two tasks the person put at overlapping times: both are marked. Tasks placed automatically
+  // only take free gaps, so they never overlap.
+  for (const a of placed) {
+    if (a.task.time === null) continue;
+    for (const b of placed) {
+      if (b !== a && b.task.time !== null && a.start < b.end && a.end > b.start && !a.clashes.includes('task')) {
+        a.clashes.push('task');
+        a.clash = true;
+      }
     }
   }
   placed.sort((a, b) => a.start - b.start);
