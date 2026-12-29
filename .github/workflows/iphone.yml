@@ -1,0 +1,29 @@
+# The engine of Safari with the screen of an iPhone. It is not a real iPhone: the icon on the home screen and Tailscale are checked by hand.
+name: iPhone
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webkit:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      PW_IPHONE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      - run: npx playwright test app daily local sync rc --project=iphone

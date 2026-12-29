@@ -7,7 +7,11 @@
  *                    server and opens the app in the browser;
  *   autostart-on/off the home server starts by itself, hidden, when the person signs in to the computer;
  *   share-on/off     the laptop and the phone reach this computer through Tailscale Serve (inside the person's tailnet only);
- *   info             the addresses and the setup code.
+ *   stop             stops the home server, so that the files of the app can be replaced with a new version;
+ *   info             the version, the addresses and the setup code.
+ *
+ * The ready package for Windows (scripts/package-windows.mjs) carries the built app and Node itself: launch/kind.txt
+ * says "ready" there, and nothing is installed or built on the person's computer. In the source it says "source".
  *
  * It uses Node's own modules only. Messages are in Russian: the launcher is for the owner.
  */
@@ -24,6 +28,8 @@ const LOCAL = `http://localhost:${PORT}/`;
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
 const SERVER = join(ROOT, 'dist-server', 'main.js');
+/** "ready" in the package that carries the built app, "source" in the archive of the repository. Each archive brings its own file, so unpacking one over the other switches the way of starting too. */
+const READY = existsSync(join(ROOT, 'launch', 'kind.txt')) && readFileSync(join(ROOT, 'launch', 'kind.txt'), 'utf8').trim() === 'ready';
 const NODE_FLAGS = ['--disable-warning=ExperimentalWarning'];
 
 const say = (...lines) => console.log(lines.join('\n'));
@@ -97,6 +103,7 @@ function run(command, args) {
 }
 
 async function ensureInstalled() {
+  if (READY) return;
   const lock = join(ROOT, 'package-lock.json');
   const stamp = join(ROOT, 'node_modules', '.2027go-installed');
   const want = hashOf(readFileSync(lock, 'utf8'));
@@ -109,6 +116,10 @@ async function ensureInstalled() {
 }
 
 async function ensureBuilt() {
+  if (READY) {
+    if (existsSync(SERVER) && existsSync(join(ROOT, 'dist', 'index.html'))) return;
+    await fail('В папке не хватает файлов приложения. Распакуйте архив ещё раз целиком («Извлечь все…») и запустите этот файл снова.', 'Ваши данные не затронуты.');
+  }
   const stamp = join(ROOT, 'dist-server', '.2027go-built');
   const want = sourcesStamp();
   if (existsSync(SERVER) && existsSync(join(ROOT, 'dist', 'index.html')) && existsSync(stamp) && readFileSync(stamp, 'utf8') === want) return;
@@ -193,11 +204,17 @@ function remoteAddress() {
 
 // ——— Commands ———
 
+function versionLine() {
+  const { version, build } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  return `${version}${build ? `, сборка ${build}` : ''}`;
+}
+
 function info() {
   const remote = remoteAddress();
   const own = config();
   say(
     '',
+    `  Версия:  ${versionLine()}`,
     `  Приложение на этом компьютере:  ${LOCAL}`,
     remote ? `  Для ноутбука и телефона (Tailscale): ${remote}` : '  Ноутбук и телефон: не подключены (см. docs/LOCAL.md, «Ноутбук и телефон»)',
     own ? `  Код установки синхронизации:  ${own.setupCode}` : '',
@@ -234,6 +251,14 @@ async function start() {
     '',
   );
   await new Promise((done) => child.on('exit', done));
+}
+
+async function stopServer() {
+  const running = await probe();
+  if (running === null) return say('Сервер 2027go не запущен: файлы можно заменять.');
+  if (running.other) return say(`На порту ${PORT} работает другая программа, не 2027go. Её я не останавливаю.`);
+  if (!(await stopRunning())) return fail('Не удалось остановить сервер. Перезагрузите компьютер.');
+  say('Сервер 2027go остановлен: файлы можно заменять. Записи на месте, они хранятся не в этой папке.');
 }
 
 const AGENT = 'local.2027go.server';
@@ -307,6 +332,7 @@ async function share(on) {
   if (result.status !== 0) return fail('Не получилось. Если Tailscale показал ссылку — откройте её, разрешите HTTPS-сертификаты и запустите этот файл снова.');
   say('', `Готово. Адрес для ноутбука и телефона: https://${name}/`, 'Откройте его на устройстве, где тоже установлен и подключён Tailscale.');
   if (name) writeFileSync(join(dataDir(), 'address.txt'), `https://${name}/\n`);
+  if ((await probe()) === null) say('', `Сейчас сервер 2027go не запущен, и адрес не откроется. Запустите ${WIN ? '2027go-windows.cmd или launch\\windows\\autostart-on.cmd' : '2027go-macos.command или launch/macos/autostart-on.command'}.`);
 }
 
 const command = process.argv[2] ?? 'start';
@@ -327,6 +353,10 @@ switch (command) {
   case 'share-on':
   case 'share-off':
     await share(command === 'share-on');
+    await waitEnter();
+    break;
+  case 'stop':
+    await stopServer();
     await waitEnter();
     break;
   case 'info':
