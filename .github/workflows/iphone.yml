@@ -32,3 +32,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npx playwright test app daily local sync rc --project=iphone
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-traces-${{ matrix.os }}
+          path: test-results
+          retention-days: 3

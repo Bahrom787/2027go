@@ -209,10 +209,35 @@ export const local = {
   remove: (key: string) => run('readwrite', (store) => store.delete(`local:${key}`)).then(() => true, () => false),
 };
 
+/** A file as plain bytes: how it is kept where the browser refuses to put a Blob into IndexedDB. */
+interface PlainFile {
+  type: string;
+  /** Not called `bytes`: a Blob has a method of that name. */
+  plain: ArrayBuffer;
+}
+
 /** Files live beside the data, keyed by id: task attachments (not part of backup files) and added Quran texts (which are). */
 export const files = {
-  put: (id: string, file: Blob) => run('readwrite', (store) => store.put(file, id), FILES).then(() => true, () => false),
-  get: (id: string) => run<Blob | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined),
+  put: async (id: string, file: Blob): Promise<boolean> => {
+    try {
+      await run('readwrite', (store) => store.put(file, id), FILES);
+      return true;
+    } catch {
+      // Safari's engine can refuse a Blob (a private window does) and take the same bytes. Without this the copy
+      // kept before a merge would be missing there without a word.
+      try {
+        const plain: PlainFile = { type: file.type, plain: await file.arrayBuffer() };
+        await run('readwrite', (store) => store.put(plain, id), FILES);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  },
+  get: async (id: string): Promise<Blob | undefined> => {
+    const kept = await run<Blob | PlainFile | undefined>('readonly', (store) => store.get(id), FILES).catch(() => undefined);
+    return kept && 'plain' in kept ? new Blob([kept.plain], { type: kept.type }) : kept;
+  },
   remove: (id: string) => run('readwrite', (store) => store.delete(id), FILES).then(() => true, () => false),
   clear: () => run('readwrite', (store) => store.clear(), FILES).then(() => true, () => false),
   /** Ids of the stored files that start with the prefix. */
