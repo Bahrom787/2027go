@@ -14,7 +14,12 @@ concurrency:
 
 jobs:
   webkit:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux answers fast; macOS carries the build of the engine that is closest to Safari.
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
       PW_IPHONE: '1'
@@ -25,5 +30,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install webkit
+      - run: npx playwright install --with-deps webkit
       - run: npx playwright test app daily local sync rc --project=iphone

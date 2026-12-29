@@ -30,9 +30,11 @@
 **Проще всего — без команд, на своём компьютере ([docs/QUICKSTART.md](docs/QUICKSTART.md), подробно —
 [docs/LOCAL.md](docs/LOCAL.md)):**
 
-1. Установите Node.js LTS: https://nodejs.org/
-2. Скачайте архив https://github.com/Bahrom787/2027go/archive/refs/heads/release-1.0.0-rc.1.zip и распакуйте.
-3. Дважды щёлкните `2027go-windows.cmd` (Windows) или `2027go-macos.command` (macOS).
+- **Windows:** готовый архив `2027go-windows.zip` (ссылка в описании
+  [PR №18](https://github.com/Bahrom787/2027go/pull/18)) → «Извлечь все…» → дважды щёлкните `2027go-windows.cmd`.
+  Node.js ставить не нужно.
+- **macOS:** Node.js LTS (https://nodejs.org/), архив
+  https://github.com/Bahrom787/2027go/archive/refs/heads/release-1.0.0-rc.1.zip, двойной щелчок по `2027go-macos.command`.
 
 Откроется приложение по адресу `http://localhost:2027`; установите его значком в адресной строке браузера.
 Приложение работает без интернета и без Cloudflare. Домашний сервер (то самое окно) раздаёт приложение и, по
@@ -83,7 +85,8 @@ docs          техническое задание, матрица требов
 - [Матрица требований](docs/REQUIREMENTS_MATRIX.md)
 - [Архитектура](docs/ARCHITECTURE.md), [безопасность](docs/SECURITY.md), [тестирование](docs/TESTING.md)
 - [Запуск на Cloudflare: подробная инструкция](docs/LAUNCH.md), [подробности размещения](docs/DEPLOYMENT.md), [архитектура синхронизации](docs/SYNC_ARCHITECTURE.md)
-- [**Проверка 1.0.0-rc.1 на Windows, 40 минут**](docs/WINDOWS_TEST.md)
+- [**Проверка 1.0.0-rc.1 на Windows, 20 минут**](docs/WINDOWS_TEST.md)
+- [2027go на iPhone](docs/IPHONE.md)
 - [**Быстрый старт на Windows-ПК без Cloudflare**](docs/QUICKSTART.md), [**2027go на своём компьютере: установка, синхронизация, копии**](docs/LOCAL.md)
 - По желанию: [Cloudflare за 10 шагов](docs/CLOUDFLARE.md), [тестовая среда кандидата на Cloudflare](docs/RC_DEPLOY.md)
 - [**Установка на компьютер, телефон и планшет**](docs/INSTALL.md), [выпуск версии 1.0.0 и обслуживание](docs/RELEASE.md)
