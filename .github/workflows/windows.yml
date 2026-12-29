@@ -64,6 +64,20 @@ jobs:
           path: ${{ runner.temp }}/package
           retention-days: 30
           if-no-files-found: error
+      # What the owner downloads, file by file, against what was checked.
+      - uses: actions/download-artifact@v4
+        with:
+          name: 2027go-windows
+          path: ${{ runner.temp }}/downloaded
+      - name: The kept archive is the checked package
+        shell: pwsh
+        run: |
+          function List($root) { Get-ChildItem $root -Recurse -File | ForEach-Object { "$($_.FullName.Substring($root.Length)) $((Get-FileHash $_.FullName).Hash)" } | Sort-Object }
+          $checked = List "$env:RUNNER_TEMP\package"
+          $kept = List "$env:RUNNER_TEMP\downloaded"
+          if (Compare-Object $checked $kept) { throw 'The archive differs from the package' }
+          "$($kept.Count) files, the same as checked"
+          Get-ChildItem "$env:RUNNER_TEMP\downloaded" | Format-Table Mode, Length, Name
 
   browser:
     runs-on: windows-latest
